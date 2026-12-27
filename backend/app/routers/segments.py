@@ -371,12 +371,21 @@ def _seg_shot_ensure():
 
 
 def _seg_shot_sync(pid):
-    """分段后每段自动对应一个分镜：补齐缺失、同步标题/顺序/时长/正文、清理孤儿。"""
+    """分段后每段自动对应一个分镜：补齐缺失、同步标题/顺序/时长/正文、清理孤儿。
+    所有写入合并为单个事务（一次提交），避免循环内逐条 commit 放大磁盘同步。"""
     _seg_shot_ensure()
     try:
         segs = db.query("SELECT * FROM script_segments WHERE project_id=? ORDER BY script_id, idx", (pid,))
         olds = db.query("SELECT * FROM shots WHERE project_id=? AND segment_id != ''", (pid,))
         have = {r["segment_id"]: r for r in olds}
+        try:
+            tables = {r["name"] for r in (db.query("SELECT name FROM sqlite_master WHERE type='table'") or [])}
+        except Exception:
+            tables = set()
+        has_versions = "shot_prompt_versions" in tables
+        has_takes = "shot_takes" in tables
+        now = db.now()
+        ops = []
         seg_ids = set()
         for sg in segs:
             gid = sg["id"]
@@ -384,33 +393,42 @@ def _seg_shot_sync(pid):
             dur = str(sg.get("duration") or "")
             desc = sg.get("content") or ""
             if gid not in have:
-                db.execute(
+                ops.append((
                     "INSERT INTO shots(id,project_id,script_id,segment_id,idx,title,scene,shot_size,duration,description,dialogue,camera,prompt,status,created_at) "
                     "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (db.uid(), pid, sg.get("script_id") or "", gid, sg.get("idx") or 0, sg.get("title") or "",
-                     "", "分段镜头", dur, desc, "", "", "", "idle", db.now()))
+                     "", "分段镜头", dur, desc, "", "", "", "idle", now)))
             else:
                 sh = have[gid]
-                try:
-                    if not (sh.get("prompt") or "").strip():
-                        db.execute("UPDATE shots SET idx=?, title=?, duration=?, description=? WHERE id=?",
-                                   (sg.get("idx") or 0, sg.get("title") or "", dur, desc, sh["id"]))
-                    else:
-                        db.execute("UPDATE shots SET idx=?, title=?, duration=? WHERE id=?",
-                                   (sg.get("idx") or 0, sg.get("title") or "", dur, sh["id"]))
-                except Exception:
-                    pass
-        for r in olds:
-            if r["segment_id"] not in seg_ids:
-                try:
-                    db.execute("DELETE FROM shot_prompt_versions WHERE shot_id=?", (r["id"],))
-                except Exception:
-                    pass
-                try:
-                    db.execute("DELETE FROM shot_takes WHERE shot_id=?", (r["id"],))
-                except Exception:
-                    pass
-                db.execute("DELETE FROM shots WHERE id=?", (r["id"],))
+                if not (sh.get("prompt") or "").strip():
+                    ops.append(("UPDATE shots SET idx=?, title=?, duration=?, description=? WHERE id=?",
+                                (sg.get("idx") or 0, sg.get("title") or "", dur, desc, sh["id"])))
+                else:
+                    ops.append(("UPDATE shots SET idx=?, title=?, duration=? WHERE id=?",
+                                (sg.get("idx") or 0, sg.get("title") or "", dur, sh["id"])))
+        orphan_ids = [r["id"] for r in olds if r["segment_id"] not in seg_ids]
+        if ops or orphan_ids:
+            with db.tx() as c:
+                for sql, args in ops:
+                    try:
+                        c.execute(sql, args)
+                    except Exception:
+                        pass
+                for sid in orphan_ids:
+                    if has_versions:
+                        try:
+                            c.execute("DELETE FROM shot_prompt_versions WHERE shot_id=?", (sid,))
+                        except Exception:
+                            pass
+                    if has_takes:
+                        try:
+                            c.execute("DELETE FROM shot_takes WHERE shot_id=?", (sid,))
+                        except Exception:
+                            pass
+                    try:
+                        c.execute("DELETE FROM shots WHERE id=?", (sid,))
+                    except Exception:
+                        pass
     except Exception:
         pass
     try:

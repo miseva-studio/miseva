@@ -1,10 +1,11 @@
 """运维路由：备份 / 升级回滚 / 存储清理 / 预算与费用 / ComfyUI 实时预览。"""
 import os
 
+import httpx
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse
 
-from .. import backup as bk, budget, db, space
+from .. import backup as bk, budget, config as cfg, db, space
 from .. import comfy as comfy_mod
 
 router = APIRouter()
@@ -160,6 +161,23 @@ async def budget_ledger_clear(req: Request):
 @router.get("/api/comfy/live")
 def comfy_live():
     return comfy_mod.live_state()
+
+
+@router.post("/api/comfy/free-memory")
+async def comfy_free_memory():
+    """请求 ComfyUI /free 释放已加载模型与缓存内存（不重启 ComfyUI）。"""
+    cfg_s = db.get_setting("comfyui", {}) or {}
+    url = (cfg_s.get("url") or cfg.COMFY_URL).rstrip("/")
+    try:
+        async with httpx.AsyncClient(timeout=30) as client:
+            r = await client.post(url + "/free", json={"unload_models": True, "free_memory": True})
+        if r.status_code >= 400:
+            raise HTTPException(502, "ComfyUI 返回 HTTP %d" % r.status_code)
+        return {"ok": True}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(502, "释放失败：" + str(e)[:160])
 
 
 # ---------------- 只读数据一致性巡检（孤儿引用统计） ----------------

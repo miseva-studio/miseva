@@ -1,31 +1,31 @@
-import React, { useEffect, useState, useCallback, useRef } from 'react'
+import React, { lazy, Suspense, useEffect, useState, useCallback, useRef } from 'react'
 import { get, post, patch, del } from './api.js'
 import { uiConfirm, uiPrompt, uiAlert, toast } from './ui.js'
 import { syncReminders } from './reminders.js'
 import { ACCENT_THEMES, applyAccentTheme, initAccentTheme } from './theme.js'
-import Home from './pages/Home.jsx'
 import UpdateModal from './UpdateModal.jsx'
 import TaskDrawer from './TaskDrawer.jsx'
 import NewProjectWizard from './components/NewProjectWizard.jsx'
 import AcademicDialog from './components/AcademicDialog.jsx'
 import ComfyLivePreview from './components/ComfyLivePreview.jsx'
-import Chat from './pages/Chat.jsx'
-import Images from './pages/Images.jsx'
-import Video from './pages/Video.jsx'
-import Scripts from './pages/Scripts.jsx'
-import Storyboard from './pages/Storyboard.jsx'
-import Canvas from './pages/Canvas.jsx'
-import Assets from './pages/Assets.jsx'
-import Tasks from './pages/Tasks.jsx'
-import Dispatch from './pages/Dispatch.jsx'
-import ProjectSystem from './pages/ProjectSystem.jsx'
-import Settings from './pages/Settings.jsx'
-import ApiConfig from './pages/ApiConfig.jsx'
-import Knowledge from './pages/Knowledge.jsx'
-import Skills from './pages/Skills.jsx'
-import Workflows from './pages/Workflows.jsx'
-import Tools from './pages/Tools.jsx'
-import MV from './pages/MV.jsx'
+/* 路由级懒加载：每个主页面单独分包，首屏不再下载全部页面（画布/导演台/视频工作台等） */
+const Home = lazy(() => import('./pages/Home.jsx'))
+const Chat = lazy(() => import('./pages/Chat.jsx'))
+const Images = lazy(() => import('./pages/Images.jsx'))
+const Video = lazy(() => import('./pages/Video.jsx'))
+const Scripts = lazy(() => import('./pages/Scripts.jsx'))
+const Storyboard = lazy(() => import('./pages/Storyboard.jsx'))
+const Canvas = lazy(() => import('./pages/Canvas.jsx'))
+const Assets = lazy(() => import('./pages/Assets.jsx'))
+const Tasks = lazy(() => import('./pages/Tasks.jsx'))
+const Dispatch = lazy(() => import('./pages/Dispatch.jsx'))
+const ProjectSystem = lazy(() => import('./pages/ProjectSystem.jsx'))
+const ApiConfig = lazy(() => import('./pages/ApiConfig.jsx'))
+const Knowledge = lazy(() => import('./pages/Knowledge.jsx'))
+const Skills = lazy(() => import('./pages/Skills.jsx'))
+const Workflows = lazy(() => import('./pages/Workflows.jsx'))
+const Tools = lazy(() => import('./pages/Tools.jsx'))
+const MV = lazy(() => import('./pages/MV.jsx'))
 import './navGroups.css'
 
 function useRoute() {
@@ -79,6 +79,7 @@ export default function App() {
   const tasksBtnRef = useRef(null)
   const sseRef = useRef(false)
   const sysFailRef = useRef({ n: 0, since: 0 })
+  const lastViewRef = useRef('')
   const [showTasks, setShowTasks] = useState(false)
   const [taskDrawer, setTaskDrawer] = useState(null)
   const [mobileNav, setMobileNav] = useState(false)
@@ -239,6 +240,24 @@ export default function App() {
     location.hash = '#/scripts'
   }
   const pick = (id) => { setPid(id); localStorage.setItem('aistudio_pid', id) }
+  /* 短剧工作室上下文：进入「短剧工作室」时若当前是 MV 项目（描述以 MV 开头），自动切回上次的短剧项目，
+     避免把 MV 项目当成剧本编辑；手动在该页切换项目不会被强制改回 */
+  useEffect(() => {
+    const prevView = lastViewRef.current
+    lastViewRef.current = view
+    if (view !== 'scripts' || prevView === 'scripts') return
+    try {
+      const isMv = (p) => !!(p && /^\s*MV\b/.test(String(p.description || '')))
+      const cur = projects.find(p => p.id === pid)
+      if (cur && !isMv(cur)) { localStorage.setItem('aistudio_short_pid', cur.id); return }
+      if (!cur || !isMv(cur)) return
+      const remembered = localStorage.getItem('aistudio_short_pid') || ''
+      let target = projects.find(p => p.id === remembered && !isMv(p))
+      if (!target) target = projects.find(p => !isMv(p))
+      if (target && target.id !== pid) { localStorage.setItem('aistudio_short_pid', target.id); pick(target.id) }
+    } catch (e) {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, pid, projects])
   const togglePin = async (e, p) => {
     e.stopPropagation()
     try {
@@ -621,23 +640,25 @@ export default function App() {
         )}
 
         <main className="main">
-          {view === 'home' && <Home {...ctx} />}
-          {view === 'chat' && <Chat {...ctx} />}
-          {view === 'images' && <Images {...ctx} />}
-          {view === 'video' && <Video {...ctx} />}
-          {view === 'mv' && <MV {...ctx} />}
-          {view === 'scripts' && <Scripts {...ctx} />}
-          {view === 'storyboard' && <Storyboard {...ctx} />}
-          {view === 'canvas' && <Canvas {...ctx} />}
-          {view === 'assets' && <Assets {...ctx} />}
-          {view === 'knowledge' && <Knowledge {...ctx} />}
-          {view === 'skillpack' && <Skills />}
-          {view === 'tasks' && <Tasks {...ctx} sys={sys} />}
-          {view === 'dispatch' && <Dispatch {...ctx} sys={sys} />}
-          {view === 'project' && <ProjectSystem {...ctx} />}
-          {view === 'settings' && <ApiConfig {...ctx} />}
-          {view === 'workflows' && <Workflows {...ctx} />}
-          {view === 'tools' && <Tools {...ctx} />}
+          <Suspense fallback={<div className="page"><div className="hint" style={{ padding: 24 }}>页面加载中…</div></div>}>
+            {view === 'home' && <Home {...ctx} />}
+            {view === 'chat' && <Chat {...ctx} />}
+            {view === 'images' && <Images {...ctx} />}
+            {view === 'video' && <Video {...ctx} />}
+            {view === 'mv' && <MV {...ctx} />}
+            {view === 'scripts' && <Scripts {...ctx} />}
+            {view === 'storyboard' && <Storyboard {...ctx} />}
+            {view === 'canvas' && <Canvas {...ctx} />}
+            {view === 'assets' && <Assets {...ctx} />}
+            {view === 'knowledge' && <Knowledge {...ctx} />}
+            {view === 'skillpack' && <Skills />}
+            {view === 'tasks' && <Tasks {...ctx} sys={sys} />}
+            {view === 'dispatch' && <Dispatch {...ctx} sys={sys} />}
+            {view === 'project' && <ProjectSystem {...ctx} />}
+            {view === 'settings' && <ApiConfig {...ctx} />}
+            {view === 'workflows' && <Workflows {...ctx} />}
+            {view === 'tools' && <Tools {...ctx} />}
+          </Suspense>
         </main>
 
         <footer className="footer" ref={footerRef}>

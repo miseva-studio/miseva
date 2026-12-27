@@ -263,10 +263,64 @@ async def _resolve_update(app_s, explicit_url=""):
 
 
 @router.get("/api/update/check")
-async def update_check():
+async def update_check(force: bool = False):
     app_s = db.get_setting("app", {}) or {}
     cur = app_s.get("version") or "0.1.0"
     url = (app_s.get("update_manifest") or os.environ.get("AISTUDIO_UPDATE_MANIFEST") or "").strip()
+    key = _update_cache_key(app_s, cur, url)
+    nowms = int(time.time() * 1000)
+    cache = db.get_setting("update_cache", {}) or {}
+    if (not force) and isinstance(cache, dict) and cache.get("key") == key and isinstance(cache.get("data"), dict):
+        age = nowms - int(cache.get("at") or 0)
+        ttl = 60 * 1000 if cache["data"].get("error") else 30 * 60 * 1000
+        if 0 <= age < ttl:
+            hit = dict(cache["data"])
+            # 超过 5 分钟：先返回旧结果，后台刷新缓
+            if age > 5 * 60 * 1000 and not _UPDATE_REFRESHING.get(key):
+                _UPDATE_REFRESHING[key] = True
+
+                async def _bg(_app_s=app_s, _cur=cur, _url=url, _key=key):
+                    try:
+                        out2 = await _compute_update_check(_app_s, _cur, _url)
+                        db.set_setting("update_cache", {"key": _key, "at": int(time.time() * 1000), "data": out2})
+                    except Exception:
+                        pass
+                    finally:
+                        _UPDATE_REFRESHING.pop(_key, None)
+                try:
+                    asyncio.create_task(_bg())
+                except Exception:
+                    _UPDATE_REFRESHING.pop(key, None)
+            return hit
+    out = await _compute_update_check(app_s, cur, url)
+    try:
+        db.set_setting("update_cache", {"key": key, "at": int(time.time() * 1000), "data": out})
+    except Exception:
+        pass
+    return out
+
+
+_UPDATE_REFRESHING = {}
+
+
+def _update_cache_key(app_s, cur, url):
+    parts = [cur, url, str(app_s.get("update_public_dir") or "")]
+    try:
+        d = _update_public_dir(app_s)
+        if d:
+            mp = os.path.join(d, "update-manifest.json")
+            parts.append(mp)
+            try:
+                st = os.stat(mp)
+                parts.append("%d:%d" % (st.st_mtime_ns, st.st_size))
+            except Exception:
+                pass
+    except Exception:
+        pass
+    return "|".join(parts)
+
+
+async def _compute_update_check(app_s, cur, url):
     out = {"current": cur, "latest": cur, "has_update": False, "notes": "", "url": "", "sha256": "", "title": "",
            "checked_at": int(time.time() * 1000), "history": app_s.get("update_history") or [], "manifest": url, "error": "",
            "source": "", "pkg_file": "", "public_dir": "", "sources": []}
@@ -596,9 +650,10 @@ def _mem_info():
             avail = d.get("MemAvailable", 0) / 1048576
             used = total - avail
         used = min(max(used, 0.0), total)
-        return {"total_gb": round(total, 1), "available_gb": round(total - used, 1), "used_gb": round(used, 1)}
+        return {"total_gb": round(total, 1), "available_gb": round(total - used, 1), "used_gb": round(used, 1),
+                "used_pct": int(round(used / total * 100)) if total else 0}
     except Exception:
-        return {"total_gb": 0, "available_gb": 0, "used_gb": 0}
+        return {"total_gb": 0, "available_gb": 0, "used_gb": 0, "used_pct": 0}
 
 
 def _disk_info():

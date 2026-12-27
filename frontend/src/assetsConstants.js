@@ -1,5 +1,5 @@
 export const KINDS = [
-  { k: 'CHR', name: '角色 4 View', hint: 'CHR-<角色>-viewN.png' },
+  { k: 'CHR', name: '角色设定（多视图）', hint: 'CHR-<角色>-viewN.png' },
   { k: 'SCN', name: '场景母版/机位版', hint: 'SCN-<场景>-master.png' },
   { k: 'VFX', name: '视觉特效参考图', hint: '' },
   { k: 'PRP', name: '道具', hint: 'PRP-<道具>.png' },

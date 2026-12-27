@@ -14,7 +14,7 @@ export default function ApiConfigApp(P) {
       </div>
       <div className="ac-lock-tip">应用名称、版本与更新源由镜像内置固定，不允许修改。</div>
       <div className="row-gap">
-        <button className="btn" onClick={async () => setUpd(await get('/api/update/check'))}>检查更新</button>
+        <button className="btn" onClick={async () => setUpd(await get('/api/update/check?force=1'))}>检查更新</button>
         {upd && <span className="ac-msg">{upd.has_update ? `发现新版本 ${upd.latest}：${upd.notes || ''}` : (upd.error ? (/^未配置/.test(upd.error) ? upd.error : '检查失败：' + upd.error) : '已是最新版本')}</span>}
       </div>
       {msg && <div className="ac-msg">{msg}</div>}

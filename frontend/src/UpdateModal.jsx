@@ -98,7 +98,7 @@ export default function UpdateModal({ open, onClose, upd, setUpd, settings }) {
   const check = async () => {
     if (busy) return
     setBusy('check'); setMsg('')
-    try { const d = await get('/api/update/check'); setUpd(d) } catch (e) { setMsg('检查失败：' + e.message) }
+    try { const d = await get('/api/update/check?force=1'); setUpd(d) } catch (e) { setMsg('检查失败：' + e.message) }
     setBusy('')
   }
   const apply = async () => {

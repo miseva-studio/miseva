@@ -42,7 +42,7 @@ export default function useSettings({ settings, reloadSettings }) {
     await post('/api/settings/' + key, val); await reloadSettings(); setSaveMsg(label + ' 已保存')
     setTimeout(() => setSaveMsg(''), 2000)
   }
-  const checkUpdate = async () => setUpd(await get('/api/update/check'))
+  const checkUpdate = async () => setUpd(await get('/api/update/check?force=1'))
 
   const llmProviders = providers.filter(p => p.kind === 'llm')
   const imgProviders = providers.filter(p => p.kind === 'image' || p.kind === 'llm')

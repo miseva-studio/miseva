@@ -143,5 +143,39 @@ def test_system_status_short_cache(client, monkeypatch):
     assert r1.status_code == 200 and r2.status_code == 200
     assert r1.json().get("comfy", {}).get("online") is False
     assert calls["n"] == 1  # 1.5 秒内并发/连续请求复用缓存
+    assert "used_pct" in (r1.json().get("mem") or {})
     sysmod._SYS_STATUS_CACHE["data"] = None
     sysmod._SYS_STATUS_CACHE["ts"] = 0.0
+
+
+def test_update_check_cache_and_force(client, monkeypatch):
+    import asyncio
+    from app import db
+    from app.routers import system as sm
+    db.execute("DELETE FROM settings WHERE key='update_cache'")
+    old = db.get_setting("app", {}) or {}
+    base = dict(old)
+    base["version"] = "1.1"
+    base["update_manifest"] = "https://example.com/update-manifest.json"
+    base["update_public_dir"] = ""
+    db.set_setting("app", base)
+    calls = {"n": 0}
+
+    async def _fake_compute(app_s, cur, url):
+        calls["n"] += 1
+        return {"current": cur, "latest": "9.9", "has_update": True, "error": "", "checked_at": 1,
+                "history": [], "manifest": url, "sources": [], "notes": "", "url": "", "sha256": "",
+                "title": "", "source": "", "pkg_file": "", "public_dir": ""}
+
+    monkeypatch.setattr(sm, "_compute_update_check", _fake_compute)
+    try:
+        r1 = client.get("/api/update/check")
+        r2 = client.get("/api/update/check")
+        assert r1.status_code == 200 and r2.status_code == 200
+        assert r1.json().get("has_update") is True and r2.json().get("latest") == "9.9"
+        assert calls["n"] == 1  # 第二次命中缓存
+        r3 = client.get("/api/update/check?force=1")
+        assert r3.status_code == 200 and calls["n"] == 2  # 手动检查强制刷新
+    finally:
+        db.execute("DELETE FROM settings WHERE key='update_cache'")
+        db.set_setting("app", old)

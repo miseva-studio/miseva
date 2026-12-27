@@ -1,4 +1,5 @@
 import asyncio, base64, glob, json, logging, os, re, sqlite3, subprocess, threading, time, uuid
+from contextlib import asynccontextmanager
 from typing import Optional
 
 import httpx
@@ -24,7 +25,26 @@ ASSET_DIR = cfg.ASSET_DIR
 FRONTEND_DIST = cfg.FRONTEND_DIST
 os.makedirs(ASSET_DIR, exist_ok=True)
 
-app = FastAPI(title="AI Studio")
+
+@asynccontextmanager
+async def lifespan(_app):
+    """统一启动 / 关闭生命周期（替代已弃用的 @app.on_event）。"""
+    try:
+        await _startup_maintenance_loop()
+        await _startup()
+        await _warmup_workflows()
+    except Exception:
+        LOG.exception("startup failed")
+    try:
+        yield
+    finally:
+        try:
+            events_router.request_shutdown()
+        except Exception:
+            pass
+
+
+app = FastAPI(title="AI Studio", lifespan=lifespan)
 
 
 @app.exception_handler(json.JSONDecodeError)
@@ -37,7 +57,6 @@ for _r in (providers_router.router, uploads_router.router, events_router.router,
 app.include_router(assets_lib.router)
 
 
-@app.on_event("startup")
 async def _startup_maintenance_loop():
     """后台维护：定时检查自动备份（轻包，默认每 24 小时一次，保留 5 份）。"""
     async def _auto_backup_loop():
@@ -51,15 +70,6 @@ async def _startup_maintenance_loop():
             await asyncio.sleep(1800)
     try:
         asyncio.create_task(_auto_backup_loop())
-    except Exception:
-        pass
-
-
-@app.on_event("shutdown")
-async def _shutdown_graceful():
-    """优雅停机：通知 SSE 长连接主动退出（配合 uvicorn --timeout-graceful-shutdown）。"""
-    try:
-        events_router.request_shutdown()
     except Exception:
         pass
 
@@ -137,7 +147,6 @@ async def _db_backup_loop():
         await asyncio.sleep(86400)
 
 
-@app.on_event("startup")
 async def _startup():
     db.init()
     try:
@@ -190,7 +199,6 @@ def health(response: Response):
 
 # ---------------- scripts & storyboard ----------------
 # ---------------- workflow catalog warmup ----------------
-@app.on_event("startup")
 async def _warmup_workflows():
     async def _w_wf():
         await asyncio.sleep(1)

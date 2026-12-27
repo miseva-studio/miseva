@@ -18,6 +18,7 @@ export default function MaintenancePanel() {
   const [bkSet, setBkSet] = useState(null)
   const [sp, setSp] = useState(null)
   const [core, setCore] = useState(null)
+  const [sys, setSys] = useState(null)
   const [scan, setScan] = useState(null)
   const [picked, setPicked] = useState({})
   const [busy, setBusy] = useState('')
@@ -25,8 +26,8 @@ export default function MaintenancePanel() {
 
   const load = useCallback(async () => {
     try {
-      const [l, s, c] = await Promise.all([get('/api/backup/list'), get('/api/space/status'), get('/api/core/status')])
-      setBk(l); setSp(s); setCore(c)
+      const [l, s, c, st] = await Promise.all([get('/api/backup/list'), get('/api/space/status'), get('/api/core/status'), get('/api/system/status')])
+      setBk(l); setSp(s); setCore(c); setSys(st)
       setBkSet(l.settings || {})
       setErr('')
     } catch (e) { setErr('读取失败：' + (e.message || e)) }
@@ -84,6 +85,16 @@ export default function MaintenancePanel() {
     } catch (e) { toast('内核校验失败：' + (e.message || e)) }
     setBusy('')
   }
+  const freeMem = async () => {
+    if (busy) return
+    setBusy('mem')
+    try {
+      await post('/api/comfy/free-memory', {})
+      toast('已请求 ComfyUI 释放缓存内存')
+      setTimeout(() => { load() }, 1800)
+    } catch (e) { toast('释放失败：' + (e.message || e)) }
+    setBusy('')
+  }
   const doScan = async () => {
     if (busy) return
     setBusy('scan')
@@ -123,6 +134,10 @@ export default function MaintenancePanel() {
   const pickedList = cands.filter(c => picked[c.rel]).map(c => c.rel)
   const pickedBytes = cands.filter(c => picked[c.rel]).reduce((a, c) => a + (Number(c.bytes) || 0), 0)
   const shown = cands.slice(0, 200)
+  const memTotal = Number(sys?.mem?.total_gb) || 0
+  const memUsed = Number(sys?.mem?.used_gb) || 0
+  const memPct = memTotal ? Math.max(0, Math.min(100, Math.round(memUsed / memTotal * 100))) : 0
+  const memCls = memPct >= 90 ? 'bad' : (memPct >= 80 ? 'warn' : '')
 
   return (
     <>
@@ -144,6 +159,24 @@ export default function MaintenancePanel() {
           </div>
         )}
         <div className="mt-meta">修改内核规则后重新生成清单即可（<code>deploy/check_all.sh</code> 与 <code>deploy/make_release.py</code> 会自动刷新），不需要重做内核。</div>
+      </div>
+
+      {/* 容器内存（cgroup） */}
+      <div className="ac-section">
+        <h3>容器内存 <span className="hint">按 cgroup 实际配额计算（不用宿主机 free）；≥80% 黄色、≥90% 红色告警</span></h3>
+        {sys?.mem ? (
+          <>
+            <div className="mt-meta">已用 {sys.mem.used_gb} GB / 共 {sys.mem.total_gb} GB（{memPct}%）· 可用 {sys.mem.available_gb} GB</div>
+            <div className={'mt-membar ' + memCls}><i style={{ width: memPct + '%' }} /></div>
+            {memPct >= 80 && (
+              <div className="mt-meta">{memPct >= 90 ? '内存接近容器上限，建议先释放缓存再启动大模型：' : '内存使用偏高，可在空闲时释放缓存：'}</div>
+            )}
+            <div className="row-gap" style={{ marginTop: 8 }}>
+              <button className="btn small" disabled={!!busy} onClick={freeMem}>{busy === 'mem' ? '释放中…' : '释放 ComfyUI 缓存内存'}</button>
+              <button className="btn small" onClick={load}>刷新</button>
+            </div>
+          </>
+        ) : <div className="hint">读取中…</div>}
       </div>
 
       {/* 自动备份 */}
