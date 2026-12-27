@@ -791,7 +791,7 @@ export default function CanvasEditor(P) {
       {viewMode === 'timeline' && (
         <StoryboardTimeline
           canvasId={active.id || ''}
-          projectId={pid || active.project_id || ''}
+          projectId={active.project_id || ''}
           canvasTitle={active.title || ''}
           apiRef={timelineApiRef}
         />
