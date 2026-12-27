@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { get, post } from '../api.js'
+import { getTasksCached } from '../taskCache.js'
 import { SLOTS, compressImage } from '../imageStudioConstants.js'
 
 /* 后端 /api/images/models 尚未返回 caps 时的兜底能力 */
@@ -43,7 +44,7 @@ export default function useImageStudio({ pid, settings, ensureProject, now }) {
   const load = async () => {
     if (!pid) return
     try {
-      const [a, t] = await Promise.all([get('/api/assets?project_id=' + pid), get('/api/tasks?project_id=' + pid)])
+      const [a, t] = await Promise.all([get('/api/assets?project_id=' + pid), getTasksCached('/api/tasks?project_id=' + pid)])
       setAssets((a || []).filter(x => (x.kind || 'image') === 'image'))
       setTasks((t || []).filter(x => x.type === 'image'))
     } catch (e) {}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { get, post } from '../api.js'
+import { getTasksCached } from '../taskCache.js'
 import { STYLE_LIST, COLOR_LIST, COMP_LIST, cinemaTokens, splitImageToDataUrls } from '../canvasTools.js'
 
 const sleep = (ms) => new Promise(ok => setTimeout(ok, ms))
@@ -109,7 +110,7 @@ export default function useCanvasGen({ pid, ensureProject, nodes, setNodes, edge
     for (let i = 0; i < 900; i++) {
       await sleep(1500)
       try {
-        const ts = await get('/api/tasks')
+        const ts = await getTasksCached('/api/tasks')
         const tk = (ts || []).find(x => x.id === tid)
         if (!tk) continue
         if (onProg && tk.progress != null) onProg(tk.progress)
@@ -580,7 +581,7 @@ export default function useCanvasGen({ pid, ensureProject, nodes, setNodes, edge
       for (let i = 0; i < 160; i++) {
         await new Promise(ok => setTimeout(ok, 1500))
         try {
-          const ts = await get('/api/tasks')
+          const ts = await getTasksCached('/api/tasks')
           const tk = (ts || []).find(x => x.id === tid)
           if (!tk) continue
           if (tk.status === 'failed') { failed = tk.error || '未知错误'; break }
@@ -694,7 +695,7 @@ export default function useCanvasGen({ pid, ensureProject, nodes, setNodes, edge
       for (let i = 0; i < 180; i++) {
         await new Promise(ok => setTimeout(ok, 1500))
         try {
-          const ts = await get('/api/tasks')
+          const ts = await getTasksCached('/api/tasks')
           const tk = (ts || []).find(x => x.id === tid)
           if (!tk) continue
           if (tk.status === 'failed') { failed = tk.error || '未知错误'; break }

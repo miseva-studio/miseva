@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { get, post, del } from '../api.js'
+import { getTasksCached } from '../taskCache.js'
 import { uiConfirm, uiAlert } from '../ui.js'
 import { PAGE_OF, TYPE_LABEL, resultUrl, taskName, typeKey, typeLabel } from '../tasksConstants.js'
 
@@ -24,7 +25,7 @@ export default function useTasks({ sys, reloadTasks }) {
 
   const load = async () => {
     try {
-      const [t, p] = await Promise.all([get('/api/tasks'), get('/api/projects')])
+      const [t, p] = await Promise.all([getTasksCached('/api/tasks', { force: true }), get('/api/projects')])
       setTasks(Array.isArray(t) ? t : [])
       setProjects(Array.isArray(p) ? p : [])
     } catch (e) {}

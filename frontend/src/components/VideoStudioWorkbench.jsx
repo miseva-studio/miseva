@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { get, post } from '../api.js'
+import { getTasksCached } from '../taskCache.js'
 import { uiAlert, uiPrompt } from '../ui.js'
 import '../videoStudio.css'
 
@@ -327,7 +328,7 @@ export default function VideoStudioWorkbench({ wf, workflows, gpu, upscaleCap, o
   /* ---- 生成 ---- */
   const pollTick = async (tid) => {
     try {
-      const all = await get('/api/tasks')
+      const all = await getTasksCached('/api/tasks')
       const mine = (all || []).filter(t => t && t.type === 'workflow' && ((t.payload || {}).workflow === wf.id || t.id === tid))
       setTasks(mine.slice(0, 6))
       const t = (all || []).find(x => x && x.id === tid)
@@ -340,7 +341,7 @@ export default function VideoStudioWorkbench({ wf, workflows, gpu, upscaleCap, o
   }
   useEffect(() => {
     let alive = true
-    get('/api/tasks').then(all => {
+    getTasksCached('/api/tasks').then(all => {
       if (!alive) return
       setTasks((all || []).filter(t => t && t.type === 'workflow' && (t.payload || {}).workflow === wf.id).slice(0, 6))
     }).catch(() => {})

@@ -1,5 +1,6 @@
 ﻿import React, { useEffect, useRef, useState } from 'react'
 import { del, post } from './api.js'
+import { invalidateTasksCache } from './taskCache.js'
 import { uiAlert } from './ui.js'
 
 const TYPE_LABEL = { image: '图片', video: '视频', prompt: '提示词', script: '剧本', asset: '资产', polish: '润色', workflow: '工作流', chat: 'AI 对话', llm: '大模型', canvas: '画布' }
@@ -128,6 +129,7 @@ export default function TaskDrawer({ filter, tasks, projects, onClose, onRefresh
     setBusyId(t.id)
     try {
       await post('/api/tasks/' + t.id + '/cancel', {})
+      invalidateTasksCache()
       if (detail && detail.id === t.id) setDetail(null)
       if (onRefresh) await onRefresh()
     } catch (e) { uiAlert(e.message || '停止失败') } finally { setBusyId('') }
@@ -137,6 +139,7 @@ export default function TaskDrawer({ filter, tasks, projects, onClose, onRefresh
     setBusyId(t.id)
     try {
       await del('/api/tasks/' + t.id)
+      invalidateTasksCache()
       if (detail && detail.id === t.id) setDetail(null)
       if (onRefresh) await onRefresh()
     } catch (e) {

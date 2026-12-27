@@ -1,5 +1,6 @@
 ﻿import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { get, post } from '../api.js'
+import { getTasksCached } from '../taskCache.js'
 import { toast, uiConfirm } from '../ui.js'
 import '../post.css'
 
@@ -330,7 +331,7 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
     for (let i = 0; i < 150; i++) {
       await new Promise(r => setTimeout(r, 2000))
       let list = []
-      try { list = await get('/api/tasks?project_id=' + enc(pid || '')) } catch (e) { continue }
+      try { list = await getTasksCached('/api/tasks?project_id=' + enc(pid || '')) } catch (e) { continue }
       const t = (list || []).find(x => x && x.id === taskId)
       if (!t) continue
       if (t.status === 'done') return t

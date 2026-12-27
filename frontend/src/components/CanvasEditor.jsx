@@ -1,6 +1,7 @@
 ﻿import React, { useEffect, useRef, useState } from 'react'
 import { Arrow, OUTPAINT_ASPECTS } from '../canvasConstants.jsx'
 import { get, post, streamChat } from '../api.js'
+import { getTasksCached } from '../taskCache.js'
 import { cvOpen, cvRename, cvNodes, cvEdges, cvList, cvSave } from '../canvasStore.js'
 import { sendProjectToCanvas } from '../projectCanvas.js'
 import CanvasMaskModal from './CanvasMaskModal.jsx'
@@ -177,7 +178,7 @@ export default function CanvasEditor(P) {
     for (let i = 0; i < 200; i++) {
       await new Promise(ok => setTimeout(ok, 1500))
       try {
-        const ts = await get('/api/tasks')
+        const ts = await getTasksCached('/api/tasks')
         const tk = (ts || []).find(x => x.id === tid)
         if (!tk) continue
         if (tk.status === 'failed') throw new Error(tk.error || '生成失败')

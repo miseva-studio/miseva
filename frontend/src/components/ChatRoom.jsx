@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { uiConfirm, uiPrompt, toast } from '../ui.js'
 import { get, post } from '../api.js'
+import { getTasksCached } from '../taskCache.js'
 import HomePromptCard from './HomePromptCard.jsx'
 import SaveKbModal from './SaveKbModal.jsx'
 
@@ -213,7 +214,7 @@ function TaskCard({ m, pid, onZoom, onDelete }) {
     let alive = true
     const load = async () => {
       try {
-        const list = await get('/api/tasks?project_id=' + encodeURIComponent(pid || ''))
+        const list = await getTasksCached('/api/tasks?project_id=' + encodeURIComponent(pid || ''))
         const t = (list || []).find(x => x.id === meta.task_id)
         if (!alive) return
         if (t) setTask(t)

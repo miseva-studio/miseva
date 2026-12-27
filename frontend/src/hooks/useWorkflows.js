@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { get, post } from '../api.js'
+import { getTasksCached } from '../taskCache.js'
 
 export const USE_LABEL = { image: '图片', video: '视频', audio: '音频' }
 
@@ -25,7 +26,7 @@ export default function useWorkflows({ pid, ensureProject, now, query }) {
   const loadList = async () => { try { const l = await get('/api/workflows'); setList(l) } catch (e) { setErr(e.message) } }
   const loadTasks = async () => {
     try {
-      const all = await get('/api/tasks' + (pid ? '?project_id=' + pid : ''))
+      const all = await getTasksCached('/api/tasks' + (pid ? '?project_id=' + pid : ''))
       setTasks(all.filter(t => t.type === 'workflow'))
     } catch (e) {}
   }

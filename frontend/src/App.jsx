@@ -2,6 +2,7 @@ import React, { lazy, Suspense, useEffect, useState, useCallback, useRef } from 
 import { get, post, patch, del } from './api.js'
 import { uiConfirm, uiPrompt, uiAlert, toast } from './ui.js'
 import { syncReminders } from './reminders.js'
+import { getTasksCached } from './taskCache.js'
 import { ACCENT_THEMES, applyAccentTheme, initAccentTheme } from './theme.js'
 import UpdateModal from './UpdateModal.jsx'
 import TaskDrawer from './TaskDrawer.jsx'
@@ -112,7 +113,7 @@ export default function App() {
   }, [pid])
 
   const loadTasks = useCallback(async () => {
-    try { setTasks(await get('/api/tasks')) } catch (e) {}
+    try { setTasks(await getTasksCached('/api/tasks', { force: true })) } catch (e) {}
   }, [])
 
   const loadSettings = useCallback(async () => {
