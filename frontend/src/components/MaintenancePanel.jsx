@@ -18,6 +18,7 @@ export default function MaintenancePanel() {
   const [bkSet, setBkSet] = useState(null)
   const [sp, setSp] = useState(null)
   const [scan, setScan] = useState(null)
+  const [picked, setPicked] = useState({})
   const [busy, setBusy] = useState('')
   const [err, setErr] = useState('')
 
@@ -77,18 +78,30 @@ export default function MaintenancePanel() {
   const doScan = async () => {
     if (busy) return
     setBusy('scan')
-    try { setScan(await get('/api/space/scan')) } catch (e) { toast('扫描失败：' + (e.message || e)) }
+    try {
+      setScan(await get('/api/space/scan'))
+      setPicked({})
+    } catch (e) { toast('扫描失败：' + (e.message || e)) }
     setBusy('')
   }
-  const doClean = async (kinds) => {
-    if (busy) return
-    const names = kinds.map(k => ({ orphan: '孤儿文件', tmp: '临时文件', thumb: '缩略图缓存' }[k] || k)).join(' / ')
-    if (!(await uiConfirm(`清理 ${names}？\n只删除未被素材库/采用成片/资产卡引用的文件与可重建缓存，不影响项目数据。`, '确认清理'))) return
+  const togglePick = (rel) => setPicked(p => ({ ...p, [rel]: !p[rel] }))
+  const pickAll = () => {
+    const next = {}
+    for (const c of (scan?.candidates || [])) next[c.rel] = true
+    setPicked(next)
+  }
+  const doClean = async (items) => {
+    if (busy || !items || !items.length) return
+    const chosen = (scan?.candidates || []).filter(c => items.includes(c.rel))
+    if (!chosen.length) return
+    const bytes = chosen.reduce((a, c) => a + (Number(c.bytes) || 0), 0)
+    const lines = chosen.slice(0, 8).map(c => '· ' + c.rel).join('\n') + (chosen.length > 8 ? `\n… 另有 ${chosen.length - 8} 项` : '')
+    if (!(await uiConfirm(`只清理你勾选的 ${chosen.length} 个文件（${fmtBytes(bytes)}）：\n\n${lines}\n\n这些文件都在 data/assets 或 data/thumbs 内，并由扫描校验过；不影响项目数据、数据库、备份。`, '确认清理选中'))) return
     setBusy('clean')
     try {
-      const r = await post('/api/space/clean', { kinds })
+      const r = await post('/api/space/clean', { items })
       toast(`已清理 ${r.removed} 个文件，释放 ${fmtBytes(r.freed_bytes)}`)
-      setScan(null); await load()
+      setScan(null); setPicked({}); await load()
     } catch (e) { toast('清理失败：' + (e.message || e)) }
     setBusy('')
   }
@@ -97,6 +110,10 @@ export default function MaintenancePanel() {
   if (!bk || !bkSet || !sp) return <div className="ac-section"><div className="hint">读取中…</div></div>
   const dataB = bk.data || [], mediaB = bk.media || [], upB = bk.upgrade || [], dbSnaps = bk.db_snapshots || []
   const st = bkSet.lastAt ? timeAgo(bkSet.lastAt) : '尚未备份'
+  const cands = scan?.candidates || []
+  const pickedList = cands.filter(c => picked[c.rel]).map(c => c.rel)
+  const pickedBytes = cands.filter(c => picked[c.rel]).reduce((a, c) => a + (Number(c.bytes) || 0), 0)
+  const shown = cands.slice(0, 200)
 
   return (
     <>
@@ -185,26 +202,30 @@ export default function MaintenancePanel() {
           ))}
         </div>
         <div className="row-gap" style={{ marginTop: 8 }}>
-          <button className="btn" disabled={!!busy} onClick={doScan}>{busy === 'scan' ? '扫描中…' : '扫描可清理项'}</button>
-          <button className="btn" disabled={!!busy} onClick={() => doClean(['tmp'])}>清理临时文件</button>
-          <button className="btn" disabled={!!busy} onClick={() => doClean(['thumb'])}>清理缩略图缓存</button>
-          <button className="btn" disabled={!!busy} onClick={() => doClean(['orphan'])}>清理孤儿文件</button>
+          <button className="btn" disabled={!!busy} onClick={doScan}>{busy === 'scan' ? '扫描中…' : '重新扫描'}</button>
+          {scan && <button className="btn small" disabled={!!busy || !cands.length} onClick={pickAll}>全选（{cands.length}）</button>}
+          {scan && <button className="btn small" disabled={!!busy || !pickedList.length} onClick={() => setPicked({})}>清空勾选</button>}
+          <button className="btn primary" disabled={!!busy || !pickedList.length} onClick={() => doClean(pickedList)}>{busy === 'clean' ? '清理中…' : `清理勾选（${pickedList.length} 项${pickedList.length ? ' · ' + fmtBytes(pickedBytes) : ''}）`}</button>
         </div>
         {scan && (
           <div className="mt-scan">
-            <div className="mt-meta">扫描结果：共 {scan.count} 项 · {fmtBytes(scan.total_bytes)}（孤儿 {scan.by_kind?.orphan ? fmtBytes(scan.by_kind.orphan) : '0 B'} · 临时 {scan.by_kind?.tmp ? fmtBytes(scan.by_kind.tmp) : '0 B'} · 缩略图 {scan.by_kind?.thumb ? fmtBytes(scan.by_kind.thumb) : '0 B'}）</div>
-            {(scan.candidates || []).slice(0, 24).map(c => (
-              <div className="mt-scan-row" key={c.rel} title={c.reason}>
-                <span className={'mt-tag ' + (c.kind === 'orphan' ? 'bad' : '')}>{c.kind === 'orphan' ? '孤儿' : c.kind === 'tmp' ? '临时' : '缩略图'}</span>
-                <span className="mt-name">{c.rel}</span>
-                <span className="mt-sub">{fmtBytes(c.bytes)}</span>
+            <div className="mt-meta">扫描结果：共 {scan.count} 项 · {fmtBytes(scan.total_bytes)}（孤儿 {scan.by_kind?.orphan ? fmtBytes(scan.by_kind.orphan) : '0 B'} · 临时 {scan.by_kind?.tmp ? fmtBytes(scan.by_kind.tmp) : '0 B'} · 缩略图 {scan.by_kind?.thumb ? fmtBytes(scan.by_kind.thumb) : '0 B'}）。默认不勾选任何文件，只会清理你勾选的条目。</div>
+            {!scan.count ? <div className="hint">很干净：没有可清理项。</div> : (
+              <div className="mt-scan-list">
+                {shown.map(c => (
+                  <label className={'mt-scan-row mt-scan-pick' + (picked[c.rel] ? ' on' : '')} key={c.rel} title={c.reason}>
+                    <input type="checkbox" checked={!!picked[c.rel]} onChange={() => togglePick(c.rel)} />
+                    <span className={'mt-tag ' + (c.kind === 'orphan' ? 'bad' : '')}>{c.kind === 'orphan' ? '孤儿' : c.kind === 'tmp' ? '临时' : '缩略图'}</span>
+                    <span className="mt-name">{c.rel}</span>
+                    <span className="mt-sub">{fmtBytes(c.bytes)}</span>
+                  </label>
+                ))}
               </div>
-            ))}
-            {(scan.candidates || []).length > 24 && <div className="mt-meta">…还有 {(scan.candidates.length - 24)} 项未列出（清理会一并处理所选类型）</div>}
-            {!scan.count && <div className="hint">很干净：没有可清理项。</div>}
+            )}
+            {cands.length > shown.length && <div className="mt-meta">列表只显示前 {shown.length} 项；「全选」会包含全部 {cands.length} 项。</div>}
           </div>
         )}
-        <div className="mt-meta">孤儿文件 = assets 目录里不在素材库、不被采用成片、不被资产卡引用的文件（10 分钟内新文件不判定）；缩略图缓存可随时重建；不会清理数据库、备份、字体。</div>
+        <div className="mt-meta">孤儿文件 = assets 目录里不在素材库、不被采用成片、不被资产卡引用的文件（10 分钟内新文件不判定）；缩略图缓存可随时重建。清理只接受扫描结果里的条目，且路径必须位于 data/assets 或 data/thumbs 内，不会碰数据库、备份、字体、程序与依赖目录。</div>
       </div>
     </>
   )

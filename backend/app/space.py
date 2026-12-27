@@ -186,6 +186,10 @@ def clean(kinds=None, items=None):
     wanted = None
     if items is not None:
         wanted = set(str(x) for x in items if x)
+    # 安全保护：调用方必须明确指定清理类别（kinds）或具体条目（items），空请求不删除任何文件
+    if not kinds and not wanted:
+        return {"ok": True, "removed": 0, "freed_bytes": 0, "items": [], "skipped": [],
+                "note": "未指定清理类别或条目，未删除任何文件"}
     removed, skipped = [], []
     freed = 0
     for c in sc["candidates"]:
