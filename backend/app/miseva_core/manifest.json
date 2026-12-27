@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "abi": 1,
   "build": "miseva-core-d4647691760a",
-  "generatedAt": "2026-12-27T12:15:33Z",
+  "generatedAt": "2026-12-27T15:40:00Z",
   "surface": [
     "rules.py",
     "writing_spec.py",

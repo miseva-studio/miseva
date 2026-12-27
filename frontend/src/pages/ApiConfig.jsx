@@ -17,6 +17,7 @@ import ServicesRegistry from '../components/ServicesRegistry.jsx'
 import BudgetPanel from '../components/BudgetPanel.jsx'
 import MaintenancePanel from '../components/MaintenancePanel.jsx'
 import WebSearchPanel from '../components/WebSearchPanel.jsx'
+import MobilePairPanel from '../components/MobilePairPanel.jsx'
 import useApiConfig from '../hooks/useApiConfig.js'
 
 const NAV = [
@@ -41,6 +42,7 @@ const NAV = [
   ['budget', '14', '预算与费用'],
   ['maintenance', '15', '备份 · 回滚 · 清理'],
   ['websearch', '16', '联网搜索'],
+  ['mobile', '17', '手机连接'],
 ]
 
 const PAGE_META = {
@@ -61,6 +63,7 @@ const PAGE_META = {
   presets: ['08', '预设库', '画风与内容模板 · 写法配方库 · 自定义预设与导入'],
   checks: ['09', '检查规则', '机检条目：查看 / 修改 / 新增 / 删除'],
   selfcheck: ['10', '提醒与自检', '弹窗开关 · 关提醒不关硬校验'],
+  mobile: ['17', '手机连接', '生成配对二维码 / 8 位短码 · 已连接设备管理（改备注与角色 · 解除绑定）'],
 }
 
 export default function ApiConfig({ settings, reloadSettings, project, query }) {
@@ -139,6 +142,7 @@ export default function ApiConfig({ settings, reloadSettings, project, query }) 
         {sub === 'budget' && <BudgetPanel />}
         {sub === 'maintenance' && <MaintenancePanel />}
         {sub === 'websearch' && <WebSearchPanel />}
+        {sub === 'mobile' && <MobilePairPanel />}
       </section>
     </div>
   )

@@ -140,24 +140,35 @@ async def provider_chat_test(pid: str):
 @router.post("/api/providers/fetch-models")
 async def fetch_models(req: Request):
     b = await req.json()
-    base = (b.get("base_url") or "").strip().rstrip("/")
+    req_base = (b.get("base_url") or "").strip().rstrip("/")
+    old = llm.get_provider(b["id"]) if b.get("id") else None
+    if old:
+        # 传了已有服务商 id：强制从数据库读取已保存的 base_url 与密钥，禁止把真实密钥发往调用者指定的陌生地址
+        saved_base = (old.get("base_url") or "").strip().rstrip("/")
+        if not saved_base:
+            raise HTTPException(400, "该服务商尚未保存接口地址，请先填写并保存后再拉取模型")
+        if req_base:
+            _rs, rh, _rp = _url_host(req_base)
+            _ss, sh, _sp = _url_host(saved_base)
+            if not rh or rh != sh:
+                raise HTTPException(400, "目标地址与服务商已保存地址不一致，请重新填写 API Key 后再拉取模型")
+        base = saved_base
+    else:
+        base = req_base
     if not base:
         raise HTTPException(400, "请先填写接口地址")
-    old = llm.get_provider(b["id"]) if b.get("id") else None
     scheme, host, port = _url_host(base)
     if scheme not in ("http", "https") or not host:
         raise HTTPException(400, "接口地址格式不正确（仅支持 http / https）")
     saved_scheme, saved_host, _sp = _url_host((old or {}).get("base_url") or "")
     same_saved_host = bool(old and saved_host and host == saved_host)
-    # 复用已保存密钥：主机一致，且不允许从 https 降级到 http
+    # 复用已保存密钥：仅在已保存地址上复用（且不允许从 https 降级到 http）
     key_reusable = bool(same_saved_host and not (saved_scheme == "https" and scheme != "https"))
     key = (b.get("api_key") or "").strip()
     if not key and old:
-        # 密钥复用仅限同一主机：防止把已保存密钥发往调用者指定的任意地址
-        if key_reusable:
-            key = old.get("api_key") or ""
-        else:
+        if not key_reusable:
             raise HTTPException(400, "目标地址与服务商已保存地址不一致，请重新填写 API Key 后再拉取模型")
+        key = old.get("api_key") or ""
     internal = await asyncio.to_thread(_host_is_private, host)
     local_ok = bool(port == cfg.LOCAL_AI_PORT and host in ("127.0.0.1", "localhost", "::1"))
     if internal and not (same_saved_host or local_ok):

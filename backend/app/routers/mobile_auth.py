@@ -1,0 +1,720 @@
+"""移动端配对 / 设备 Token 鉴权 / 角色权限中间件。
+
+安全约定：
+- 明文 Token 与配对码绝不入库，只存 SHA-256 hex；明文设备 Token 仅配对成功时返回一次。
+- 带 Token 请求但校验失败（不存在 / 已吊销 / 格式错误）一律 401，绝不降级匿名放行。
+- `compat`（默认）：不带 Token 的旧请求维持原有行为；但设备管理 / 生成配对码 / 备份下载
+  需要本机回环、同源桌面页面或桌面管理口令 / 机主 Token。
+- `strict`：除白名单（/api/health、/api/auth/pair、/api/auth/login-web）外必须带有效 Token。
+"""
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+import threading
+import time
+import uuid
+from urllib.parse import urlparse
+
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import JSONResponse
+
+from .. import config as cfg, db
+
+router = APIRouter()
+
+ROLES = ("owner", "operator", "viewer")
+PAIR_TTL = 300
+SHORT_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+MOBILE_SCHEMA = """
+CREATE TABLE IF NOT EXISTS app_devices (
+    id TEXT PRIMARY KEY,
+    instance_id TEXT NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL DEFAULT '',
+    platform TEXT NOT NULL DEFAULT '',
+    role TEXT NOT NULL DEFAULT 'operator',
+    scopes_json TEXT NOT NULL DEFAULT '{}',
+    push_token TEXT NOT NULL DEFAULT '',
+    push_channel TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    last_seen_at INTEGER NOT NULL DEFAULT 0,
+    last_ip TEXT NOT NULL DEFAULT '',
+    revoked_at INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_app_devices_hash ON app_devices(token_hash);
+
+CREATE TABLE IF NOT EXISTS app_pair_codes (
+    id TEXT PRIMARY KEY,
+    code_hash TEXT NOT NULL UNIQUE,
+    short_code_hash TEXT NOT NULL DEFAULT '',
+    role TEXT NOT NULL DEFAULT 'operator',
+    created_by TEXT NOT NULL DEFAULT '',
+    expires_at INTEGER NOT NULL,
+    used_at INTEGER NOT NULL DEFAULT 0,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    device_id TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS app_notifications (
+    id TEXT PRIMARY KEY,
+    device_id TEXT NOT NULL DEFAULT '',
+    kind TEXT NOT NULL DEFAULT 'info',
+    title TEXT NOT NULL DEFAULT '',
+    body TEXT NOT NULL DEFAULT '',
+    payload_json TEXT NOT NULL DEFAULT '{}',
+    read_at INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+);
+"""
+
+_READY = {"done": False}
+_READY_LOCK = threading.Lock()
+
+
+def ensure_tables():
+    """幂等建表（db.init 也会执行；这里兜底直接调用路由 / 中间件时的表缺失）。"""
+    if _READY["done"]:
+        return
+    with _READY_LOCK:
+        if _READY["done"]:
+            return
+        try:
+            c = db.conn()
+            c.executescript(MOBILE_SCHEMA)
+            c.commit()
+            _READY["done"] = True
+        except Exception:
+            pass
+
+
+def _h(s: str) -> str:
+    return hashlib.sha256((s or "").encode("utf-8")).hexdigest()
+
+
+# ---------------- 实例标识 / 桌面管理口令（数据目录文件，不入 Git） ----------------
+_file_lock = threading.Lock()
+
+
+def _data_path(name: str) -> str:
+    d = cfg.DATA_DIR
+    try:
+        os.makedirs(d, exist_ok=True)
+    except Exception:
+        pass
+    return os.path.join(d, name)
+
+
+def _read_or_create_secret(name: str, gen):
+    p = _data_path(name)
+    try:
+        v = open(p, "r", encoding="utf-8").read().strip()
+        if v:
+            return v
+    except Exception:
+        pass
+    with _file_lock:
+        try:
+            v = open(p, "r", encoding="utf-8").read().strip()
+            if v:
+                return v
+        except Exception:
+            pass
+        v = gen()
+        try:
+            with open(p, "w", encoding="utf-8") as f:
+                f.write(v)
+            try:
+                os.chmod(p, 0o600)
+            except Exception:
+                pass
+        except Exception:
+            pass
+        return v
+
+
+def instance_id() -> str:
+    return _read_or_create_secret("instance_id", lambda: uuid.uuid4().hex)
+
+
+def desktop_admin_key() -> str:
+    return _read_or_create_secret("desktop_admin.key", lambda: secrets.token_urlsafe(24))
+
+
+def instance_name() -> str:
+    try:
+        return str((db.get_setting("app", {}) or {}).get("name") or "觅映")
+    except Exception:
+        return "觅映"
+
+
+def auth_mode() -> str:
+    env = (os.environ.get("MISEVA_AUTH_MODE") or "").strip().lower()
+    if env in ("compat", "strict"):
+        return env
+    try:
+        v = str(db.get_setting("mobile_auth_mode", "compat") or "compat").strip().lower()
+    except Exception:
+        v = "compat"
+    return "strict" if v == "strict" else "compat"
+
+
+# ---------------- IP 限流（进程内滑动窗口） ----------------
+_RL = {}
+_RL_LOCK = threading.Lock()
+
+
+def _rate_ok(bucket: str, ip: str, limit: int, window: int = 60) -> bool:
+    now = time.time()
+    key = (bucket, ip or "")
+    with _RL_LOCK:
+        arr = [t for t in _RL.get(key, []) if now - t < window]
+        if len(arr) >= limit:
+            _RL[key] = arr
+            return False
+        arr.append(now)
+        _RL[key] = arr
+    return True
+
+
+def _client_ip(request: Request) -> str:
+    xff = (request.headers.get("x-forwarded-for") or "").strip()
+    if xff:
+        return xff.split(",")[0].strip()[:64]
+    try:
+        return (request.client.host if request.client else "") or ""
+    except Exception:
+        return ""
+
+
+def _is_loopback(request: Request) -> bool:
+    try:
+        host = (request.client.host if request.client else "") or ""
+    except Exception:
+        host = ""
+    return host in ("127.0.0.1", "::1", "localhost", "testclient")
+
+
+def _same_origin_referer(request: Request) -> bool:
+    ref = (request.headers.get("referer") or "").strip()
+    host = (request.headers.get("host") or "").strip().lower()
+    if not ref or not host:
+        return False
+    try:
+        rp = urlparse(ref)
+        return bool(rp.netloc) and rp.netloc.lower() == host
+    except Exception:
+        return False
+
+
+def _fetch_site_ok(request: Request) -> bool:
+    sfs = (request.headers.get("sec-fetch-site") or "").strip().lower()
+    return sfs in ("", "same-origin", "same-site", "none")
+
+
+def _admin_key_ok(request: Request) -> bool:
+    key = (request.headers.get("x-miseva-admin-key") or "").strip()
+    if not key:
+        try:
+            key = (request.cookies.get("miseva_admin_key") or "").strip()
+        except Exception:
+            key = ""
+    if not key:
+        return False
+    try:
+        return hmac.compare_digest(key, desktop_admin_key())
+    except Exception:
+        return False
+
+
+def _desktop_trusted(request: Request) -> bool:
+    if _is_loopback(request):
+        return True
+    if _admin_key_ok(request):
+        return True
+    return bool(_same_origin_referer(request) and _fetch_site_ok(request))
+
+
+# ---------------- 权限矩阵 ----------------
+CONFIRM_PATHS = (
+    "/api/backup/restore",
+    "/api/system/restart",
+    "/api/update/apply",
+    "/api/update/rollback",
+    "/api/comfy/switch",
+    "/api/comfy/install",
+    "/api/space/clean",
+)
+
+_OWNER_ONLY = [
+    (("DELETE",), re.compile(r"^/api/projects/[^/]+$")),
+    (("POST",), re.compile(r"^/api/budget/ledger/clear$")),
+    (("POST",), re.compile(r"^/api/shots/[^/]+/takes/cleanup$")),
+    (("POST", "PATCH", "PUT", "DELETE"), re.compile(r"^/api/settings(?:/|$)")),
+    (("POST", "PATCH", "PUT", "DELETE"), re.compile(r"^/api/providers(?:/|$)")),
+    (("POST",), re.compile(r"^/api/dispatch/rules$")),
+    (("POST",), re.compile(r"^/api/tasks/clear$")),
+    (("GET",), re.compile(r"^/api/backup/download/")),
+    (("POST", "PATCH", "PUT", "DELETE"), re.compile(r"^/api/backup/(?:settings|run|restore)$")),
+    (("POST",), re.compile(r"^/api/space/clean$")),
+    (("POST",), re.compile(r"^/api/system/restart$")),
+    (("POST",), re.compile(r"^/api/system/academic$")),
+    (("POST",), re.compile(r"^/api/academic-network$")),
+    (("POST",), re.compile(r"^/api/update/(?:apply|rollback)$")),
+    (("POST",), re.compile(r"^/api/comfy/(?:switch|install)$")),
+    (("POST",), re.compile(r"^/api/web-search/settings$")),
+]
+
+_VIEWER_ALLOW = [
+    (("POST",), re.compile(r"^/api/shots/[^/]+/review/(?:notes|decision|seen)$")),
+    (("POST",), re.compile(r"^/api/shots/[^/]+/takes/[^/]+/star$")),
+    (("POST",), re.compile(r"^/api/auth/logout$")),
+    (("POST",), re.compile(r"^/api/mobile/push/register$")),
+]
+
+_RE_COMPAT_ADMIN = re.compile(r"^/api/auth/(?:devices(?:/.*)?|pair-code|desktop-key)$")
+_RE_DEVICES = re.compile(r"^/api/auth/devices(?:/|$)")
+_RE_SELF_REVOKE = re.compile(r"^/api/auth/devices/([^/]+)/revoke$")
+_WHITELIST = ("/api/health", "/api/auth/pair", "/api/auth/login-web")
+
+
+def _owner_only(method: str, path: str) -> bool:
+    for methods, rx in _OWNER_ONLY:
+        if method in methods and rx.match(path):
+            return True
+    return False
+
+
+def _viewer_allowed(method: str, path: str, scopes: dict) -> bool:
+    for methods, rx in _VIEWER_ALLOW:
+        if method in methods and rx.match(path):
+            return True
+    if path == "/api/chat" and method == "POST" and isinstance(scopes, dict) and scopes.get("chat"):
+        return True
+    return False
+
+
+# ---------------- Token 校验 ----------------
+def _token_from_request(request: Request):
+    """返回 (token, present)。Authorization 头存在但格式不对时 present=True, token=''。"""
+    auth = request.headers.get("authorization")
+    if auth is not None and auth.strip():
+        parts = auth.strip().split(None, 1)
+        if len(parts) == 2 and parts[0].lower() == "bearer":
+            return parts[1].strip(), True
+        return "", True
+    dev = request.headers.get("x-miseva-device-token")
+    if dev is not None and dev.strip():
+        return dev.strip(), True
+    return "", False
+
+
+def validate_token(token: str):
+    if not token:
+        return None
+    ensure_tables()
+    try:
+        row = db.one("SELECT * FROM app_devices WHERE token_hash=?", (_h(token),))
+    except Exception:
+        return None
+    if not row or int(row.get("revoked_at") or 0) != 0:
+        return None
+    role = str(row.get("role") or "operator")
+    if role not in ROLES:
+        role = "viewer"
+    try:
+        scopes = db.jload(row.get("scopes_json"), {}) or {}
+    except Exception:
+        scopes = {}
+    if not isinstance(scopes, dict):
+        scopes = {}
+    return {"id": row.get("id"), "role": role, "scopes": scopes, "name": row.get("name") or "",
+            "platform": row.get("platform") or "", "row": row}
+
+
+def _evaluate(request: Request):
+    """返回 (status, detail, device)。status=0 表示放行。"""
+    method = (request.method or "GET").upper()
+    path = request.url.path or ""
+    if method == "OPTIONS" or not path.startswith("/api/"):
+        return 0, "", None
+    token, has_token = _token_from_request(request)
+    device = None
+    if has_token:
+        device = validate_token(token)
+        if not device:
+            return 401, "设备令牌无效或已吊销，请重新配对", None
+    if path in _WHITELIST:
+        return 0, "", device
+    mode = auth_mode()
+    if device is None:
+        if mode == "strict":
+            return 401, "需要设备令牌，请先扫码配对或登录桌面", None
+        # compat：保护新增的管理类接口
+        if _RE_COMPAT_ADMIN.match(path) and not _desktop_trusted(request):
+            return 401, "该操作需要桌面管理口令或机主设备令牌", None
+        if path.startswith("/api/backup/download/"):
+            if not (_is_loopback(request) or (_same_origin_referer(request) and _admin_key_ok(request))):
+                return 401, "下载备份需要桌面管理口令或机主设备令牌", None
+        return 0, "", None
+    role = device["role"]
+    if _RE_DEVICES.match(path):
+        if role != "owner":
+            m = _RE_SELF_REVOKE.match(path)
+            if method == "POST" and m and m.group(1) == device["id"]:
+                return 0, "", device
+            return 403, "当前设备角色无权执行此操作", device
+        return 0, "", device
+    if path == "/api/auth/pair-code" and method == "POST" and role != "owner":
+        return 403, "当前设备角色无权执行此操作", device
+    # 机主专属（含 GET 的备份下载）
+    if _owner_only(method, path) and role != "owner":
+        return 403, "当前设备角色无权执行此操作", device
+    if method not in ("GET", "HEAD"):
+        if role == "owner":
+            if path in CONFIRM_PATHS and (request.headers.get("x-miseva-confirm") or "").strip() != "1":
+                return 403, "高危操作需要二次确认（缺少 X-Miseva-Confirm 请求头）", device
+        elif role == "operator":
+            if _owner_only(method, path):
+                return 403, "当前设备角色无权执行此操作", device
+        else:
+            if not _viewer_allowed(method, path, device.get("scopes") or {}):
+                return 403, "当前设备角色无权执行此操作", device
+    return 0, "", device
+
+
+class MisevaAuthMiddleware:
+    """纯 ASGI 中间件（不缓冲响应体，SSE 流式不受影响）。"""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http":
+            return await self.app(scope, receive, send)
+        request = Request(scope)
+        try:
+            code, detail, device = _evaluate(request)
+        except Exception:
+            # 评估异常时：compat 放行（保持旧行为），strict 拒绝
+            try:
+                mode = auth_mode()
+            except Exception:
+                mode = "compat"
+            if mode == "strict":
+                code, detail, device = 500, "鉴权服务异常", None
+            else:
+                code, detail, device = 0, "", None
+        if code:
+            resp = JSONResponse({"detail": detail}, status_code=code)
+            return await resp(scope, receive, send)
+        if device is not None:
+            st = scope.setdefault("state", {})
+            st["device"] = device
+        return await self.app(scope, receive, send)
+
+
+def install(app):
+    """在 main.py 里 CORS 之前调用，确保 401/403 响应也带 CORS 头。"""
+    ensure_tables()
+    app.add_middleware(MisevaAuthMiddleware)
+
+
+# ---------------- 配对 / 设备管理接口 ----------------
+def _require_device(request: Request) -> dict:
+    dev = getattr(request.state, "device", None)
+    if not dev:
+        raise HTTPException(401, "需要设备令牌")
+    return dev
+
+
+async def _json_body(request: Request) -> dict:
+    try:
+        b = await request.json()
+    except Exception:
+        b = {}
+    return b if isinstance(b, dict) else {}
+
+
+def _device_public(row: dict, current_id: str = "") -> dict:
+    try:
+        scopes = db.jload(row.get("scopes_json"), {}) or {}
+    except Exception:
+        scopes = {}
+    return {
+        "id": row.get("id") or "",
+        "name": row.get("name") or "",
+        "platform": row.get("platform") or "",
+        "role": row.get("role") or "operator",
+        "scopes": scopes if isinstance(scopes, dict) else {},
+        "push_channel": row.get("push_channel") or "",
+        "created_at": int(row.get("created_at") or 0),
+        "last_seen_at": int(row.get("last_seen_at") or 0),
+        "last_ip": row.get("last_ip") or "",
+        "revoked_at": int(row.get("revoked_at") or 0),
+        "is_current": bool(current_id and row.get("id") == current_id),
+    }
+
+
+@router.post("/api/auth/pair-code")
+async def pair_code(request: Request):
+    ensure_tables()
+    ip = _client_ip(request)
+    if not _rate_ok("paircode", ip, 10):
+        raise HTTPException(429, "生成配对码过于频繁，请稍后再试")
+    b = await _json_body(request)
+    role = str(b.get("role") or "operator").strip().lower()
+    if role not in ROLES:
+        role = "operator"
+    try:
+        owners = int((db.one("SELECT COUNT(*) n FROM app_devices WHERE role='owner' AND revoked_at=0") or {}).get("n") or 0)
+    except Exception:
+        owners = 0
+    if owners <= 0:
+        # 首个配对码强制为机主
+        role = "owner"
+    code = secrets.token_urlsafe(32)
+    short = "".join(secrets.choice(SHORT_ALPHABET) for _ in range(8))
+    now = db.now()
+    try:
+        db.execute("DELETE FROM app_pair_codes WHERE created_at < ?", (now - 86400,))
+    except Exception:
+        pass
+    db.execute(
+        "INSERT INTO app_pair_codes(id,code_hash,short_code_hash,role,created_by,expires_at,used_at,attempts,device_id,created_at) "
+        "VALUES(?,?,?,?,?,?,0,0,'',?)",
+        ("pc_" + uuid.uuid4().hex[:16], _h(code), _h(short), role, "desktop", now + PAIR_TTL, now),
+    )
+    return {
+        "pair_code": code,
+        "short_code": short,
+        "role": role,
+        "expires_in": PAIR_TTL,
+        "instance_name": instance_name(),
+        "instance_id": instance_id(),
+    }
+
+
+@router.post("/api/auth/pair")
+async def pair(request: Request):
+    ensure_tables()
+    ip = _client_ip(request)
+    if not _rate_ok("pair", ip, 20):
+        raise HTTPException(429, "尝试过于频繁，请稍后再试")
+    b = await _json_body(request)
+    pair_val = str(b.get("pair_code") or "").strip()
+    short_val = re.sub(r"\s+", "", str(b.get("short_code") or "")).upper()
+    device_name = str(b.get("device_name") or "").strip()[:60] or "手机"
+    platform = str(b.get("platform") or "").strip().lower()
+    if platform not in ("ios", "android"):
+        raise HTTPException(400, "platform 必须是 ios 或 android")
+    if not pair_val and not short_val:
+        raise HTTPException(400, "缺少配对码")
+    now = db.now()
+    row = None
+    if pair_val:
+        row = db.one("SELECT * FROM app_pair_codes WHERE code_hash=?", (_h(pair_val),))
+    if not row and short_val:
+        row = db.one("SELECT * FROM app_pair_codes WHERE short_code_hash=?", (_h(short_val),))
+    if not row:
+        # 输错码：对当前最新的未使用记录累加 attempts（达 5 次作废）
+        try:
+            last = db.one("SELECT id, attempts FROM app_pair_codes WHERE used_at=0 AND expires_at>=? ORDER BY created_at DESC, rowid DESC LIMIT 1", (now,))
+            if last:
+                att = int(last.get("attempts") or 0) + 1
+                if att >= 5:
+                    db.execute("UPDATE app_pair_codes SET attempts=?, used_at=? WHERE id=?", (att, now, last["id"]))
+                else:
+                    db.execute("UPDATE app_pair_codes SET attempts=? WHERE id=?", (att, last["id"]))
+        except Exception:
+            pass
+        raise HTTPException(400, "配对码错误或已过期")
+    if int(row.get("used_at") or 0) != 0:
+        raise HTTPException(400, "配对码已使用，请重新生成")
+    if int(row.get("attempts") or 0) >= 5:
+        raise HTTPException(400, "配对尝试次数过多，请重新生成")
+    if int(row.get("expires_at") or 0) < now:
+        raise HTTPException(400, "配对码已过期，请重新生成")
+    dev_id = "dev_" + uuid.uuid4().hex[:16]
+    token = "mva_" + secrets.token_urlsafe(32)
+    role = str(row.get("role") or "operator")
+    if role not in ROLES:
+        role = "operator"
+    with db.tx() as c:
+        cur = c.execute(
+            "UPDATE app_pair_codes SET used_at=?, attempts=attempts+1, device_id=? "
+            "WHERE id=? AND used_at=0 AND attempts<5 AND expires_at>=?",
+            (now, dev_id, row["id"], now),
+        )
+        if cur.rowcount != 1:
+            raise HTTPException(409, "配对码已被使用或已失效")
+        c.execute(
+            "INSERT INTO app_devices(id,instance_id,token_hash,name,platform,role,scopes_json,push_token,push_channel,created_at,last_seen_at,last_ip,revoked_at) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,0)",
+            (dev_id, instance_id(), _h(token), device_name, platform, role, "{}",
+             str(b.get("push_token") or "")[:400], "", now, now, ip),
+        )
+    return {
+        "device_id": dev_id,
+        "device_token": token,
+        "role": role,
+        "instance_id": instance_id(),
+        "instance_name": instance_name(),
+    }
+
+
+@router.post("/api/auth/pair-status")
+async def pair_status(request: Request):
+    ensure_tables()
+    ip = _client_ip(request)
+    if not _rate_ok("pairstatus", ip, 120):
+        raise HTTPException(429, "请求过于频繁")
+    b = await _json_body(request)
+    pair_val = str(b.get("pair_code") or "").strip()
+    short_val = re.sub(r"\s+", "", str(b.get("short_code") or "")).upper()
+    row = None
+    if pair_val:
+        row = db.one("SELECT * FROM app_pair_codes WHERE code_hash=?", (_h(pair_val),))
+    if not row and short_val:
+        row = db.one("SELECT * FROM app_pair_codes WHERE short_code_hash=?", (_h(short_val),))
+    if not row:
+        return {"paired": False, "expired": True, "device_name": ""}
+    if int(row.get("used_at") or 0) and row.get("device_id"):
+        try:
+            d = db.one("SELECT name FROM app_devices WHERE id=?", (row.get("device_id"),))
+        except Exception:
+            d = None
+        return {"paired": True, "device_name": (d or {}).get("name") or "", "expired": False}
+    remain = max(0, int(row.get("expires_at") or 0) - db.now())
+    return {"paired": False, "expired": remain <= 0, "expires_in": remain, "device_name": ""}
+
+
+@router.get("/api/auth/me")
+def auth_me(request: Request):
+    dev = _require_device(request)
+    row = dev.get("row") or {}
+    now = db.now()
+    try:
+        if now - int(row.get("last_seen_at") or 0) >= 60:
+            ip = _client_ip(request)
+            db.execute("UPDATE app_devices SET last_seen_at=?, last_ip=? WHERE id=?", (now, ip, dev["id"]))
+            row["last_seen_at"] = now
+    except Exception:
+        pass
+    return {
+        "device_id": dev["id"],
+        "name": dev.get("name") or "",
+        "role": dev.get("role") or "operator",
+        "scopes": dev.get("scopes") or {},
+        "platform": dev.get("platform") or "",
+        "instance_id": instance_id(),
+        "instance_name": instance_name(),
+        "auth_mode": auth_mode(),
+    }
+
+
+@router.post("/api/auth/logout")
+def auth_logout(request: Request):
+    dev = _require_device(request)
+    db.execute("UPDATE app_devices SET revoked_at=? WHERE id=? AND revoked_at=0", (db.now(), dev["id"]))
+    return {"ok": True}
+
+
+@router.post("/api/auth/login-web")
+async def login_web(request: Request):
+    ensure_tables()
+    ip = _client_ip(request)
+    if not _rate_ok("loginweb", ip, 20):
+        raise HTTPException(429, "尝试过于频繁，请稍后再试")
+    b = await _json_body(request)
+    key = str(b.get("password") or b.get("key") or "").strip()
+    try:
+        ok = bool(key) and hmac.compare_digest(key, desktop_admin_key())
+    except Exception:
+        ok = False
+    if not ok:
+        raise HTTPException(401, "桌面管理口令不正确")
+    now = db.now()
+    dev_id = "dev_" + uuid.uuid4().hex[:16]
+    token = "mva_" + secrets.token_urlsafe(32)
+    db.execute(
+        "INSERT INTO app_devices(id,instance_id,token_hash,name,platform,role,scopes_json,push_token,push_channel,created_at,last_seen_at,last_ip,revoked_at) "
+        "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,0)",
+        (dev_id, instance_id(), _h(token), str(b.get("device_name") or "桌面网页")[:60], "web", "owner", "{}", "", "", now, now, ip),
+    )
+    return {"device_token": token, "device_id": dev_id, "role": "owner",
+            "instance_id": instance_id(), "instance_name": instance_name()}
+
+
+@router.get("/api/auth/desktop-key")
+def auth_desktop_key(request: Request):
+    """桌面设置页读取自己的管理口令（仅本机回环 / 同源页面 / 机主 Token）。中间件已做主要拦截，这里再兜底一次。"""
+    ensure_tables()
+    dev = getattr(request.state, "device", None)
+    if not (dev and dev.get("role") == "owner") and not (
+        _is_loopback(request) or (_same_origin_referer(request) and _fetch_site_ok(request))
+    ):
+        raise HTTPException(403, "仅限本机或同源桌面页面访问")
+    return {"key": desktop_admin_key(), "auth_mode": auth_mode(), "instance_id": instance_id(),
+            "instance_name": instance_name()}
+
+
+@router.get("/api/auth/devices")
+def list_devices(request: Request):
+    ensure_tables()
+    dev = getattr(request.state, "device", None)
+    cur_id = (dev or {}).get("id") or ""
+    rows = db.query("SELECT * FROM app_devices ORDER BY (revoked_at != 0), created_at DESC") or []
+    return {
+        "items": [_device_public(r, cur_id) for r in rows],
+        "current_device_id": cur_id,
+        "instance_id": instance_id(),
+        "instance_name": instance_name(),
+        "auth_mode": auth_mode(),
+    }
+
+
+@router.patch("/api/auth/devices/{did}")
+async def patch_device(did: str, request: Request):
+    ensure_tables()
+    row = db.one("SELECT * FROM app_devices WHERE id=?", (did,))
+    if not row:
+        raise HTTPException(404, "设备不存在")
+    b = await _json_body(request)
+    if "role" in b and b.get("role") is not None:
+        role = str(b.get("role") or "").strip().lower()
+        if role not in ROLES:
+            raise HTTPException(400, "角色只能是 owner / operator / viewer")
+        if row.get("role") == "owner" and role != "owner" and not row.get("revoked_at"):
+            owners = int((db.one("SELECT COUNT(*) n FROM app_devices WHERE role='owner' AND revoked_at=0") or {}).get("n") or 0)
+            if owners <= 1:
+                raise HTTPException(400, "不能降级最后一个未吊销的机主设备")
+        db.execute("UPDATE app_devices SET role=? WHERE id=?", (role, did))
+    if "name" in b and b.get("name") is not None:
+        db.execute("UPDATE app_devices SET name=? WHERE id=?", (str(b.get("name") or "").strip()[:60], did))
+    row = db.one("SELECT * FROM app_devices WHERE id=?", (did,))
+    dev = getattr(request.state, "device", None)
+    return _device_public(row, (dev or {}).get("id") or "")
+
+
+@router.post("/api/auth/devices/{did}/revoke")
+def revoke_device(did: str, request: Request):
+    ensure_tables()
+    row = db.one("SELECT * FROM app_devices WHERE id=?", (did,))
+    if not row:
+        raise HTTPException(404, "设备不存在")
+    dev = getattr(request.state, "device", None)
+    cur_id = (dev or {}).get("id") or ""
+    if cur_id == did:
+        db.execute("UPDATE app_devices SET revoked_at=? WHERE id=? AND revoked_at=0", (db.now(), did))
+        return {"ok": True}
+    if row.get("role") == "owner" and not row.get("revoked_at"):
+        owners = int((db.one("SELECT COUNT(*) n FROM app_devices WHERE role='owner' AND revoked_at=0") or {}).get("n") or 0)
+        if owners <= 1:
+            raise HTTPException(400, "不能吊销最后一个未吊销的机主设备")
+    db.execute("UPDATE app_devices SET revoked_at=? WHERE id=? AND revoked_at=0", (db.now(), did))
+    return {"ok": True}

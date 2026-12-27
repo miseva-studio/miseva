@@ -15,6 +15,7 @@ from .common import LOG as _COMMON_LOG, _CANCELLED, _is_cancelled, _chk_cancel, 
 from .routers.segments import _seg_shot_sync
 from .routers.system import _apply_network
 from .routers import chat as chat_router, events as events_router, images as images_router, outline as outline_router, projects as projects_router, providers as providers_router, scripts as scripts_router, segments as segments_router, system as system_router, tasks as tasks_router, uploads as uploads_router, canvas as canvas_router, kb as kb_router, skills as skills_router, asset_studio as asset_studio_router, director as director_router, write_skills as write_skills_router, review as review_router, post as post_router, team as team_router, wizard as wizard_router, bible as bible_router, dispatch as dispatch_router, recipes as recipes_router, services as services_router, video_studio as video_studio_router, delivery as delivery_router, maintenance as maintenance_router, sound as sound_router, web_search as web_search_router, assets_ext as assets_ext_router, mv as mv_router, bible_extract as bible_extract_router, timeline as timeline_router
+from .routers import mobile_auth as mobile_auth_router, mobile_api as mobile_api_router
 
 setup_logging()
 LOG = logging.getLogger("aistudio")
@@ -55,6 +56,8 @@ async def _bad_json(request: Request, exc: json.JSONDecodeError):
 for _r in (providers_router.router, uploads_router.router, events_router.router, outline_router.router, chat_router.router, scripts_router.router, projects_router.router, tasks_router.router, images_router.router, segments_router.router, system_router.router, canvas_router.router, kb_router.router, skills_router.router, asset_studio_router.router, director_router.router, write_skills_router.router, review_router.router, post_router.router, team_router.router, wizard_router.router, bible_router.router, dispatch_router.router, recipes_router.router, services_router.router, video_studio_router.router, delivery_router.router, maintenance_router.router, sound_router.router, web_search_router.router, assets_ext_router.router, mv_router.router, bible_extract_router.router, timeline_router.router):
     app.include_router(_r)
 app.include_router(assets_lib.router)
+app.include_router(mobile_auth_router.router)
+app.include_router(mobile_api_router.router)
 
 
 async def _startup_maintenance_loop():
@@ -95,6 +98,8 @@ async def _req_log(request: Request, call_next):
     except Exception:
         pass
     return resp
+# 移动端设备 Token 鉴权 / 角色权限中间件（必须在 CORS 之前 add，使其处于 CORS 内层：401/403 也带 CORS 头，且不缓冲 SSE）
+mobile_auth_router.install(app)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 # 压缩文本响应（前端 JS/CSS 约 2.9MB → gzip 后约 0.8MB）
 app.add_middleware(GZipMiddleware, minimum_size=1024)

@@ -1,5 +1,15 @@
+function authHeaders(extra) {
+  const h = { ...(extra || {}) }
+  try {
+    const t = localStorage.getItem('miseva_auth_token')
+    if (t) h['Authorization'] = 'Bearer ' + t
+  } catch (e) {}
+  return h
+}
+
 export async function req(url, opts = {}) {
-  const r = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...opts })
+  const headers = authHeaders({ 'Content-Type': 'application/json', ...(opts.headers || {}) })
+  const r = await fetch(url, { ...opts, headers })
   if (!r.ok) {
     let msg = r.statusText
     try { const j = await r.json(); msg = j.detail || JSON.stringify(j) } catch (e) {}
@@ -13,7 +23,7 @@ export const patch = (url, body) => req(url, { method: 'PATCH', body: JSON.strin
 export const del = (url) => req(url, { method: 'DELETE' })
 
 export async function streamChat(body, onEvent) {
-  const r = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const r = await fetch('/api/chat', { method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(body) })
   if (!r.ok) {
     throw new Error('请求失败: ' + r.status)
   }

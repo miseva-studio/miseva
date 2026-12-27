@@ -200,6 +200,9 @@ def init():
         c.executescript(SCHEMA)
         c.executescript(KB_SCHEMA)
         c.executescript(SKILL_SCHEMA)
+        # 移动端配对 / 设备 Token / 通知（只新增表，不动旧 27 张表）
+        from .routers.mobile_auth import MOBILE_SCHEMA as _MOBILE_SCHEMA
+        c.executescript(_MOBILE_SCHEMA)
         # schema migrations（集中在这里，不再散落在路由里）
         _ensure_col(c, "providers", "thinking", "TEXT DEFAULT ''")
         _ensure_col(c, "projects", "cover", "TEXT DEFAULT ''")

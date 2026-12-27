@@ -24,6 +24,45 @@ export default function MaintenancePanel() {
   const [busy, setBusy] = useState('')
   const [err, setErr] = useState('')
 
+  const downloadBackup = async (name) => {
+    if (busy) return
+    setBusy('dl')
+    try {
+      // 公网直连下载备份需要桌面管理口令（同源页面可从 /api/auth/desktop-key 读取）
+      let key = ''
+      try {
+        const kr = await fetch('/api/auth/desktop-key', { cache: 'no-store' })
+        if (kr.ok) key = (await kr.json()).key || ''
+      } catch (e) {}
+      const headers = {}
+      if (key) headers['X-Miseva-Admin-Key'] = key
+      try {
+        const tk = localStorage.getItem('miseva_auth_token')
+        if (tk) headers['Authorization'] = 'Bearer ' + tk
+      } catch (e) {}
+      const r = await fetch('/api/backup/download/' + encodeURIComponent(name), { headers, cache: 'no-store' })
+      if (!r.ok) {
+        let msg = r.statusText
+        try { const j = await r.json(); msg = j.detail || msg } catch (e) {}
+        throw new Error(msg)
+      }
+      const blob = await r.blob()
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = name
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 5000)
+      toast('已开始下载：' + name)
+    } catch (e) {
+      toast('下载失败：' + (e.message || e))
+    } finally {
+      setBusy('')
+    }
+  }
+
   const load = useCallback(async () => {
     try {
       const [l, s, c, st] = await Promise.all([get('/api/backup/list'), get('/api/space/status'), get('/api/core/status'), get('/api/system/status')])
@@ -209,7 +248,7 @@ export default function MaintenancePanel() {
                 <span className="mt-name" title={b.name}>{b.name}</span>
                 <span className="mt-sub">{fmtBytes(b.bytes)} · {fmtTime(b.created_at)}</span>
                 <span className="mt-ops">
-                  <a className="btn small" href={`/api/backup/download/${encodeURIComponent(b.name)}`} download>下载到本机</a>
+                  <button className="btn small" disabled={!!busy} onClick={() => downloadBackup(b.name)}>下载到本机</button>
                   <button className="btn small" disabled={!!busy} onClick={() => restore(b.name)}>恢复数据库</button>
                 </span>
               </div>
@@ -219,7 +258,7 @@ export default function MaintenancePanel() {
                 <span className="mt-tag media">成片/素材</span>
                 <span className="mt-name" title={b.name}>{b.name}</span>
                 <span className="mt-sub">{fmtBytes(b.bytes)} · {fmtTime(b.created_at)}</span>
-                <span className="mt-ops"><a className="btn small" href={`/api/backup/download/${encodeURIComponent(b.name)}`} download>下载到本机</a></span>
+                <span className="mt-ops"><button className="btn small" disabled={!!busy} onClick={() => downloadBackup(b.name)}>下载到本机</button></span>
               </div>
             ))}
             {dbSnaps.map(b => (
@@ -228,7 +267,7 @@ export default function MaintenancePanel() {
                 <span className="mt-name" title={b.name}>{b.name}</span>
                 <span className="mt-sub">{fmtBytes(b.bytes)} · {fmtTime(b.created_at)}</span>
                 <span className="mt-ops">
-                  <a className="btn small" href={`/api/backup/download/${encodeURIComponent(b.name)}`} download>下载到本机</a>
+                  <button className="btn small" disabled={!!busy} onClick={() => downloadBackup(b.name)}>下载到本机</button>
                   <button className="btn small" disabled={!!busy} onClick={() => restore(b.name)}>恢复数据库</button>
                 </span>
               </div>
