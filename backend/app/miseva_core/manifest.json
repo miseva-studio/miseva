@@ -1,0 +1,125 @@
+{
+  "name": "Miseva Core",
+  "version": "1.0.0",
+  "abi": 1,
+  "build": "miseva-core-d4647691760a",
+  "generatedAt": "2026-12-27T12:15:33Z",
+  "surface": [
+    "rules.py",
+    "writing_spec.py",
+    "autocheck.py",
+    "autofix.py",
+    "write_skills.py",
+    "preset_engine.py",
+    "preset_pack.py",
+    "recipe_engine.py",
+    "skill_engine.py",
+    "story_bible.py",
+    "director_models.json",
+    "recipe_data",
+    "miseva_core/__init__.py",
+    "miseva_core/runtime.py"
+  ],
+  "files": [
+    {
+      "path": "autocheck.py",
+      "bytes": 23847,
+      "sha256": "5a604780893cc7a6c28a1bb1f5f85f5bdf8314e3e8e531c4cf72a5fa924e6cbc"
+    },
+    {
+      "path": "autofix.py",
+      "bytes": 15747,
+      "sha256": "976bb915ab0692b7ea403686517c9c444bfe8153efa64e2ce0746fd368b2a40a"
+    },
+    {
+      "path": "director_models.json",
+      "bytes": 15540,
+      "sha256": "ffc28f40c8ca3af1d134494fa1929efb2ecdefa46fbceaf31d7fc9de2390d54a"
+    },
+    {
+      "path": "miseva_core/__init__.py",
+      "bytes": 720,
+      "sha256": "e6d3247c9ef9f5ff2b659b12722a782040b3a872865638b482ae1603ba0ad989"
+    },
+    {
+      "path": "miseva_core/runtime.py",
+      "bytes": 6537,
+      "sha256": "dc81a64a3a4316c58cf6349b44137e8a85f286bccdc0fc66e7d5242a4a0a4bd7"
+    },
+    {
+      "path": "preset_engine.py",
+      "bytes": 47976,
+      "sha256": "3c343b55e1f4d678b5b544394726ac017d945b8bea987b57debc5adb924cf3df"
+    },
+    {
+      "path": "preset_pack.py",
+      "bytes": 48963,
+      "sha256": "45ec418f7367d397c702d88876795f4274af6d393392bf67910646c64e05c0bf"
+    },
+    {
+      "path": "recipe_data/recipe-aesthetic-compat.json",
+      "bytes": 1570,
+      "sha256": "e1ff63eb7dcf0f139d2a9cb5f20beb7b798969248a1605434c3891817a501ade"
+    },
+    {
+      "path": "recipe_data/recipes-acting-ext.json",
+      "bytes": 21232,
+      "sha256": "b2ec04cca06331989a30f72d122828fade6b0b9c5a980fa63b5da03434722c80"
+    },
+    {
+      "path": "recipe_data/recipes-acting.json",
+      "bytes": 20259,
+      "sha256": "843e6ee16ac22da1532082b83c0618ada26bc7d9bdd2a27880285ae7a1708346"
+    },
+    {
+      "path": "recipe_data/recipes-camera-ext.json",
+      "bytes": 26787,
+      "sha256": "f2cde30cc078568becd0d44a949d827d443d6f076ddb72785e27a1d1c2abde89"
+    },
+    {
+      "path": "recipe_data/recipes-camera.json",
+      "bytes": 23955,
+      "sha256": "8bffdf1febc6f14030a6931cdad5da904d71dff51cac1c69efa61c9a841189f9"
+    },
+    {
+      "path": "recipe_data/recipes-composition.json",
+      "bytes": 12348,
+      "sha256": "9d459dcb1e28785e6971de87790698a0707f1e653260bec6dfeb6d45be58e25c"
+    },
+    {
+      "path": "recipe_data/recipes-lighting.json",
+      "bytes": 19083,
+      "sha256": "3178cc849d27cb031f6bf88a473f9583692dbfb6b69fca3efc43fee7138d7def"
+    },
+    {
+      "path": "recipe_engine.py",
+      "bytes": 26899,
+      "sha256": "c1e44854077d033ee4a771eda8154a448e3cbf1aac58ec1ec247f9b77849b4c7"
+    },
+    {
+      "path": "rules.py",
+      "bytes": 19897,
+      "sha256": "c7cbb7f9ff324aef4f7a45bcb7f2594f093b1006c6336f96ab28faf5cabfabfe"
+    },
+    {
+      "path": "skill_engine.py",
+      "bytes": 21066,
+      "sha256": "f012f6c6c7632760c290b085470b4e9fbfa8cd211bcf17a7b2a1f938d2a5496d"
+    },
+    {
+      "path": "story_bible.py",
+      "bytes": 12534,
+      "sha256": "b97962dd22c76a1cf77811b0d500aa575649db6a259498718781669c805039e1"
+    },
+    {
+      "path": "write_skills.py",
+      "bytes": 58709,
+      "sha256": "ddab4fb63fae710ebf131c87595053ae3793aeea6c09d0654b0e7e3a8c8362d0"
+    },
+    {
+      "path": "writing_spec.py",
+      "bytes": 3741,
+      "sha256": "7292571a2c3ff2e93534bd53a60a39dad4a13cabf83998c863fdaf9e4c48e295"
+    }
+  ]
+}

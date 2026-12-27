@@ -19,6 +19,7 @@ import fnmatch
 import hashlib
 import json
 import os
+import subprocess
 import sys
 import tarfile
 import time
@@ -71,6 +72,11 @@ def build(source, out_dir, version, title="", notes="", base_url="", with_workfl
     source = os.path.abspath(source)
     out_dir = os.path.abspath(out_dir)
     os.makedirs(out_dir, exist_ok=True)
+    _gen = os.path.join(source, "deploy", "gen_core_manifest.py")
+    if os.path.isfile(_gen):
+        _pr = subprocess.run([sys.executable, _gen, "--root", source], capture_output=True, text=True)
+        if _pr.returncode != 0:
+            raise RuntimeError("生成内核清单失败：" + ((_pr.stderr or _pr.stdout or "").strip()[:300]))
     pkg_name = "aistudio-%s.tgz" % version
     pkg = os.path.join(out_dir, pkg_name)
     entries = []

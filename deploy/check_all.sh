@@ -3,8 +3,10 @@
 set -e
 PY=/root/miniconda3/bin/python
 cd /opt/aistudio/backend
+echo "== 0/4 core manifest"
+$PY /opt/aistudio/deploy/gen_core_manifest.py --root /opt/aistudio
 echo "== 1/4 py_compile"
-$PY -m py_compile app/*.py app/routers/*.py
+$PY -m py_compile app/*.py app/routers/*.py app/miseva_core/*.py
 echo "== 2/4 pytest"
 $PY -m pytest -q --disable-warnings
 echo "== 3/4 frontend build"

@@ -17,6 +17,7 @@ export default function MaintenancePanel() {
   const [bk, setBk] = useState(null)
   const [bkSet, setBkSet] = useState(null)
   const [sp, setSp] = useState(null)
+  const [core, setCore] = useState(null)
   const [scan, setScan] = useState(null)
   const [picked, setPicked] = useState({})
   const [busy, setBusy] = useState('')
@@ -24,8 +25,8 @@ export default function MaintenancePanel() {
 
   const load = useCallback(async () => {
     try {
-      const [l, s] = await Promise.all([get('/api/backup/list'), get('/api/space/status')])
-      setBk(l); setSp(s)
+      const [l, s, c] = await Promise.all([get('/api/backup/list'), get('/api/space/status'), get('/api/core/status')])
+      setBk(l); setSp(s); setCore(c)
       setBkSet(l.settings || {})
       setErr('')
     } catch (e) { setErr('读取失败：' + (e.message || e)) }
@@ -75,6 +76,14 @@ export default function MaintenancePanel() {
     } catch (e) { toast('回滚失败：' + (e.message || e)) }
     setBusy('')
   }
+  const reCheckCore = async () => {
+    if (busy) return
+    setBusy('core')
+    try { setCore(await get('/api/core/status'))
+      toast('内核校验完成')
+    } catch (e) { toast('内核校验失败：' + (e.message || e)) }
+    setBusy('')
+  }
   const doScan = async () => {
     if (busy) return
     setBusy('scan')
@@ -117,6 +126,26 @@ export default function MaintenancePanel() {
 
   return (
     <>
+      {/* 内核状态 */}
+      <div className="ac-section">
+        <h3>内核 · Miseva Core <span className="hint">写作规则 / 提示词检查 / 预设 / 配方 / 写稿技能的统一核心，自带版本与哈希自检</span></h3>
+        {core ? (
+          <div className="mt-row">
+            <span className={'mt-tag ' + (core.ok ? 'ok' : 'bad')}>{core.ok ? '校验通过' : '异常'}</span>
+            <span className="mt-name">v{core.version || '?'} · ABI {core.abi ?? '?'} · {core.build || '—'}</span>
+            <span className="mt-sub">{core.files ?? 0} 个核心文件{core.checkedAt ? ' · ' + fmtTime(core.checkedAt) : ''}</span>
+            <span className="mt-ops"><button className="btn small" disabled={!!busy} onClick={reCheckCore}>{busy === 'core' ? '校验中…' : '重新校验'}</button></span>
+          </div>
+        ) : <div className="hint">读取中…</div>}
+        {core && core.ok === false && (
+          <div className="mt-meta">异常：{core.message || '内核文件与清单不一致'}
+            {(core.missing || []).length ? ' · 缺失：' + core.missing.slice(0, 5).join('、') : ''}
+            {(core.mismatched || []).length ? ' · 被改动：' + core.mismatched.slice(0, 5).join('、') : ''}
+          </div>
+        )}
+        <div className="mt-meta">修改内核规则后重新生成清单即可（<code>deploy/check_all.sh</code> 与 <code>deploy/make_release.py</code> 会自动刷新），不需要重做内核。</div>
+      </div>
+
       {/* 自动备份 */}
       <div className="ac-section">
         <h3>数据备份 <span className="hint">轻包 = 数据库一致快照 + 密钥 + 顶层配置；含成片/素材的大包单独打</span></h3>

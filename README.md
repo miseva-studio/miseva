@@ -69,7 +69,7 @@ cd /root/miseva-studio/backend && /root/miniconda3/bin/python -m pytest -q
 ## 目录结构
 
 ```
-├─ backend/           FastAPI 后端（app/、tests/、requirements.txt、pytest.ini）
+├─ backend/           FastAPI 后端（app/、app/miseva_core/ 内核、tests/、requirements.txt、pytest.ini）
 ├─ frontend/          React + Vite 前端（src/、public/、已构建 dist/、package.json）
 ├─ deploy/            启动脚本、supervisor 配置、模型软链脚本、make_release.py 发布打包、app-rollback.py 回滚
 ├─ workflows/         ComfyUI 工作流 JSON（workflow-pack）
@@ -77,6 +77,16 @@ cd /root/miseva-studio/backend && /root/miniconda3/bin/python -m pytest -q
 ├─ VERSION            当前版本
 └─ LICENSE
 ```
+
+## 内核（Miseva Core）
+
+觅映自己的核心规则引擎，代码在 `backend/app/miseva_core/`，覆盖写作规则、统一写作规格、预设检查、写法配方、写稿技能、故事档案、自动走查与修正等核心模块（清单见 `miseva_core/manifest.json`）。
+
+- 状态接口：`GET /api/core/status`（同时随 `/api/system/status` 返回 `core` 摘要）；「接口配置 → 备份 · 回滚 · 清理」顶部显示版本与校验状态，可重新校验。
+- 清单包含每个核心文件的 SHA256、内核版本与 ABI；启动/接口校验缺失或不一致会明确提示（只告警，不拦截启动）。
+- **修改内核规则后不需要重做内核**：直接改对应模块，按需更新 `CORE_VERSION`（`miseva_core/runtime.py`），运行 `python3 deploy/gen_core_manifest.py` 刷新清单即可；`deploy/check_all.sh` 与 `deploy/make_release.py` 会自动调用生成脚本。
+- 统一入口：`from app import miseva_core as core` → `core.run(op, payload)`（如 `spec.info`、`spec.multishot_rule`、`recipe.route`、`preset.check_text`、`preset.negative_prompts`、`preset.score_prompt`、`core.status`）；`core.status()` 做哈希自检。
+- 清单生成/校验：`python3 deploy/gen_core_manifest.py [--check]`。
 
 ## 更新与发布
 

@@ -14,7 +14,7 @@ from urllib.parse import quote, urlparse
 import httpx
 from fastapi import APIRouter, HTTPException, Request, Response
 
-from .. import config as cfg, db
+from .. import config as cfg, db, miseva_core as core
 
 router = APIRouter()
 
@@ -838,6 +838,12 @@ async def upscale_capability():
     return await asyncio.to_thread(_upscale_capability, gpu)
 
 
+@router.get("/api/core/status")
+async def core_status_route(response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    return await asyncio.to_thread(core.status, True)
+
+
 @router.get("/api/system/status")
 async def system_status(response: Response):
     response.headers["Cache-Control"] = "no-store"
@@ -874,6 +880,7 @@ async def system_status(response: Response):
             "academic": ac_on, "academic_ok": ac_ok, "academic_available": ac_state["available"], "academic_scope": ac_state["scope"], "hf_endpoint": hf,
             "upscale": up,
             "mem": _mem_info(), "disk": _disk_info(), "app": {"pid": os.getpid()},
+            "core": await asyncio.to_thread(core.summary),
             "tasks": {"running": run_n, "pending": pend_n, "done": done_n, "failed": fail_n}}
 
 
