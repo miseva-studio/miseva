@@ -3,6 +3,7 @@ import { get, post, patch, del } from './api.js'
 import { uiConfirm, uiPrompt, uiAlert, toast } from './ui.js'
 import { syncReminders } from './reminders.js'
 import { getTasksCached } from './taskCache.js'
+import { TaskProvider } from './TaskContext.jsx'
 import { ACCENT_THEMES, applyAccentTheme, initAccentTheme } from './theme.js'
 import UpdateModal from './UpdateModal.jsx'
 import TaskDrawer from './TaskDrawer.jsx'
@@ -437,6 +438,7 @@ export default function App() {
   }, [verOpen])
 
   return (
+    <TaskProvider tasks={tasks}>
     <div className="app">
       <ComfyLivePreview />
       <aside className={'sidebar' + (collapsed && !mobileNav ? ' collapsed' : '') + (mobileNav ? ' mobile-open' : '')}>
@@ -754,5 +756,6 @@ export default function App() {
         )}
       </div>
     </div>
+    </TaskProvider>
   )
 }

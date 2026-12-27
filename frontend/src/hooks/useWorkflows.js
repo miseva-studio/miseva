@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { get, post } from '../api.js'
-import { getTasksCached } from '../taskCache.js'
+import { useGlobalTasks } from '../TaskContext.jsx'
 
 export const USE_LABEL = { image: '图片', video: '视频', audio: '音频' }
 
@@ -20,16 +20,11 @@ export default function useWorkflows({ pid, ensureProject, now, query }) {
   const [images, setImages] = useState([])
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
-  const [tasks, setTasks] = useState([])
+  const allTasks = useGlobalTasks()
+  const tasks = useMemo(() => (allTasks || []).filter(t => t && t.type === 'workflow' && (!pid || t.project_id === pid)), [allTasks, pid])
   const fileRef = useRef(null)
 
   const loadList = async () => { try { const l = await get('/api/workflows'); setList(l) } catch (e) { setErr(e.message) } }
-  const loadTasks = async () => {
-    try {
-      const all = await getTasksCached('/api/tasks' + (pid ? '?project_id=' + pid : ''))
-      setTasks(all.filter(t => t.type === 'workflow'))
-    } catch (e) {}
-  }
   useEffect(() => { loadList() }, [])
   useEffect(() => { setUse(initialUse) }, [initialUse])
   useEffect(() => {
@@ -37,7 +32,6 @@ export default function useWorkflows({ pid, ensureProject, now, query }) {
     const w = list.find(x => x.id === wantSelect)
     if (w) open(w)
   }, [list, wantSelect])
-  useEffect(() => { loadTasks(); const t = setInterval(loadTasks, 3000); return () => clearInterval(t) }, [pid])
 
   const filtered = useMemo(() => list.filter(w =>
     (use === 'all' || w.use === use) && (!onlyReady || w.runnable) &&
@@ -70,7 +64,7 @@ export default function useWorkflows({ pid, ensureProject, now, query }) {
       const body = { project_id: projectId, prompt: prompt.trim(), aspect, seconds: Number(seconds) }
       if (images.length) body.images = images
       await post(`/api/workflows/${sel.id}/run`, body)
-      now && now(); loadTasks()
+      now && now()
     } catch (e) { setErr(e.message) }
     setBusy(false)
   }

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { get, post } from '../api.js'
-import { getTasksCached } from '../taskCache.js'
+import { useGlobalTasks } from '../TaskContext.jsx'
 import { SLOTS, compressImage } from '../imageStudioConstants.js'
 
 /* 后端 /api/images/models 尚未返回 caps 时的兜底能力 */
@@ -32,7 +32,8 @@ export default function useImageStudio({ pid, settings, ensureProject, now }) {
   const [params, setParams] = useState({ aspect: '1:1', mp: 2, steps: 20, cfg: 3, denoise: 0.65, level: '', size: '', extras: {} })
   const [refs, setRefs] = useState([])
   const [assets, setAssets] = useState([])
-  const [tasks, setTasks] = useState([])
+  const allTasks = useGlobalTasks()
+  const tasks = useMemo(() => (allTasks || []).filter(x => x && x.type === 'image' && (!pid || x.project_id === pid)), [allTasks, pid])
   const [err, setErr] = useState('')
   const [toast, setToast] = useState('')
   const [models, setModels] = useState({ local: [], api: [] })
@@ -44,9 +45,8 @@ export default function useImageStudio({ pid, settings, ensureProject, now }) {
   const load = async () => {
     if (!pid) return
     try {
-      const [a, t] = await Promise.all([get('/api/assets?project_id=' + pid), getTasksCached('/api/tasks?project_id=' + pid)])
+      const a = await get('/api/assets?project_id=' + pid)
       setAssets((a || []).filter(x => (x.kind || 'image') === 'image'))
-      setTasks((t || []).filter(x => x.type === 'image'))
     } catch (e) {}
   }
   useEffect(() => { load() }, [pid])

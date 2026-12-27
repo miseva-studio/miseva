@@ -1,7 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { uiConfirm, uiPrompt, toast } from '../ui.js'
 import { get, post } from '../api.js'
-import { getTasksCached } from '../taskCache.js'
+import { useGlobalTasks } from '../TaskContext.jsx'
 import HomePromptCard from './HomePromptCard.jsx'
 import SaveKbModal from './SaveKbModal.jsx'
 
@@ -206,35 +206,32 @@ const TASK_TOTAL = { image: 40, video: 120, music: 45, audio: 25 }
 /* 生成任务卡片：轮询任务进度 + 预计剩余时间，完成后展示生成结果 */
 function TaskCard({ m, pid, onZoom, onDelete }) {
   const meta = m.meta || {}
+  const allTasks = useGlobalTasks()
+  const found = useMemo(() => (allTasks || []).find(x => x && x.id === meta.task_id) || null, [allTasks, meta.task_id])
   const [task, setTask] = useState(null)
   const [assetUrl, setAssetUrl] = useState('')
   const [opsOpen, setOpsOpen] = useState(false)
   const doneRef = useRef(false)
   useEffect(() => {
+    if (found) setTask(found)
+  }, [found])
+  useEffect(() => {
+    if (!task || task.status !== 'done' || doneRef.current) return
+    doneRef.current = true
     let alive = true
-    const load = async () => {
+    ;(async () => {
       try {
-        const list = await getTasksCached('/api/tasks?project_id=' + encodeURIComponent(pid || ''))
-        const t = (list || []).find(x => x.id === meta.task_id)
-        if (!alive) return
-        if (t) setTask(t)
-        if (t && t.status === 'done' && !doneRef.current) {
-          doneRef.current = true
-          const r = t.result || {}
-          const aid = r.asset_id || r.id
-          if (aid) {
-            const assets = await get('/api/assets?project_id=' + encodeURIComponent(pid || ''))
-            const hit = (assets || []).find(x => x.id === aid)
-            if (alive && hit) setAssetUrl(hit.url || ('/media/' + (hit.path || '')))
-          } else if (r.url) setAssetUrl(r.url)
-        }
-        if (t && (t.status === 'done' || t.status === 'failed') && alive) clearInterval(iv)
+        const r = task.result || {}
+        const aid = r.asset_id || r.id
+        if (aid) {
+          const assets = await get('/api/assets?project_id=' + encodeURIComponent(pid || ''))
+          const hit = (assets || []).find(x => x.id === aid)
+          if (alive && hit) setAssetUrl(hit.url || ('/media/' + (hit.path || '')))
+        } else if (r.url) setAssetUrl(r.url)
       } catch (e) {}
-    }
-    load()
-    const iv = setInterval(load, 1500)
-    return () => { alive = false; clearInterval(iv) }
-  }, [pid, meta.task_id])
+    })()
+    return () => { alive = false }
+  }, [task, pid])
   const kind = meta.kind || 'image'
   const status = task ? task.status : 'pending'
   const prog = task ? Math.max(0, Math.min(100, Number(task.progress) || 0)) : 0

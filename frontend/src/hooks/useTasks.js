@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { get, post, del } from '../api.js'
-import { getTasksCached } from '../taskCache.js'
+import { invalidateTasksCache } from '../taskCache.js'
+import { useGlobalTasks } from '../TaskContext.jsx'
 import { uiConfirm, uiAlert } from '../ui.js'
 import { PAGE_OF, TYPE_LABEL, resultUrl, taskName, typeKey, typeLabel } from '../tasksConstants.js'
 
 /* 任务中心：任务轮询 / 筛选分组 / 展开详情 / 停止·删除·清理 / 引擎控制 */
 export default function useTasks({ sys, reloadTasks }) {
-  const [tasks, setTasks] = useState([])
+  const tasks = useGlobalTasks()
   const [projects, setProjects] = useState([])
   const [status, setStatus] = useState('all')
   const [pf, setPf] = useState('')
@@ -25,14 +26,13 @@ export default function useTasks({ sys, reloadTasks }) {
 
   const load = async () => {
     try {
-      const [t, p] = await Promise.all([getTasksCached('/api/tasks', { force: true }), get('/api/projects')])
-      setTasks(Array.isArray(t) ? t : [])
+      const p = await get('/api/projects')
       setProjects(Array.isArray(p) ? p : [])
     } catch (e) {}
   }
   useEffect(() => {
     load()
-    const iv = setInterval(load, 8000)
+    const iv = setInterval(load, 15000)
     const onState = () => { load() }
     window.addEventListener('aistudio:state', onState)
     return () => { clearInterval(iv); window.removeEventListener('aistudio:state', onState) }
@@ -78,9 +78,10 @@ export default function useTasks({ sys, reloadTasks }) {
   const remove = async (t) => {
     try {
       await del('/api/tasks/' + t.id)
+      invalidateTasksCache()
       if (exp === t.id) setExp('')
       await load()
-      if (reloadTasks) reloadTasks()
+      if (reloadTasks) await reloadTasks()
     } catch (e) { uiAlert(e.message || '删除失败') }
   }
 
@@ -99,8 +100,9 @@ export default function useTasks({ sys, reloadTasks }) {
   const stopTask = async (t) => {
     try {
       await post('/api/tasks/' + t.id + '/cancel', {})
+      invalidateTasksCache()
       await load()
-      if (reloadTasks) reloadTasks()
+      if (reloadTasks) await reloadTasks()
     } catch (e) { uiAlert(e.message || '停止失败') }
   }
 
@@ -115,8 +117,9 @@ export default function useTasks({ sys, reloadTasks }) {
     setConfirmClear(false)
     try {
       await post('/api/tasks/clear', { status: 'finished' })
+      invalidateTasksCache()
       await load()
-      if (reloadTasks) reloadTasks()
+      if (reloadTasks) await reloadTasks()
     } catch (e) { uiAlert(e.message || '清理失败') }
   }
 

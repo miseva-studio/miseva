@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { get, post } from '../api.js'
-import { getTasksCached } from '../taskCache.js'
+import { useGlobalTasks } from '../TaskContext.jsx'
 import { uiAlert, uiPrompt } from '../ui.js'
 import '../videoStudio.css'
 
@@ -112,7 +112,9 @@ export default function VideoStudioWorkbench({ wf, workflows, gpu, upscaleCap, o
   const [pickKind, setPickKind] = useState('')
   const [pickItems, setPickItems] = useState([])
   const [pickBusy, setPickBusy] = useState(false)
-  const [tasks, setTasks] = useState([])
+  const allTasks = useGlobalTasks()
+  const tasks = useMemo(() => (allTasks || []).filter(t => t && t.type === 'workflow' && ((t.payload || {}).workflow === wf.id)).slice(0, 6), [allTasks, wf.id])
+  const activeTask = useMemo(() => (allTasks || []).find(t => t && t.id === activeTid) || null, [allTasks, activeTid])
   const fileRef = useRef(null)
   const taRef = useRef(null)
   const pendingRef = useRef({ kind: 'images', idx: 0 })
@@ -325,41 +327,20 @@ export default function VideoStudioWorkbench({ wf, workflows, gpu, upscaleCap, o
     return parts
   }
 
-  /* ---- 生成 ---- */
-  const pollTick = async (tid) => {
-    try {
-      const all = await getTasksCached('/api/tasks')
-      const mine = (all || []).filter(t => t && t.type === 'workflow' && ((t.payload || {}).workflow === wf.id || t.id === tid))
-      setTasks(mine.slice(0, 6))
-      const t = (all || []).find(x => x && x.id === tid)
-      if (t && ['done', 'failed', 'cancelled'].includes(t.status)) {
-        setActiveTid('')
-        if (t.status === 'done') { setMsg('生成完成，结果见下方'); now && now() }
-        if (t.status === 'failed') setErr('生成失败：' + String(t.error || '未知错误').slice(0, 300))
-      }
-    } catch (e) {}
-  }
+  /* ---- 生成：任务状态来自 App 全局任务 Context，不再单独轮询 ---- */
   useEffect(() => {
-    let alive = true
-    getTasksCached('/api/tasks').then(all => {
-      if (!alive) return
-      setTasks((all || []).filter(t => t && t.type === 'workflow' && (t.payload || {}).workflow === wf.id).slice(0, 6))
-    }).catch(() => {})
-    return () => { alive = false }
-  }, [wf.id])
+    if (!activeTid || !activeTask) return
+    if (['done', 'failed', 'cancelled'].includes(activeTask.status)) {
+      setActiveTid('')
+      if (activeTask.status === 'done') { setMsg('生成完成，结果见下方'); now && now() }
+      if (activeTask.status === 'failed') setErr('生成失败：' + String(activeTask.error || '未知错误').slice(0, 300))
+    }
+  }, [activeTid, activeTask])
   useEffect(() => {
     if (view === 'raw' && lang === 'en' && taRef.current) {
       try { taRef.current.focus() } catch (e) {}
     }
   }, [view, lang])
-  useEffect(() => {
-    if (!activeTid) return
-    let stop = false
-    const tick = async () => { if (stop) return; await pollTick(activeTid) }
-    tick()
-    const iv = setInterval(tick, 3000)
-    return () => { stop = true; clearInterval(iv) }
-  }, [activeTid, wf.id])
 
   const doRun = async () => {
     if (busyRun || !wf.runnable) return
@@ -403,7 +384,6 @@ export default function VideoStudioWorkbench({ wf, workflows, gpu, upscaleCap, o
   const cnStale = !!promptCn && cnFor !== prompt && lang === 'en'
   const shownPrompt = lang === 'cn' ? promptCn : prompt
   const latest = tasks[0] || null
-  const activeTask = tasks.find(t => t.id === activeTid) || null
   const slotGroups = ['images', 'audios', 'videos'].filter(k => (slots[k] || []).length > 0)
 
   return (
