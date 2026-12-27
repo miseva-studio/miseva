@@ -206,29 +206,44 @@ class _ShotsTabState extends ConsumerState<ShotsTab> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+          padding: const EdgeInsets.fromLTRB(16, 4, 8, 0),
           child: Row(
             children: [
-              if (widget.scripts.length > 1)
-                DropdownButtonHideUnderline(
-                  child: DropdownButton<int>(
-                    value: _scriptIdx.clamp(0, widget.scripts.length - 1),
-                    isDense: true,
-                    items: [for (var i = 0; i < widget.scripts.length; i++) DropdownMenuItem(value: i, child: Text('第 ${i + 1} 集 · ${widget.scripts[i].title}', style: const TextStyle(fontSize: 13)))],
-                    onChanged: (i) {
-                      if (i == null) return;
-                      setState(() {
-                        _scriptIdx = i;
-                        _selected.clear();
-                        _selectMode = false;
-                      });
-                      _load();
-                    },
-                  ),
-                )
-              else
-                Text('第 1 集 · ${sc.title}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-              const Spacer(),
+              Expanded(
+                child: widget.scripts.length > 1
+                    ? DropdownButtonHideUnderline(
+                        child: DropdownButton<int>(
+                          value: _scriptIdx.clamp(0, widget.scripts.length - 1),
+                          isDense: true,
+                          isExpanded: true,
+                          items: [
+                            for (var i = 0; i < widget.scripts.length; i++)
+                              DropdownMenuItem(
+                                value: i,
+                                child: Text('第 ${i + 1} 集 · ${widget.scripts[i].title}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
+                              ),
+                          ],
+                          onChanged: (i) {
+                            if (i == null) return;
+                            setState(() {
+                              _scriptIdx = i;
+                              _selected.clear();
+                              _selectMode = false;
+                            });
+                            _load();
+                          },
+                        ),
+                      )
+                    : Text('第 1 集 · ${sc.title}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+              ),
+              IconButton(tooltip: '刷新', onPressed: _load, icon: const Icon(Icons.refresh_rounded, size: 20)),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 8, 4),
+          child: Row(
+            children: [
               ChoiceChip(
                 label: const Text('按分段', style: TextStyle(fontSize: 11.5)),
                 selected: _viewBySegment,
@@ -242,7 +257,16 @@ class _ShotsTabState extends ConsumerState<ShotsTab> {
                 onSelected: (_) => setState(() => _viewBySegment = false),
                 visualDensity: VisualDensity.compact,
               ),
-              IconButton(tooltip: '刷新', onPressed: _load, icon: const Icon(Icons.refresh_rounded, size: 20)),
+              const Spacer(),
+              TextButton.icon(
+                onPressed: () => setState(() {
+                  _selectMode = !_selectMode;
+                  if (!_selectMode) _selected.clear();
+                }),
+                style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 8)),
+                icon: Icon(_selectMode ? Icons.close_rounded : Icons.checklist_rounded, size: 17),
+                label: Text(_selectMode ? '退出多选' : '多选', style: const TextStyle(fontSize: 12.5)),
+              ),
             ],
           ),
         ),

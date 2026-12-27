@@ -777,25 +777,23 @@ class _ShotDetailPageState extends ConsumerState<ShotDetailPage> {
               ),
             ),
           const SizedBox(height: 10),
-          Row(children: [
-            Expanded(
-              child: FilledButton.icon(
-                onPressed: _busy.isNotEmpty || !perms.canWrite ? null : _openGenerateSheet,
-                icon: _busy == 'gen' ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.movie_creation_outlined, size: 18),
-                label: Text(shot.hasPrompt ? '生成视频（5–15s）' : '✦ 生成提示词'),
-              ),
+          SizedBox(
+            height: AppColors.buttonHeight,
+            child: FilledButton.icon(
+              onPressed: _busy.isNotEmpty || !perms.canWrite
+                  ? null
+                  : () async {
+                      if (_promptCtrl.text.trim().isEmpty) {
+                        await _genPrompt();
+                      }
+                      if (_promptCtrl.text.trim().isNotEmpty) await _openGenerateSheet();
+                    },
+              icon: _busy == 'gen' || _busy == 'prompt'
+                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : Icon((chosen != null && chosen.isReady) ? Icons.sync_rounded : Icons.movie_creation_outlined, size: 18),
+              label: Text((chosen != null && chosen.isReady) ? '更新视频' : (shot.hasPrompt ? '生成视频（5–15s）' : '✦ 生成提示词')),
             ),
-            const SizedBox(width: 8),
-            OutlinedButton(
-              onPressed: _busy.isNotEmpty || !perms.canWrite ? null : () async {
-                if (_promptCtrl.text.trim().isEmpty) {
-                  await _genPrompt();
-                }
-                if (_promptCtrl.text.trim().isNotEmpty) await _openGenerateSheet();
-              },
-              child: const Text('准备提示词并生成'),
-            ),
-          ]),
+          ),
           const SizedBox(height: 6),
           Text('提示词 ${_promptCtrl.text.length} 字符 · 方案工作流 ${shot.workflowId.isEmpty ? '未指定' : shot.workflowId} · ${shot.ratio} · ${shot.durationParam.isEmpty ? '默认时长' : shot.durationParam + 's'}',
               style: const TextStyle(fontSize: 11, color: AppColors.muted)),
