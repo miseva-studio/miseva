@@ -1,0 +1,49 @@
+{
+ "id": "cinecore-krea2-turbo-int8",
+ "name": "Krea 2 原版 · Turbo INT8 ConvRot",
+ "use": "image",
+ "category": "image",
+ "mapping": {
+  "prompt": "6:text",
+  "seed": "3:seed",
+  "images": [],
+  "audios": [],
+  "videos": [],
+  "width": "5:width",
+  "height": "5:height"
+ },
+ "required": {
+  "images": 0,
+  "audios": 0,
+  "videos": 0
+ },
+ "outputNode": "29",
+ "aspects": {
+  "1:1": "1:1",
+  "2:3": "2:3",
+  "3:2": "3:2",
+  "3:4": "3:4",
+  "4:3": "4:3",
+  "9:16": "9:16",
+  "16:9": "16:9",
+  "21:9": "21:9"
+ },
+ "catalog": {
+  "desc": "原版 Krea 2 Turbo INT8 ConvRot 文生图，默认 1024 × 1024、8 步。模型来自 AutoDL 公共模型库（krea2/krea2_turbo_int8_convrot.safetensors）。"
+ },
+ "models": [
+  "diffusion_models/krea2/krea2_turbo_int8_convrot.safetensors",
+  "text_encoders/qwen3vl_4b_fp8_scaled.safetensors",
+  "vae/qwen_image_vae.safetensors"
+ ],
+ "source": {
+  "author": "Krea AI · Comfy-Org",
+  "url": "https://docs.comfy.org/tutorials/image/krea/krea-2"
+ },
+ "ready": true,
+ "requiredModels": [
+  "diffusion_models/krea2/krea2_turbo_int8_convrot.safetensors",
+  "text_encoders/qwen3vl_4b_fp8_scaled.safetensors",
+  "vae/qwen_image_vae.safetensors"
+ ]
+}
