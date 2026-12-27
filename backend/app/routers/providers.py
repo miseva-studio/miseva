@@ -1,5 +1,6 @@
 """模型服务商与密钥管理路由。"""
-import json, re, time
+import asyncio, ipaddress, json, re, socket, time
+from urllib.parse import urlparse
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request
@@ -7,6 +8,41 @@ from fastapi import APIRouter, HTTPException, Request
 from .. import config as cfg, db, llm, video_ai
 
 router = APIRouter()
+
+
+def _url_host(u):
+    try:
+        p = urlparse((u or "").strip())
+        scheme = (p.scheme or "").lower()
+        host = (p.hostname or "").lower()
+        port = p.port or (443 if scheme == "https" else 80)
+        return scheme, host, port
+    except Exception:
+        return "", "", 0
+
+
+def _host_is_private(host):
+    """目标主机是否为本机 / 内网 / 保留地址（含域名解析结果）。解析失败时按不可信处理。"""
+    h = (host or "").strip().lower().strip("[]")
+    if not h:
+        return True
+    if h == "localhost" or h.endswith(".localhost") or h.endswith(".local"):
+        return True
+    try:
+        ips = [ipaddress.ip_address(h)]
+    except Exception:
+        try:
+            ips = [ipaddress.ip_address(x[4][0]) for x in socket.getaddrinfo(h, None)]
+        except Exception:
+            return True
+    for ip in ips:
+        try:
+            if (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved
+                    or ip.is_multicast or ip.is_unspecified):
+                return True
+        except Exception:
+            return True
+    return False
 
 
 def _ensure_local_providers():
@@ -107,11 +143,27 @@ async def fetch_models(req: Request):
     base = (b.get("base_url") or "").strip().rstrip("/")
     if not base:
         raise HTTPException(400, "请先填写接口地址")
-    key = b.get("api_key") or ""
-    if not key and b.get("id"):
-        old = llm.get_provider(b["id"])
-        if old:
+    old = llm.get_provider(b["id"]) if b.get("id") else None
+    scheme, host, port = _url_host(base)
+    if scheme not in ("http", "https") or not host:
+        raise HTTPException(400, "接口地址格式不正确（仅支持 http / https）")
+    saved_scheme, saved_host, _sp = _url_host((old or {}).get("base_url") or "")
+    same_saved_host = bool(old and saved_host and host == saved_host)
+    # 复用已保存密钥：主机一致，且不允许从 https 降级到 http
+    key_reusable = bool(same_saved_host and not (saved_scheme == "https" and scheme != "https"))
+    key = (b.get("api_key") or "").strip()
+    if not key and old:
+        # 密钥复用仅限同一主机：防止把已保存密钥发往调用者指定的任意地址
+        if key_reusable:
             key = old.get("api_key") or ""
+        else:
+            raise HTTPException(400, "目标地址与服务商已保存地址不一致，请重新填写 API Key 后再拉取模型")
+    internal = await asyncio.to_thread(_host_is_private, host)
+    local_ok = bool(port == cfg.LOCAL_AI_PORT and host in ("127.0.0.1", "localhost", "::1"))
+    if internal and not (same_saved_host or local_ok):
+        raise HTTPException(400, "出于安全考虑，不允许访问内网 / 本机地址（已配置的服务商除外）")
+    if not internal and scheme != "https":
+        raise HTTPException(400, "公网接口地址仅允许使用 https")
     if base.endswith("/chat/completions"):
         base = base[: -len("/chat/completions")]
     # Anthropic / Gemini 原生协议：走各自的模型列表接口
@@ -127,7 +179,7 @@ async def fetch_models(req: Request):
             return {"ok": False, "detail": str(e)[:200]}
     url = base if base.endswith("/models") else (base + "/models" if re.search(r"/v\d+[a-z0-9]*$", base) or base.endswith("/api/paas/v4") else base + "/v1/models")
     try:
-        async with httpx.AsyncClient(timeout=25) as client:
+        async with httpx.AsyncClient(timeout=25, follow_redirects=False) as client:
             r = await client.get(url, headers={"Authorization": f"Bearer {key}"})
             if r.status_code >= 400:
                 return {"ok": False, "detail": f"HTTP {r.status_code}: {r.text[:160]}"}

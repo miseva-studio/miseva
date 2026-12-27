@@ -1,7 +1,9 @@
 import React from 'react'
+import useWorkflowCount from '../hooks/useWorkflowCount.js'
 
 export default function StudioSection(P) {
   const { goStudio, nav, newProject, pid, project, setProject, settings, skills, studioProjects, studios } = P
+  const wfCount = useWorkflowCount()
   return (
     <>
       <div className="skill-row">
@@ -17,7 +19,7 @@ export default function StudioSection(P) {
           <div className="banner-bg" />
           <div className="banner-tx">
             <div className="banner-t1">{settings?.app?.name || '觅映'}</div>
-            <div className="banner-t2">43 套工作流已上线</div>
+            <div className="banner-t2">{wfCount ? `${wfCount} 套工作流已上线` : '工作流持续上新'}</div>
             <div className="banner-t3">Qwen-Image · MOSS · MiniMax H3 · Pika Flex · ACE-Step</div>
           </div>
           <div className="banner-dots"><i className="on" /><i /><i /></div>

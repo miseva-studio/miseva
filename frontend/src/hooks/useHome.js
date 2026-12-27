@@ -3,9 +3,11 @@ import { get, post } from '../api.js'
 import { uiPrompt } from '../ui.js'
 import { DEFAULT_SKILLS, TYPES, calcSize, secsFor, VIDEO_WFS } from '../homeConstants.js'
 import { apiLlmProviders, isApiProvider } from '../providerUtil.js'
+import useWorkflowCount from './useWorkflowCount.js'
 
 /* 首页：创作输入 / 类型与配置 / 参考图与主体 @ / 技能 / 提交生成 / 作品流数据 */
 export default function useHome({ pid, settings, ensureProject, now }) {
+  const wfCount = useWorkflowCount()
   const [prompt, setPrompt] = useState('')
   const [assets, setAssets] = useState([])
   const [busy, setBusy] = useState(false)
@@ -386,7 +388,7 @@ export default function useHome({ pid, settings, ensureProject, now }) {
   const studios = [
     ['🎬', '短剧工作室', '上传剧本 → 一键解析 → 剧本医生 → 分镜视频', 'scripts', 'new', 'scripts'],
     ['📁', '项目总控', '当前项目的剧本 / 分镜 / 素材 / 剪辑', 'project', '', 'storyboard'],
-    ['🧬', '工作流库', '43 套影视工作流', 'workflows', 'hot', 'workflows'],
+    ['🧬', '工作流库', wfCount ? `${wfCount} 套影视工作流` : '影视工作流', 'workflows', 'hot', 'workflows'],
     ['🧩', '创作画布', '节点式自由创作', 'canvas', '', 'canvas'],
     ['💬', 'AI 对话', '多模型对话创作', 'chat', '', 'chat'],
     ['🖼', '图片工坊', 'API / 本地出图', 'images', '', 'images'],

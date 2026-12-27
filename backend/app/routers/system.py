@@ -847,6 +847,48 @@ async def core_status_route(response: Response):
 @router.get("/api/system/status")
 async def system_status(response: Response):
     response.headers["Cache-Control"] = "no-store"
+    now = time.time()
+    cache_key = _sys_status_key()
+    if (_SYS_STATUS_CACHE["data"] is not None and _SYS_STATUS_CACHE.get("key") == cache_key
+            and now - _SYS_STATUS_CACHE["ts"] < _SYS_STATUS_TTL):
+        return _SYS_STATUS_CACHE["data"]
+    # single-flight：多标签页 / 并发请求复用同一次计算，避免扇出请求 ComfyUI
+    loop = asyncio.get_running_loop()
+    task = _SYS_STATUS_INFLIGHT.get(loop)
+    if task is None or task.done():
+        task = asyncio.create_task(_build_system_status())
+        _SYS_STATUS_INFLIGHT[loop] = task
+
+        def _cleanup(t, _loop=loop):
+            try:
+                t.result()
+            except Exception:
+                pass
+            if _SYS_STATUS_INFLIGHT.get(_loop) is t:
+                _SYS_STATUS_INFLIGHT.pop(_loop, None)
+
+        task.add_done_callback(_cleanup)
+    return await task
+
+
+_SYS_STATUS_CACHE = {"ts": 0.0, "data": None, "key": None}
+_SYS_STATUS_TTL = 1.5
+_SYS_STATUS_INFLIGHT = {}
+
+
+def _sys_status_key():
+    """缓存区分键：无卡模式 / ComfyUI 地址变化时立即失效。"""
+    try:
+        comfy_url = (db.get_setting("comfyui", {}) or {}).get("url") or ""
+    except Exception:
+        comfy_url = ""
+    try:
+        gpu_on = bool(cfg.gpu_available())
+    except Exception:
+        gpu_on = True
+    return (gpu_on, comfy_url)
+
+async def _build_system_status():
     gpu = await asyncio.to_thread(_gpu_info)
     cpu = await asyncio.to_thread(_cpu_percent)
     comfy_online, comfy_url = await _comfy_online()
@@ -873,7 +915,7 @@ async def system_status(response: Response):
     fail_n = db.one("SELECT COUNT(*) n FROM tasks WHERE status='failed'")["n"]
     comfy_pid = _find_pid("main.py --listen 0.0.0.0 --port %d" % cfg.COMFY_PORT) if comfy_online else 0
     no_gpu = not cfg.gpu_available()
-    return {"gpu": gpu, "no_gpu": no_gpu, "cpu": {"percent": cpu, "cores": _cpu_cores()}, "comfy": {"online": comfy_online, "url": comfy_url, "public_url": _public_url(cfg.COMFY_PORT), "pid": comfy_pid, "version": _comfy_version(),
+    data = {"gpu": gpu, "no_gpu": no_gpu, "cpu": {"percent": cpu, "cores": _cpu_cores()}, "comfy": {"online": comfy_online, "url": comfy_url, "public_url": _public_url(cfg.COMFY_PORT), "pid": comfy_pid, "version": _comfy_version(),
                       "switching": _COMFY_SWITCH["ver"] if _COMFY_SWITCH["state"] == "running" else "", "switch_state": _COMFY_SWITCH["state"],
                       "install": dict(_COMFY_INSTALL)},
             "queue": queue, "models": {"ready": ready, "total": 3, "providers": providers}, "version": app_s.get("version"),
@@ -882,6 +924,10 @@ async def system_status(response: Response):
             "mem": _mem_info(), "disk": _disk_info(), "app": {"pid": os.getpid()},
             "core": await asyncio.to_thread(core.summary),
             "tasks": {"running": run_n, "pending": pend_n, "done": done_n, "failed": fail_n}}
+    _SYS_STATUS_CACHE["data"] = data
+    _SYS_STATUS_CACHE["ts"] = time.time()
+    _SYS_STATUS_CACHE["key"] = _sys_status_key()
+    return data
 
 
 @router.post("/api/system/academic")

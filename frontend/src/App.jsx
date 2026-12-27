@@ -78,6 +78,7 @@ export default function App() {
   const tasksPopRef = useRef(null)
   const tasksBtnRef = useRef(null)
   const sseRef = useRef(false)
+  const sysFailRef = useRef({ n: 0, since: 0 })
   const [showTasks, setShowTasks] = useState(false)
   const [taskDrawer, setTaskDrawer] = useState(null)
   const [mobileNav, setMobileNav] = useState(false)
@@ -137,9 +138,20 @@ export default function App() {
   const loadSys = useCallback(async () => {
     try {
       // 带时间戳绕开任何中间缓存（含 AutoDL 公网映射）：实例关机后必须立刻读到失败→离线
-      setSys(await get('/api/system/status?t=' + Date.now()))
+      const d = await get('/api/system/status?t=' + Date.now())
+      sysFailRef.current = { n: 0, since: 0 }
+      setSys(d)
     } catch (e) {
-      // 后端 / 实例不可达：立即标记离线，不得保留上一次在线状态（否则实例关机后 UI 一直绿色）
+      // 连续失败确认（约 2 次轮询 / 最多 4 秒）才判定离线，避免单次抖动误报；
+      // 确认后立即标记离线，不得保留上一次在线状态（否则实例关机后 UI 一直绿色）
+      const now = Date.now()
+      const st = sysFailRef.current
+      if (!st.since) st.since = now
+      st.n += 1
+      if (st.n < 2 && now - st.since < 4000) {
+        setSys(prev => (prev ? { ...prev, stale: true } : prev))
+        return
+      }
       setSys(prev => ({
         ...(prev || {}),
         stale: true,
@@ -167,18 +179,26 @@ export default function App() {
   }, [loadTasks])
   useEffect(() => {
     loadSys()
-    // 实时状态：不管 SSE 是否连着，每 2.5 秒都现查一次（ComfyUI 一停/端口一关立即变离线）
-    const t = setInterval(loadSys, 2500)
-    const onVis = () => { if (!document.hidden) loadSys() }
-    window.addEventListener('focus', loadSys)
+    // 实时状态：SSE 已连接时降为 15 秒兼容轮询；SSE 断开时保持 2.5 秒快轮询（ComfyUI 一停/端口一关尽快变离线）
+    const fast = setInterval(() => { if (!sseRef.current) loadSys() }, 2500)
+    const slow = setInterval(() => { if (sseRef.current) loadSys() }, 15000)
+    let lastManual = 0
+    const manualLoad = () => {
+      const now = Date.now()
+      if (now - lastManual < 10000) return
+      lastManual = now
+      loadSys()
+    }
+    const onVis = () => { if (!document.hidden) manualLoad() }
+    window.addEventListener('focus', manualLoad)
     document.addEventListener('visibilitychange', onVis)
-    return () => { clearInterval(t); window.removeEventListener('focus', loadSys); document.removeEventListener('visibilitychange', onVis) }
+    return () => { clearInterval(fast); clearInterval(slow); window.removeEventListener('focus', manualLoad); document.removeEventListener('visibilitychange', onVis) }
   }, [loadSys])
   useEffect(() => {
     let es = null, last = 0, lastAssets = ''
     try { es = new EventSource('/api/events') } catch (e) { return }
     es.addEventListener('open', () => { sseRef.current = true; loadTasks(); loadSys() })
-    es.addEventListener('error', () => { sseRef.current = es.readyState === 1 })
+    es.addEventListener('error', () => { sseRef.current = false })
     es.addEventListener('state', (ev) => {
       let d = null
       try { d = JSON.parse((ev && ev.data) || '{}') } catch (e) {}
@@ -497,7 +517,7 @@ export default function App() {
         <div className="side-bottom">
         <div className="side-sep" />
         <nav className="side-nav">
-          <button className="snav-comfy" onClick={openComfy} title={sys?.comfy?.online ? '在新标签打开 ComfyUI' : 'ComfyUI 当前离线，点击查看提示'}>
+          <button className="snav-comfy" onClick={openComfy} title={!sys ? '正在检测 ComfyUI 状态…' : sys.unreachable ? '主站连接中断，点击查看提示' : sys?.comfy?.online ? '在新标签打开 ComfyUI' : 'ComfyUI 当前离线，点击查看提示'}>
             <span className="snav-ic">⚡</span><span className="snav-tx">打开 ComfyUI</span>
             <span className={'cfy-dot ' + (sys?.comfy?.online ? 'on' : 'off')} />
           </button>

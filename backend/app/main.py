@@ -4,6 +4,7 @@ from typing import Optional
 import httpx
 from fastapi import FastAPI, HTTPException, Request, Response, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -66,8 +67,18 @@ async def _req_log(request: Request, call_next):
     if request.url.path.startswith("/api/"):
         LOG.info("request", extra={"method": request.method, "path": request.url.path, "status": resp.status_code, "ms": round((time.time() - t0) * 1000, 1)})
     resp.headers["X-Request-Id"] = rid
+    try:
+        p = request.url.path
+        if p.startswith("/assets/"):
+            resp.headers.setdefault("Cache-Control", "public, max-age=31536000, immutable")
+        elif p.startswith("/media/"):
+            resp.headers.setdefault("Cache-Control", "public, max-age=86400")
+    except Exception:
+        pass
     return resp
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+# 压缩文本响应（前端 JS/CSS 约 2.9MB → gzip 后约 0.8MB）
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 
 def _apply_image_defaults():

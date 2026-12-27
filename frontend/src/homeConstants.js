@@ -41,7 +41,7 @@ export const DEFAULT_SKILLS = [
   { ic: '🎞', name: '剧情短片', desc: '短剧标准工作流：大纲 → 分镜 → 出图', text: '帮我按短剧标准流程策划一个剧情短片：', official: true },
   { ic: '🛍', name: '电商套图', desc: '商品多角度与场景套图方案', text: '帮我策划一套电商商品套图（多角度 + 场景）：', official: true },
   { ic: '✨', name: '出图提示词优化', desc: '把简单描述扩写成高质量 AI 生图提示词', text: '帮我优化成高质量 AI 生图提示词：', official: true },
-  { ic: '🧬', name: '工作流推荐', desc: '从 43 套工作流里选出最合适的方案', text: '根据这个需求推荐最合适的工作流：', official: true },
+  { ic: '🧬', name: '工作流推荐', desc: '从全部工作流里选出最合适的方案', text: '根据这个需求推荐最合适的工作流：', official: true },
 ]
 
 export function secsFor(wf) {

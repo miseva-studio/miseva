@@ -333,7 +333,7 @@ export default function Knowledge() {
       <div className="kb-head">
         <div>
           <h1>项目库</h1>
-          <p>上传文档建立索引，在对话中检索引用，也可共享给同实例用户</p>
+          <p>上传文档建立索引，在对话中检索引用，同实例内可直接访问</p>
         </div>
         <div className="kb-setting-wrap" onMouseEnter={enterSet} onMouseLeave={leaveSet}>
           <button className="kb-btn kb-btn-ghost" onClick={() => setSettingsOpen(v => !v)}>⚙ 项目库设置</button>

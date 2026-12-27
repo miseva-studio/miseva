@@ -1,5 +1,5 @@
 """上传相关路由（剧本文件 / 画布图片 / 清理）。"""
-import base64, io, os, re, time, uuid
+import asyncio, base64, io, os, re, shutil, time, uuid
 from typing import Optional  # noqa: F401
 
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile
@@ -54,8 +54,45 @@ async def upload_script_file(file: UploadFile = File(...)):
     return {"title": title, "content": text[:500000], "chars": len(text), "filename": name}
 
 
-# ---------------- canvas uploads (persist, cleanup unreferenced) ----------------
 UPLOAD_DIR = os.path.join(cfg.ASSET_DIR, "uploads")
+UPLOAD_TRASH_DIR = os.path.join(cfg.DATA_DIR, "trash", "uploads")
+UPLOAD_TRASH_DAYS = 30
+_UPLOAD_REF_RE = re.compile(r"uploads/([A-Za-z0-9_.\-]+)")
+
+
+def _upload_refs():
+    """服务端全库扫描：扫描所有表的文本字段（画布节点 JSON / 素材 / 分镜 / 成片 / 配置等），
+    收集仍被引用的 uploads 文件名。清理时不再信任前端传来的 keep 列表。"""
+    refs = set()
+    try:
+        tables = db.query("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'") or []
+    except Exception:
+        return refs
+    for t in tables:
+        try:
+            rows = db.query('SELECT * FROM "%s"' % str(t["name"]).replace('"', '""'))
+        except Exception:
+            continue
+        for row in rows or []:
+            for v in row.values():
+                if isinstance(v, str) and "uploads/" in v:
+                    for m in _UPLOAD_REF_RE.findall(v):
+                        refs.add(m)
+    return refs
+
+
+def _purge_upload_trash():
+    """回收目录里的待删上传文件保留 UPLOAD_TRASH_DAYS 天，过期后真正删除。"""
+    if not os.path.isdir(UPLOAD_TRASH_DIR):
+        return
+    cutoff = time.time() - UPLOAD_TRASH_DAYS * 86400
+    for fn in os.listdir(UPLOAD_TRASH_DIR):
+        fp = os.path.join(UPLOAD_TRASH_DIR, fn)
+        try:
+            if os.path.isfile(fp) and os.path.getmtime(fp) < cutoff:
+                os.remove(fp)
+        except Exception:
+            pass
 
 
 @router.post("/api/uploads/image")
@@ -101,24 +138,43 @@ async def canvas_upload_model(file: UploadFile = File(...)):
 
 @router.post("/api/uploads/cleanup")
 async def canvas_uploads_cleanup(req: Request):
-    b = await req.json()
-    keep = set()
-    for u in (b.get("keep") or []):
-        if isinstance(u, str) and "/media/uploads/" in u:
-            keep.add(u.split("/media/uploads/")[-1].split("?")[0])
-    removed = 0
+    """清理未引用的上传文件：服务端扫描全库引用为准（前端 keep 仅作补充）；
+    不再直接物理删除，而是移入 data/trash/uploads/ 回收目录保留 30 天。"""
+    b = {}
     try:
-        if os.path.isdir(UPLOAD_DIR):
-            for fn in os.listdir(UPLOAD_DIR):
-                fp = os.path.join(UPLOAD_DIR, fn)
-                if os.path.isfile(fp) and fn not in keep:
-                    try:
-                        os.remove(fp)
-                        removed += 1
-                    except Exception:
-                        pass
+        b = await req.json()
     except Exception:
         pass
-    return {"ok": True, "removed": removed}
+    keep = set()
+    if isinstance(b, dict):
+        for u in (b.get("keep") or []):
+            if isinstance(u, str) and "/media/uploads/" in u:
+                keep.add(u.split("/media/uploads/")[-1].split("?")[0])
+    refs = await asyncio.to_thread(_upload_refs)
+    protected = refs | keep
+    try:
+        _purge_upload_trash()
+    except Exception:
+        pass
+    moved = 0
+    try:
+        os.makedirs(UPLOAD_DIR, exist_ok=True)
+        os.makedirs(UPLOAD_TRASH_DIR, exist_ok=True)
+        for fn in os.listdir(UPLOAD_DIR):
+            fp = os.path.join(UPLOAD_DIR, fn)
+            if not os.path.isfile(fp) or fn in protected:
+                continue
+            try:
+                dst = os.path.join(UPLOAD_TRASH_DIR, fn)
+                if os.path.exists(dst):
+                    dst = os.path.join(UPLOAD_TRASH_DIR, "%d_%s" % (int(time.time() * 1000), fn))
+                shutil.move(fp, dst)
+                moved += 1
+            except Exception:
+                pass
+    except Exception:
+        pass
+    return {"ok": True, "removed": moved, "quarantined": moved, "referenced": len(refs),
+            "trash_keep_days": UPLOAD_TRASH_DAYS}
 
 

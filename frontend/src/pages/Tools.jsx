@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import useWorkflowCount from '../hooks/useWorkflowCount.js'
 
 const TABS = [['all', '全部'], ['image', '图片'], ['video', '视频'], ['audio', '音频'], ['page', '工作台']]
 
@@ -19,12 +20,13 @@ const TOOLS = [
   { cat: 'audio', to: 'cinecore-a04-sa3-music', ic: '🎼', name: '短配乐', desc: 'Stable Audio 3 · 氛围音乐', tag: '', g: 'g3' },
   // 工作台
   { cat: 'page', to: 'images', ic: '🖌', name: '图片工坊', desc: '文生图 / 图生图 / 批量张数', tag: '', g: 'g6' },
-  { cat: 'page', to: 'workflows', ic: '🧬', name: '工作流库', desc: '全部 43 套影视工作流', tag: '', g: 'g1' },
+  { cat: 'page', to: 'workflows', ic: '🧬', name: '工作流库', desc: '全部影视工作流', tag: '', g: 'g1' },
   { cat: 'page', to: 'scripts', ic: '🎙', name: '短剧工作室', desc: '剧本 → 一键分镜 → 出图', tag: 'New', g: 'g2' },
 ]
 
 export default function Tools() {
   const [tab, setTab] = useState('all')
+  const wfCount = useWorkflowCount()
   const list = TOOLS.filter(t => tab === 'all' || t.cat === tab)
   const open = (t) => {
     if (t.cat === 'page') location.hash = '#/' + t.to
@@ -53,7 +55,7 @@ export default function Tools() {
                   </div>
                   <div className="tool-body">
                     <div className="tool-name">{t.name}</div>
-                    <div className="tool-desc">{t.desc}</div>
+                    <div className="tool-desc">{t.cat === 'page' && t.to === 'workflows' && wfCount ? `全部 ${wfCount} 套影视工作流` : t.desc}</div>
                   </div>
                 </div>
               ))}

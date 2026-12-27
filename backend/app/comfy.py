@@ -7,7 +7,29 @@ from . import db
 _LIVE = {"n": 0, "active": False, "image": "", "progress": 0, "progress_max": 0, "updated": 0.0}
 
 
+def _live_clear():
+    _LIVE["n"] = 0
+    _LIVE["active"] = False
+    _LIVE["image"] = ""
+    _LIVE["progress"] = 0
+    _LIVE["progress_max"] = 0
+
+
 def live_state():
+    # 防滞留：超过 12 秒没有任何 WS 进度更新时核对 ComfyUI 队列；无运行任务则立即结束预览
+    if _LIVE.get("active") and time.time() - float(_LIVE.get("updated") or 0) > 12:
+        running = None
+        try:
+            r = httpx.get(_base() + "/queue", timeout=1.2)
+            if r.status_code == 200:
+                j = r.json()
+                running = len(j.get("queue_running") or [])
+        except Exception:
+            running = None
+        if running is None or running <= 0:
+            _live_clear()
+        else:
+            _LIVE["updated"] = time.time()
     return {"active": bool(_LIVE.get("active")), "image": _LIVE.get("image") or "",
             "progress": int(_LIVE.get("progress") or 0), "progress_max": int(_LIVE.get("progress_max") or 0),
             "updated": _LIVE.get("updated") or 0}
@@ -39,6 +61,15 @@ async def _ws_listen(client_id, stop_evt):
                             _LIVE["updated"] = time.time()
                         elif m.get("type") == "executing" and (m.get("data") or {}).get("node") is None:
                             _LIVE["progress"] = _LIVE.get("progress_max") or _LIVE.get("progress") or 0
+                        elif m.get("type") in ("execution_error", "execution_interrupted", "execution_success"):
+                            # 任务出错 / 中断 / 完成：立即结束当前预览（后续有任务时重新累计）
+                            if int(_LIVE.get("n") or 0) <= 1:
+                                _live_clear()
+                            else:
+                                _LIVE["image"] = ""
+                                _LIVE["progress"] = 0
+                                _LIVE["progress_max"] = 0
+                            _LIVE["updated"] = time.time()
                     except Exception:
                         pass
     except asyncio.CancelledError:
