@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../app/app_state.dart';
 import '../../app/theme.dart';
@@ -720,6 +721,7 @@ class _ShotDetailPageState extends ConsumerState<ShotDetailPage> {
       appBar: AppBar(
         title: Text(shot == null ? '镜头详情' : '#${shot.idx + 1} ${shot.title.isEmpty ? '镜头' : shot.title}', maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
+          IconButton(tooltip: '去配音 / 后期', onPressed: shot == null ? null : () => context.push('/p/${widget.pid}/post?shot=${widget.sid}'), icon: const Icon(Icons.record_voice_over_outlined)),
           IconButton(tooltip: '导演参数', onPressed: shot == null ? null : _openDirectorSheet, icon: const Icon(Icons.tune_rounded)),
           IconButton(tooltip: '刷新', onPressed: () => _load(keepPrompt: true), icon: const Icon(Icons.refresh_rounded)),
         ],

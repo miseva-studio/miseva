@@ -101,6 +101,7 @@ class _StudioPageState extends ConsumerState<StudioPage> {
       onMv: () => context.push('/studio/mv'),
       onAssets: () => context.push('/studio/assets'),
       onTools: () => context.push('/studio/tools'),
+      onKb: () => context.push('/studio/kb'),
     );
     final quick = _workflows.where((w) => w.runnable && w.use == 'video').take(6).toList();
     final recentTasks = _tasks.take(8).toList();
@@ -240,7 +241,8 @@ class _Channels {
   final VoidCallback onMv;
   final VoidCallback onAssets;
   final VoidCallback onTools;
-  const _Channels({required this.onImage, required this.onVideo, required this.onWorkflows, required this.onMv, required this.onAssets, required this.onTools});
+  final VoidCallback onKb;
+  const _Channels({required this.onImage, required this.onVideo, required this.onWorkflows, required this.onMv, required this.onAssets, required this.onTools, required this.onKb});
 
   Widget get card {
     final items = <({IconData icon, String title, String sub, Color color, VoidCallback onTap})>[
@@ -250,6 +252,7 @@ class _Channels {
       (icon: Icons.music_video_rounded, title: 'MV 创作', sub: '整曲分段 → MV 项目', color: AppColors.warn, onTap: onMv),
       (icon: Icons.collections_rounded, title: '素材库', sub: '角色 / 场景 / 音频 / 视频', color: const Color(0xFFB48CFF), onTap: onAssets),
       (icon: Icons.build_circle_rounded, title: 'AI 工具', sub: '提示词润色 · 网页搜索', color: const Color(0xFF5AD8C8), onTap: onTools),
+      (icon: Icons.library_books_rounded, title: '知识库', sub: '项目库 / 文档阅读', color: const Color(0xFF7EA6FF), onTap: onKb),
     ];
     return Container(
       padding: const EdgeInsets.all(12),

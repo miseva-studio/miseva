@@ -1085,6 +1085,214 @@ class MvAnalysis {
       );
 }
 
+class ChatMessage {
+  final String id;
+  final String conversationId;
+  final String role; // user / assistant / task
+  final String content;
+  final Map<String, dynamic> meta;
+  final int createdAt;
+
+  const ChatMessage({required this.id, this.conversationId = '', this.role = 'assistant', this.content = '', this.meta = const {}, this.createdAt = 0});
+
+  factory ChatMessage.fromJson(Map<String, dynamic> j) => ChatMessage(
+        id: asStr(j['id']),
+        conversationId: asStr(j['conversation_id']),
+        role: asStr(j['role'], 'assistant'),
+        content: asStr(j['content']),
+        meta: asMap(j['meta']),
+        createdAt: asInt(j['created_at']),
+      );
+
+  bool get isUser => role == 'user';
+  bool get isTask => role == 'task';
+}
+
+class ConversationItem {
+  final String id;
+  final String projectId;
+  final String title;
+  final String kbId;
+  final bool pinned;
+  final int createdAt;
+  final int lastAt;
+  final String origin;
+  final String scriptId;
+
+  const ConversationItem({
+    required this.id,
+    this.projectId = '',
+    this.title = '新对话',
+    this.kbId = '',
+    this.pinned = false,
+    this.createdAt = 0,
+    this.lastAt = 0,
+    this.origin = '',
+    this.scriptId = '',
+  });
+
+  factory ConversationItem.fromJson(Map<String, dynamic> j) => ConversationItem(
+        id: asStr(j['id']),
+        projectId: asStr(j['project_id']),
+        title: asStr(j['title'], '新对话'),
+        kbId: asStr(j['kb_id']),
+        pinned: asBool(j['pinned']),
+        createdAt: asInt(j['created_at']),
+        lastAt: asInt(j['last_at']),
+        origin: asStr(j['origin']),
+        scriptId: asStr(j['script_id']),
+      );
+}
+
+class ExpertItem {
+  final String id;
+  final String name;
+  final String avatar;
+  final String descr;
+  final int skills;
+  const ExpertItem({required this.id, this.name = '', this.avatar = '', this.descr = '', this.skills = 0});
+
+  factory ExpertItem.fromJson(Map<String, dynamic> j) => ExpertItem(
+        id: asStr(j['id']),
+        name: asStr(j['name']),
+        avatar: asStr(j['avatar']),
+        descr: asStr(j['descr']),
+        skills: asInt(j['skills']),
+      );
+}
+
+class KbBase {
+  final String id;
+  final String name;
+  final String description;
+  final String projectId;
+  final int docs;
+  final bool enabled;
+  final int updatedAt;
+  const KbBase({required this.id, this.name = '', this.description = '', this.projectId = '', this.docs = 0, this.enabled = true, this.updatedAt = 0});
+
+  factory KbBase.fromJson(Map<String, dynamic> j) => KbBase(
+        id: asStr(j['id']),
+        name: asStr(j['name'], '未命名项目库'),
+        description: asStr(j['description']),
+        projectId: asStr(j['project_id']),
+        docs: asInt(j['docs']),
+        enabled: asBool(j['enabled'], true),
+        updatedAt: asInt(j['updated_at']),
+      );
+}
+
+class KbFolder {
+  final String id;
+  final String kbId;
+  final String parentId;
+  final String name;
+  const KbFolder({required this.id, this.kbId = '', this.parentId = '', this.name = ''});
+
+  factory KbFolder.fromJson(Map<String, dynamic> j) => KbFolder(id: asStr(j['id']), kbId: asStr(j['kb_id']), parentId: asStr(j['parent_id']), name: asStr(j['name']));
+}
+
+class KbDoc {
+  final String id;
+  final String kbId;
+  final String folderId;
+  final String name;
+  final String ext;
+  final int size;
+  final int chunks;
+  final String status;
+  final String kind;
+  final String source;
+  final int updatedAt;
+  const KbDoc({required this.id, this.kbId = '', this.folderId = '', this.name = '', this.ext = '', this.size = 0, this.chunks = 0, this.status = '就绪', this.kind = '', this.source = '', this.updatedAt = 0});
+
+  factory KbDoc.fromJson(Map<String, dynamic> j) => KbDoc(
+        id: asStr(j['id']),
+        kbId: asStr(j['kb_id']),
+        folderId: asStr(j['folder_id']),
+        name: asStr(j['name']),
+        ext: asStr(j['ext']),
+        size: asInt(j['size']),
+        chunks: asInt(j['chunks']),
+        status: asStr(j['status'], '就绪'),
+        kind: asStr(j['kind']),
+        source: asStr(j['source']),
+        updatedAt: asInt(j['updated_at']),
+      );
+}
+
+class TeamTask {
+  final String id;
+  final String projectId;
+  final String scriptId;
+  final String title;
+  final String category;
+  final String categoryLabel;
+  final String scope;
+  final String assignee;
+  final String requirement;
+  final String status;
+  final String statusLabel;
+  final int itemCount;
+  final int submittedCount;
+  final Map<String, dynamic> package;
+  final Map<String, dynamic> submission;
+  final Map<String, dynamic> review;
+  final List<dynamic> files;
+  final int createdAt;
+  final int updatedAt;
+
+  const TeamTask({
+    required this.id,
+    this.projectId = '',
+    this.scriptId = '',
+    this.title = '',
+    this.category = '',
+    this.categoryLabel = '',
+    this.scope = 'episode',
+    this.assignee = '',
+    this.requirement = '',
+    this.status = 'dispatched',
+    this.statusLabel = '',
+    this.itemCount = 0,
+    this.submittedCount = 0,
+    this.package = const {},
+    this.submission = const {},
+    this.review = const {},
+    this.files = const [],
+    this.createdAt = 0,
+    this.updatedAt = 0,
+  });
+
+  factory TeamTask.fromJson(Map<String, dynamic> j) => TeamTask(
+        id: asStr(j['id']),
+        projectId: asStr(j['project_id']),
+        scriptId: asStr(j['script_id']),
+        title: asStr(j['title']),
+        category: asStr(j['category']),
+        categoryLabel: asStr(j['category_label']),
+        scope: asStr(j['scope'], 'episode'),
+        assignee: asStr(j['assignee']),
+        requirement: asStr(j['requirement']),
+        status: asStr(j['status'], 'dispatched'),
+        statusLabel: asStr(j['status_label']),
+        itemCount: asInt(j['item_count']),
+        submittedCount: asInt(j['submitted_count']),
+        package: asMap(j['package']),
+        submission: asMap(j['submission']),
+        review: asMap(j['review']),
+        files: j['files'] is List ? (j['files'] as List) : const [],
+        createdAt: asInt(j['created_at']),
+        updatedAt: asInt(j['updated_at']),
+      );
+
+  String get label {
+    if (statusLabel.isNotEmpty) return statusLabel;
+    const m = {'dispatched': '已派单', 'submitted': '待验收', 'accepted': '已验收', 'rework': '需返修', 'cancelled': '已取消'};
+    return m[status] ?? status;
+  }
+}
+
 class PromptVersion {
   final String id;
   final String prompt;

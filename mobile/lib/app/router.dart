@@ -3,11 +3,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/models/models.dart';
+import '../features/assistant/assistant_page.dart';
+import '../features/bible/bible_page.dart';
 import '../features/home/home_page.dart';
+import '../features/kb/kb_pages.dart';
 import '../features/me/me_page.dart';
 import '../features/pairing/pairing_page.dart';
 import '../features/pairing/scanner_page.dart';
 import '../features/projects/project_workbench_page.dart';
+import '../features/project/plan_page.dart';
+import '../features/post/post_page.dart';
 import '../features/projects/project_wizard_page.dart';
 import '../features/projects/projects_page.dart';
 import '../features/shots/shot_detail_page.dart';
@@ -19,6 +24,7 @@ import '../features/studio/studio_page.dart';
 import '../features/studio/video_workshop_page.dart';
 import '../features/studio/workflows_page.dart';
 import '../features/tasks/tasks_page.dart';
+import '../features/team/team_page.dart';
 import 'app_state.dart';
 import 'shell.dart';
 import 'theme.dart';
@@ -58,6 +64,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/tasks', builder: (c, s) => TasksPage(initialTab: s.uri.queryParameters['tab'] == 'review' ? 1 : 0)),
       GoRoute(path: '/new-project', builder: (c, s) => ProjectWizardPage(initialMode: s.uri.queryParameters['mode'] ?? 'ai')),
       GoRoute(path: '/p/:pid/shot/:sid', builder: (c, s) => ShotDetailPage(pid: s.pathParameters['pid']!, sid: s.pathParameters['sid']!)),
+      GoRoute(path: '/p/:pid/bible', builder: (c, s) => BiblePage(pid: s.pathParameters['pid']!)),
+      GoRoute(path: '/p/:pid/plan', builder: (c, s) => PlanPage(pid: s.pathParameters['pid']!)),
+      GoRoute(path: '/p/:pid/team', builder: (c, s) => TeamPage(pid: s.pathParameters['pid']!)),
+      GoRoute(path: '/p/:pid/post', builder: (c, s) => PostPage(pid: s.pathParameters['pid']!, initialShotId: s.uri.queryParameters['shot'] ?? '')),
+      GoRoute(path: '/team/:tid', builder: (c, s) => TeamDetailPage(tid: s.pathParameters['tid']!, task: s.extra is TeamTask ? s.extra as TeamTask : null)),
       GoRoute(path: '/p/:pid', builder: (c, s) => ProjectWorkbenchPage(pid: s.pathParameters['pid']!)),
       GoRoute(path: '/asset/:aid', builder: (c, s) => AssetDetailPage(aid: s.pathParameters['aid']!, item: s.extra is AssetItem ? s.extra as AssetItem : null)),
       StatefulShellRoute.indexedStack(
@@ -65,7 +76,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         branches: [
           StatefulShellBranch(routes: [GoRoute(path: '/home', builder: (_, __) => const HomePage())]),
           StatefulShellBranch(routes: [GoRoute(path: '/projects', builder: (_, __) => const ProjectsPage())]),
-          StatefulShellBranch(routes: [GoRoute(path: '/assistant', builder: (_, __) => const AssistantPlaceholder())]),
+          StatefulShellBranch(routes: [GoRoute(path: '/assistant', builder: (_, __) => const AssistantPage())]),
           StatefulShellBranch(
             routes: [
               GoRoute(
@@ -102,6 +113,26 @@ final routerProvider = Provider<GoRouter>((ref) {
                   GoRoute(path: 'mv', builder: (_, __) => const MvStudioPage()),
                   GoRoute(path: 'assets', builder: (_, __) => const AssetsBrowserPage()),
                   GoRoute(path: 'tools', builder: (_, __) => const AiToolsPage()),
+                  GoRoute(
+                    path: 'kb',
+                    builder: (_, __) => const KbListPage(),
+                    routes: [
+                      GoRoute(
+                        path: ':kid',
+                        builder: (c, s) => KbBrowsePage(kid: s.pathParameters['kid']!, kb: s.extra is KbBase ? s.extra as KbBase : null),
+                        routes: [
+                          GoRoute(
+                            path: 'doc/:did',
+                            builder: (c, s) => KbDocPage(
+                              kid: s.pathParameters['kid']!,
+                              did: s.pathParameters['did']!,
+                              doc: s.extra is KbDoc ? s.extra as KbDoc : null,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ],
               ),
             ],
@@ -137,24 +168,6 @@ class SplashPage extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class AssistantPlaceholder extends StatelessWidget {
-  const AssistantPlaceholder({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const PlaceholderTabPage(
-      title: '助手',
-      subtitle: 'AI 对话（SSE 流式 / Markdown / 思考折叠）、专家与技能、知识库检索将在下一阶段（P2）接入。',
-      icon: Icons.chat_bubble_rounded,
-      features: [
-        'SSE 流式对话与 Markdown 原生渲染',
-        '项目上下文 / 专家技能 / 知识库选择',
-        '对话任务触发与保存到知识库',
-      ],
     );
   }
 }

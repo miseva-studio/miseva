@@ -1,10 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../app/app_state.dart';
 import '../../app/theme.dart';
 import '../../core/models/models.dart';
 import '../../core/network/api_client.dart';
+import '../delivery/delivery_page.dart';
+import '../post/post_page.dart';
 import '../shared/widgets.dart';
 import '../studio/assets_page.dart';
 import 'scripts_tab.dart';
@@ -96,8 +99,8 @@ class _ProjectWorkbenchPageState extends ConsumerState<ProjectWorkbenchPage> {
                           ScriptsTab(key: ValueKey('scripts-$_ver'), pid: widget.pid, scripts: _scripts, onChanged: _load),
                           ShotsTab(key: ValueKey('shots-$_ver'), pid: widget.pid, scripts: _scripts),
                           AssetsTab(key: ValueKey('assets-$_ver'), pid: widget.pid, scripts: _scripts, onChanged: _load),
-                          _P3Placeholder(title: '后期声音', desc: '配音 / 音效 / 配乐 / 字幕与混音工作台将在 P3 开放。'),
-                          _P3Placeholder(title: '交付导出', desc: '交付门禁 / 成片导出 / 整集合成将在 P3 开放。'),
+                          PostTab(key: ValueKey('post-$_ver'), pid: widget.pid, scripts: _scripts),
+                          DeliveryTab(key: ValueKey('delivery-$_ver'), pid: widget.pid, scripts: _scripts),
                         ],
                       ),
                     ),
@@ -105,46 +108,6 @@ class _ProjectWorkbenchPageState extends ConsumerState<ProjectWorkbenchPage> {
                 ),
     );
   }
-}
-
-class _P3Placeholder extends StatelessWidget {
-  final String title;
-  final String desc;
-  const _P3Placeholder({required this.title, required this.desc});
-
-  @override
-  Widget build(BuildContext context) {
-    return ListView(padding: const EdgeInsets.all(16), children: [
-      Container(
-        padding: const EdgeInsets.all(18),
-        decoration: cardDecoration(radius: AppColors.radiusLarge),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(children: [
-              const Icon(Icons.layers_rounded, color: AppColors.accent),
-              const SizedBox(width: 8),
-              Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-              const SizedBox(width: 8),
-              const _p3chip(),
-            ]),
-            const SizedBox(height: 10),
-            Text(desc, style: const TextStyle(fontSize: 12.5, color: AppColors.muted, height: 1.6)),
-          ],
-        ),
-      ),
-    ]);
-  }
-}
-
-class _p3chip extends StatelessWidget {
-  const _p3chip();
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-        decoration: BoxDecoration(color: AppColors.warn.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(999)),
-        child: const Text('P3 开放', style: TextStyle(fontSize: 10.5, color: AppColors.warn, fontWeight: FontWeight.w700)),
-      );
 }
 
 class _OverviewTab extends ConsumerStatefulWidget {
@@ -238,10 +201,16 @@ class _OverviewTabState extends ConsumerState<_OverviewTab> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Row(children: [
-                  Icon(Icons.tune_rounded, size: 18, color: AppColors.accent),
-                  SizedBox(width: 6),
-                  Text('当前生效方案', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
+                Row(children: [
+                  const Icon(Icons.tune_rounded, size: 18, color: AppColors.accent),
+                  const SizedBox(width: 6),
+                  const Text('当前生效方案', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
+                  const Spacer(),
+                  TextButton(
+                    onPressed: () => context.push('/p/${widget.pid}/plan'),
+                    style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 8)),
+                    child: const Text('编辑方案 →', style: TextStyle(fontSize: 12.5)),
+                  ),
                 ]),
                 const SizedBox(height: 10),
                 if (plan.isEmpty)
@@ -261,25 +230,61 @@ class _OverviewTabState extends ConsumerState<_OverviewTab> {
             ),
           ),
           const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: cardDecoration(),
-            child: Row(
-              children: [
-                const Icon(Icons.auto_stories_rounded, color: AppColors.accent),
-                const SizedBox(width: 10),
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('故事档案 Bible', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
-                      SizedBox(height: 2),
-                      Text('世界观 / 人物 / 时间线扫描与影响评估（P3 开放移动端编辑）', style: TextStyle(fontSize: 11.5, color: AppColors.muted)),
-                    ],
-                  ),
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(AppColors.radiusNormal),
+              onTap: () => context.push('/p/${widget.pid}/bible'),
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: cardDecoration(),
+                child: const Row(
+                  children: [
+                    Icon(Icons.auto_stories_rounded, color: AppColors.accent),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('故事档案 Bible', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
+                          SizedBox(height: 2),
+                          Text('世界观 / 人物 / 场景 / 道具 / 伏笔编辑 · AI 提取 · 一致性检查 · 影响分析 · 交接单', style: TextStyle(fontSize: 11.5, color: AppColors.muted)),
+                        ],
+                      ),
+                    ),
+                    Icon(Icons.chevron_right_rounded, color: AppColors.muted),
+                  ],
                 ),
-                const _p3chip(),
-              ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(AppColors.radiusNormal),
+              onTap: () => context.push('/p/${widget.pid}/team'),
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: cardDecoration(),
+                child: const Row(
+                  children: [
+                    Icon(Icons.groups_rounded, color: AppColors.accent),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('项目分工', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
+                          SizedBox(height: 2),
+                          Text('派单 / 提交成果 / 验收返修 / 附件与清单导入导出', style: TextStyle(fontSize: 11.5, color: AppColors.muted)),
+                        ],
+                      ),
+                    ),
+                    Icon(Icons.chevron_right_rounded, color: AppColors.muted),
+                  ],
+                ),
+              ),
             ),
           ),
           const SizedBox(height: 12),

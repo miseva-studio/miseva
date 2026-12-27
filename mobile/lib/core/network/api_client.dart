@@ -89,6 +89,7 @@ class ApiClient {
   Future<dynamic> get(String path, {Map<String, dynamic>? query}) => _send(() => _dio.get(path, queryParameters: query), path);
   Future<dynamic> post(String path, [dynamic body]) => _send(() => _dio.post(path, data: body ?? {}), path);
   Future<dynamic> patch(String path, [dynamic body]) => _send(() => _dio.patch(path, data: body ?? {}), path);
+  Future<dynamic> put(String path, [dynamic body]) => _send(() => _dio.put(path, data: body ?? {}), path);
   Future<dynamic> delete(String path) => _send(() => _dio.delete(path), path);
 
   Future<dynamic> uploadMultipart(String path, {required String fileField, required String filePath, String? filename, Map<String, dynamic>? fields}) async {
@@ -104,13 +105,14 @@ class ApiClient {
   }
 
   // ---------------- SSE ----------------
-  Stream<SseEvent> _sse(Future<Response<ResponseBody>> Function() run) {
+  Stream<SseEvent> _sse(Future<Response<ResponseBody>> Function(CancelToken token) run) {
     late StreamController<SseEvent> ctrl;
     StreamSubscription<List<int>>? sub;
+    final cancelToken = CancelToken();
     ctrl = StreamController<SseEvent>(
       onListen: () async {
         try {
-          final resp = await run();
+          final resp = await run(cancelToken);
           final body = resp.data;
           if (body == null) {
             if (!ctrl.isClosed) await ctrl.close();
@@ -131,6 +133,10 @@ class ApiClient {
             cancelOnError: true,
           );
         } catch (e) {
+          if (cancelToken.isCancelled) {
+            if (!ctrl.isClosed) await ctrl.close();
+            return;
+          }
           if (!ctrl.isClosed) {
             ctrl.addError(e is ApiException ? e : ApiException(0, e.toString()));
             await ctrl.close();
@@ -138,20 +144,23 @@ class ApiClient {
         }
       },
       onCancel: () async {
+        if (!cancelToken.isCancelled) cancelToken.cancel('cancelled');
         await sub?.cancel();
       },
     );
     return ctrl.stream;
   }
 
-  Stream<SseEvent> chatStream(Map<String, dynamic> body) => _sse(() => _dio.post<ResponseBody>(
+  Stream<SseEvent> chatStream(Map<String, dynamic> body) => _sse((token) => _dio.post<ResponseBody>(
         '/api/chat',
         data: body,
+        cancelToken: token,
         options: Options(responseType: ResponseType.stream, receiveTimeout: const Duration(hours: 12), headers: {'Accept': 'text/event-stream'}),
       ));
 
-  Stream<SseEvent> eventsStream() => _sse(() => _dio.get<ResponseBody>(
+  Stream<SseEvent> eventsStream() => _sse((token) => _dio.get<ResponseBody>(
         '/api/events',
+        cancelToken: token,
         options: Options(responseType: ResponseType.stream, receiveTimeout: const Duration(hours: 12), headers: {'Accept': 'text/event-stream'}),
       ));
 
@@ -486,6 +495,216 @@ class ApiClient {
   Future<Map<String, dynamic>> webSearch(String query, {int? count}) async =>
       asMap(await post('/api/web-search', {'query': query, if (count != null) 'count': count}));
   Future<Map<String, dynamic>> webSearchFetch(String url) async => asMap(await post('/api/web-search/fetch', {'url': url}));
+
+  // ---------------- P3：AI 对话 / Bible / Plan / 后期 / 交付 / 分工 / 知识库 ----------------
+  Future<List<Map<String, dynamic>>> conversations(String pid, {String kbId = ''}) async {
+    final r = await get('/api/projects/$pid/conversations', query: {'kb_id': kbId});
+    if (r is Map) return asMapList(r['items']);
+    return asMapList(r);
+  }
+
+  Future<Map<String, dynamic>> createConversation(String pid, {String title = '新对话', String kbId = ''}) async =>
+      asMap(await post('/api/projects/$pid/conversations', {'title': title, 'kb_id': kbId}));
+  Future<Map<String, dynamic>> patchConversation(String cid, {String? title, int? pinned}) async {
+    final b = <String, dynamic>{};
+    if (title != null) b['title'] = title;
+    if (pinned != null) b['pinned'] = pinned;
+    return asMap(await patch('/api/conversations/$cid', b));
+  }
+
+  Future<void> deleteConversation(String cid) async {
+    await delete('/api/conversations/$cid');
+  }
+
+  Future<void> deleteMessage(String mid) async {
+    await delete('/api/messages/$mid');
+  }
+
+  Future<List<ChatMessage>> chatMessages(String cid) async {
+    final r = await get('/api/conversations/$cid/messages');
+    final list = r is Map ? asMapList(r['items']) : asMapList(r);
+    return list.map(ChatMessage.fromJson).toList();
+  }
+
+  Future<Map<String, dynamic>> chatSuggest({required String conversationId, String messageId = '', String providerId = '', String model = ''}) async => asMap(await post('/api/chat/suggest', {
+        'conversation_id': conversationId,
+        if (messageId.isNotEmpty) 'message_id': messageId,
+        if (providerId.isNotEmpty) 'provider_id': providerId,
+        if (model.isNotEmpty) 'model': model,
+      }));
+  Future<Map<String, dynamic>> saveChatToKb(Map<String, dynamic> body) async => asMap(await post('/api/chat/save-to-kb', body));
+
+  Future<List<Map<String, dynamic>>> experts() async => asMapList(await get('/api/experts'));
+  Future<List<Map<String, dynamic>>> expertSkills(String eid) async {
+    final r = await get('/api/experts/$eid/skills');
+    if (r is Map) return asMapList(r['skills'] ?? r['items']);
+    return asMapList(r);
+  }
+
+  Future<List<Map<String, dynamic>>> skillsList() async => asMapList(await get('/api/skills'));
+
+  // Bible
+  Future<Map<String, dynamic>> bibleGet(String pid) async => asMap(await get('/api/projects/$pid/bible'));
+  Future<Map<String, dynamic>> bibleSave(String pid, Map<String, dynamic> body) async => asMap(await post('/api/projects/$pid/bible', body));
+  Future<Map<String, dynamic>> bibleScan(String pid, {bool useLlm = false}) async => asMap(await post('/api/projects/$pid/bible/scan', {'use_llm': useLlm}));
+  Future<Map<String, dynamic>> bibleCheck(String pid) async => asMap(await post('/api/projects/$pid/bible/check', {}));
+  Future<Map<String, dynamic>> bibleExtract(String pid, {String mode = 'incremental', List<String> scriptIds = const []}) async =>
+      asMap(await post('/api/projects/$pid/bible/extract', {'mode': mode, 'script_ids': scriptIds}));
+  Future<Map<String, dynamic>> bibleExtractInfo(String pid) async => asMap(await get('/api/projects/$pid/bible/extract/info'));
+  Future<Map<String, dynamic>> bibleExtractStop(String pid) async => asMap(await post('/api/projects/$pid/bible/extract/stop', {}));
+  Future<Map<String, dynamic>> bibleHistory(String pid) async => asMap(await get('/api/projects/$pid/bible/history'));
+  Future<Map<String, dynamic>> bibleDiff(String pid, {String from = '', String to = 'current'}) async =>
+      asMap(await get('/api/projects/$pid/bible/diff', query: {'from': from, 'to': to}));
+  Future<Map<String, dynamic>> bibleImpact(String pid) async => asMap(await get('/api/projects/$pid/bible/impact'));
+  Future<Map<String, dynamic>> bibleImpactRecompute(String pid) async => asMap(await post('/api/projects/$pid/bible/impact', {}));
+  Future<Map<String, dynamic>> bibleImpactApply(String pid) async => asMap(await post('/api/projects/$pid/bible/impact/apply', {}));
+  Future<Map<String, dynamic>> bibleImpactDismiss(String pid) async => asMap(await post('/api/projects/$pid/bible/impact/dismiss', {}));
+  Future<Map<String, dynamic>> bibleHandoffGet(String pid) async => asMap(await get('/api/projects/$pid/bible/handoff'));
+  Future<Map<String, dynamic>> bibleHandoffMake(String pid) async => asMap(await post('/api/projects/$pid/bible/handoff', {}));
+  Future<Map<String, dynamic>> bibleHandoffSave(String pid, Map<String, dynamic> body) async => asMap(await put('/api/projects/$pid/bible/handoff', body));
+
+  // Plan / Outline
+  Future<Map<String, dynamic>> planGet(String pid) async => asMap(await get('/api/projects/$pid/plan'));
+  Future<Map<String, dynamic>> planSave(String pid, Map<String, dynamic> body) async => asMap(await post('/api/projects/$pid/plan', body));
+  Future<Map<String, dynamic>> planEffective(String pid, {String scriptId = ''}) async =>
+      asMap(await get('/api/projects/$pid/plan/effective', query: scriptId.isEmpty ? null : {'script_id': scriptId}));
+  Future<Map<String, dynamic>> planEpisodeSave(String pid, String scriptId, Map<String, dynamic> values, {String note = ''}) async =>
+      asMap(await post('/api/projects/$pid/plan/episode', {'script_id': scriptId, 'values': values, 'note': note}));
+  Future<Map<String, dynamic>> planEpisodeClear(String pid, String scriptId) async => asMap(await delete('/api/projects/$pid/plan/episode/$scriptId'));
+  Future<Map<String, dynamic>> planVersions(String pid) async => asMap(await get('/api/projects/$pid/plan/versions'));
+  Future<Map<String, dynamic>> planRestore(String pid, dynamic version) async => asMap(await post('/api/projects/$pid/plan/restore', {'version': version}));
+  Future<Map<String, dynamic>> outlineGet(String pid) async => asMap(await get('/api/projects/$pid/outline'));
+  Future<Map<String, dynamic>> outlineSave(String pid, Map<String, dynamic> body) async => asMap(await post('/api/projects/$pid/outline', body));
+
+  // 后期声音
+  Future<List<Map<String, dynamic>>> ttsWorkflows() async => asMapList(asMap(await get('/api/post/tts-workflows'))['workflows']);
+  Future<List<Map<String, dynamic>>> audioWorkflows() async => asMapList(asMap(await get('/api/post/audio-workflows'))['workflows']);
+  Future<Map<String, dynamic>> shotPost(String sid) async => asMap(await get('/api/shots/$sid/post'));
+  Future<Map<String, dynamic>> scriptPost(String sid) async => asMap(await get('/api/scripts/$sid/post'));
+  Future<Map<String, dynamic>> projectPost(String pid) async => asMap(await get('/api/projects/$pid/post'));
+  Future<Map<String, dynamic>> projectPostSave(String pid, Map<String, dynamic> body) async => asMap(await post('/api/projects/$pid/post', body));
+  Future<Map<String, dynamic>> projectPostApply(String pid, {String scope = 'episode', String scriptId = '', List<String> kinds = const []}) async =>
+      asMap(await post('/api/projects/$pid/post/apply', {'scope': scope, if (scriptId.isNotEmpty) 'script_id': scriptId, if (kinds.isNotEmpty) 'kinds': kinds}));
+  Future<Map<String, dynamic>> voiceRefUpload(String pid, Uint8List bytes, String filename, {String speaker = ''}) async => asMap(await uploadMultipartBytes(
+        '/api/projects/$pid/post/voice-ref/upload',
+        fileField: 'file',
+        bytes: bytes,
+        filename: filename,
+        fields: {'speaker': speaker},
+        timeout: const Duration(seconds: 180),
+      ));
+  Future<Map<String, dynamic>> voiceRefPick(String pid, {String assetId = '', String speaker = '', String action = 'pick'}) async => asMap(await post(
+        '/api/projects/$pid/post/voice-ref',
+        {'action': action, if (assetId.isNotEmpty) 'asset_id': assetId, if (speaker.isNotEmpty) 'speaker': speaker},
+      ));
+  Future<Map<String, dynamic>> voiceGenerate(String sid, Map<String, dynamic> body) async => asMap(await post('/api/shots/$sid/post/voice/generate', body));
+  Future<Map<String, dynamic>> voiceUpload(String sid, Uint8List bytes, String filename, {int idx = 0}) async => asMap(await uploadMultipartBytes(
+        '/api/shots/$sid/post/voice/upload',
+        fileField: 'file',
+        bytes: bytes,
+        filename: filename,
+        fields: {'idx': idx},
+        timeout: const Duration(seconds: 180),
+      ));
+  Future<Map<String, dynamic>> voiceSet(String sid, {required String action, int idx = 0, String assetId = ''}) async => asMap(await post(
+        '/api/shots/$sid/post/voice',
+        {'action': action, 'idx': idx, if (assetId.isNotEmpty) 'asset_id': assetId},
+      ));
+  Future<Map<String, dynamic>> postTranscribe(String sid) async => asMap(await post('/api/shots/$sid/post/transcribe', {}));
+  Future<Map<String, dynamic>> deriveSoundShot(String sid) async => asMap(await post('/api/shots/$sid/post/derive-sound', {}));
+  Future<Map<String, dynamic>> deriveSoundProject(String pid, {String scriptId = ''}) async =>
+      asMap(await post('/api/projects/$pid/post/derive-sound', scriptId.isEmpty ? {} : {'script_id': scriptId}));
+  Future<Map<String, dynamic>> audioGenerateShot(String sid, Map<String, dynamic> body) async => asMap(await post('/api/shots/$sid/post/audio/generate', body));
+  Future<Map<String, dynamic>> audioGenerateProject(String pid, Map<String, dynamic> body) async => asMap(await post('/api/projects/$pid/post/audio/generate', body));
+  Future<Map<String, dynamic>> mixScript(String sid, Map<String, dynamic> body) async => asMap(await post('/api/scripts/$sid/post/mix', body));
+  Future<Map<String, dynamic>> scriptSrt(String sid, {String format = 'srt'}) async => asMap(await get('/api/scripts/$sid/post/srt', query: {'format': format}));
+  Future<Map<String, dynamic>> subtitleFonts() async => asMap(await get('/api/post/subtitle/fonts'));
+
+  // 交付
+  Future<Map<String, dynamic>> deliveryAudit(String pid, {String scriptId = ''}) async =>
+      asMap(await get('/api/projects/$pid/delivery/audit', query: scriptId.isEmpty ? null : {'script_id': scriptId}));
+  Future<Map<String, dynamic>> readiness(String pid, {String scriptId = ''}) async =>
+      asMap(await get('/api/projects/$pid/readiness', query: scriptId.isEmpty ? null : {'script_id': scriptId}));
+  Future<Map<String, dynamic>> deliveryTimeline(String pid, {String scriptId = ''}) async =>
+      asMap(await get('/api/projects/$pid/delivery/timeline', query: scriptId.isEmpty ? null : {'script_id': scriptId}));
+  Future<Uint8List> deliveryExport(String pid, {String format = 'zip', String scriptId = '', bool media = false}) async {
+    final q = <String, String>{'format': format};
+    if (scriptId.isNotEmpty) q['script_id'] = scriptId;
+    if (media) q['media'] = '1';
+    final qs = q.entries.map((e) => '${e.key}=${Uri.encodeQueryComponent(e.value)}').join('&');
+    final b = await getBytes('/api/projects/$pid/delivery/export?$qs');
+    return Uint8List.fromList(b);
+  }
+
+  Future<Map<String, dynamic>> concatEpisode(String sid, {bool onlyAccepted = true, List<String>? shotIds}) async => asMap(await post('/api/scripts/$sid/deliver/concat', {
+        'only_accepted': onlyAccepted,
+        if (shotIds != null) 'shot_ids': shotIds,
+      }));
+
+  // 项目分工
+  Future<Map<String, dynamic>> teamList(String pid, {String scriptId = ''}) async =>
+      asMap(await get('/api/projects/$pid/team', query: scriptId.isEmpty ? null : {'script_id': scriptId}));
+  Future<Map<String, dynamic>> teamCreate(String pid, Map<String, dynamic> body) async => asMap(await post('/api/projects/$pid/team', body));
+  Future<Map<String, dynamic>> teamGet(String tid) async => asMap(await get('/api/team/$tid'));
+  Future<Map<String, dynamic>> teamSubmit(String tid, Map<String, dynamic> body) async => asMap(await post('/api/team/$tid/submit', body));
+  Future<Map<String, dynamic>> teamReview(String tid, String decision, {String notes = ''}) async =>
+      asMap(await post('/api/team/$tid/review', {'decision': decision, 'notes': notes}));
+  Future<Map<String, dynamic>> teamCancel(String tid) async => asMap(await post('/api/team/$tid/cancel', {}));
+  Future<Map<String, dynamic>> teamImport(String tid, Map<String, dynamic> payload) async => asMap(await post('/api/team/$tid/import', {'payload': payload}));
+  Future<Map<String, dynamic>> teamUploadFile(String tid, Uint8List bytes, String filename, {String kind = 'deliver'}) async => asMap(await uploadMultipartBytes(
+        '/api/team/$tid/files',
+        fileField: 'file',
+        bytes: bytes,
+        filename: filename,
+        fields: {'kind': kind},
+        timeout: const Duration(seconds: 180),
+      ));
+  Future<Map<String, dynamic>> teamExport(String tid) async => asMap(await get('/api/team/$tid/export'));
+
+  // 知识库
+  Future<List<Map<String, dynamic>>> kbList() async => asMapList(await get('/api/kb'));
+  Future<Map<String, dynamic>> kbCreate(String name, {String description = ''}) async => asMap(await post('/api/kb', {'name': name, 'description': description}));
+  Future<Map<String, dynamic>> kbPatch(String kid, Map<String, dynamic> body) async => asMap(await patch('/api/kb/$kid', body));
+  Future<void> kbDelete(String kid, {String confirmName = ''}) async {
+    await delete('/api/kb/$kid?confirm_name=${Uri.encodeQueryComponent(confirmName)}');
+  }
+
+  Future<Map<String, dynamic>> kbItems(String kid, {String folderId = ''}) async => asMap(await get('/api/kb/$kid/items', query: {'folder_id': folderId}));
+  Future<Map<String, dynamic>> kbFolderCreate(String kid, {required String name, String parentId = ''}) async => asMap(await post('/api/kb/$kid/folders', {'name': name, 'parent_id': parentId}));
+  Future<Map<String, dynamic>> kbFolderPatch(String fid, {String? name}) async => asMap(await patch('/api/kb/folders/$fid', {'name': name ?? ''}));
+  Future<void> kbFolderDelete(String fid) async {
+    await delete('/api/kb/folders/$fid');
+  }
+
+  Future<Map<String, dynamic>> kbDocCreate(String kid, {required String name, required String content, String folderId = ''}) async =>
+      asMap(await post('/api/kb/$kid/docs', {'name': name, 'content': content, 'folder_id': folderId}));
+  Future<Map<String, dynamic>> kbDocGet(String did) async => asMap(await get('/api/kb/docs/$did'));
+  Future<Map<String, dynamic>> kbDocPatch(String did, {String? name, String? content, String? folderId}) async {
+    final b = <String, dynamic>{};
+    if (name != null) b['name'] = name;
+    if (content != null) b['content'] = content;
+    if (folderId != null) b['folder_id'] = folderId;
+    return asMap(await patch('/api/kb/docs/$did', b));
+  }
+
+  Future<void> kbDocDelete(String did) async {
+    await delete('/api/kb/docs/$did');
+  }
+
+  Future<Map<String, dynamic>> kbDocUpload(String kid, {required String name, required String data, String folderId = ''}) async =>
+      asMap(await post('/api/kb/$kid/docs/upload', {'name': name, 'data': data, 'folder_id': folderId}));
+  Future<List<Map<String, dynamic>>> kbDocVersions(String did) async => asMapList(await get('/api/kb/docs/$did/versions'));
+  Future<Map<String, dynamic>> kbDocVersion(String did, String vid) async => asMap(await get('/api/kb/docs/$did/versions/$vid'));
+  Future<Map<String, dynamic>> kbDocRollback(String did, String vid) async => asMap(await post('/api/kb/docs/$did/rollback', {'version_id': vid}));
+  Future<Map<String, dynamic>> kbDocReindex(String did) async => asMap(await post('/api/kb/docs/$did/reindex', {}));
+  Future<String> kbDocDownloadText(String did) async {
+    final bytes = await getBytes('/api/kb/docs/$did/download');
+    return utf8.decode(bytes, allowMalformed: true);
+  }
+
+  Future<Map<String, dynamic>> kbBind(String kid, String projectId, {bool sync = true}) async => asMap(await post('/api/kb/$kid/bind', {'project_id': projectId, 'sync': sync}));
+  Future<Map<String, dynamic>> kbUnbind(String kid) async => asMap(await post('/api/kb/$kid/unbind', {}));
+  Future<Map<String, dynamic>> kbProjectSync(String pid) async => asMap(await post('/api/projects/$pid/kb-sync', {}));
 }
 
 /// 用实例地址 + 配对码/短码换取设备 Token（token 为空，不携带旧 Token）。
