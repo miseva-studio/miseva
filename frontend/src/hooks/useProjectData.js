@@ -91,6 +91,24 @@ export default function useProjectData({ pid, mode }) {
     if (mode === 'edit') { loadAssets() }
     if (mode === 'history') { loadHistory(); loadScripts() }
   }, [mode, pid])
+  /* 素材自动入库：新登记 / 生成任务完成 / 其他页签新增素材时，项目系统里的素材列表实时刷新 */
+  useEffect(() => {
+    if (!pid || !["assets", "storyboard", "edit"].includes(mode)) return
+    let timer = null
+    const refresh = () => {
+      if (timer) return
+      timer = setTimeout(() => { timer = null; loadAssets() }, 250)
+    }
+    window.addEventListener("aistudio:assets", refresh)
+    window.addEventListener("focus", refresh)
+    const iv = setInterval(() => { if (!document.hidden) refresh() }, 15000)
+    return () => {
+      window.removeEventListener("aistudio:assets", refresh)
+      window.removeEventListener("focus", refresh)
+      clearInterval(iv)
+      if (timer) clearTimeout(timer)
+    }
+  }, [mode, pid])
   useEffect(() => {
     if (mode === 'storyboard' && pid && sbScript) loadShots(sbScript)
   }, [mode, pid, sbScript])

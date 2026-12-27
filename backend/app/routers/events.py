@@ -1,5 +1,5 @@
 """SSE 状态广播（任务 / 队列变化实时推送）。"""
-import asyncio, json, time
+import asyncio, hashlib, json, time
 
 import httpx
 from fastapi import APIRouter, Request
@@ -25,6 +25,19 @@ def _state_digest_sync():
     return "#".join(parts)
 
 
+def _assets_digest_sync():
+    """素材库表签名：新增 / 改名 / 改路径 / 删除任一变化都会变。"""
+    try:
+        rows = db.query("SELECT id,project_id,kind,name,path,created_at FROM assets ORDER BY id")
+        h = hashlib.sha1()
+        for r in rows:
+            h.update(("%s|%s|%s|%s|%s|%s\n" % (r.get("id") or "", r.get("project_id") or "", r.get("kind") or "",
+                                                r.get("name") or "", r.get("path") or "", r.get("created_at") or "")).encode("utf-8", "ignore"))
+        return "a:%d:%s" % (len(rows), h.hexdigest()[:16])
+    except Exception:
+        return "a:err"
+
+
 async def _comfy_queue_sig():
     cfg_s = db.get_setting("comfyui", {}) or {}
     url = (cfg_s.get("url") or cfg.COMFY_URL).rstrip("/")
@@ -44,24 +57,26 @@ async def _comfy_queue_sig():
 async def _state_signature():
     digest = await asyncio.to_thread(_state_digest_sync)
     q = await _comfy_queue_sig()
-    return digest + "||" + q
+    assets = await asyncio.to_thread(_assets_digest_sync)
+    return digest + "||" + q, assets
 
 
 async def sse_broadcast():
-    last = ""
+    last, last_assets = "", ""
     while True:
         try:
             if _SSE_CLIENTS:
-                sig = await _state_signature()
-                if sig != last:
-                    last = sig
+                sig, assets = await _state_signature()
+                if sig != last or assets != last_assets:
+                    last, last_assets = sig, assets
+                    ev = {"sig": sig, "assets": assets, "ts": int(time.time())}
                     for q in list(_SSE_CLIENTS):
                         try:
-                            q.put_nowait(sig)
+                            q.put_nowait(ev)
                         except Exception:
                             _SSE_CLIENTS.discard(q)
             else:
-                last = ""
+                last, last_assets = "", ""
             await asyncio.sleep(0.7)
         except asyncio.CancelledError:
             break
@@ -76,16 +91,16 @@ async def sse_events(request: Request):
         _SSE_CLIENTS.add(q)
         try:
             try:
-                cur = await _state_signature()
-                yield "event: state\ndata: " + json.dumps({"sig": cur, "ts": int(time.time())}) + "\n\n"
+                cur, assets = await _state_signature()
+                yield "event: state\ndata: " + json.dumps({"sig": cur, "assets": assets, "ts": int(time.time())}) + "\n\n"
             except Exception:
                 yield ": connected\n\n"
             while True:
                 if await request.is_disconnected():
                     break
                 try:
-                    sig = await asyncio.wait_for(q.get(), timeout=15.0)
-                    yield "event: state\ndata: " + json.dumps({"sig": sig, "ts": int(time.time())}) + "\n\n"
+                    ev = await asyncio.wait_for(q.get(), timeout=15.0)
+                    yield "event: state\ndata: " + json.dumps(ev) + "\n\n"
                 except asyncio.TimeoutError:
                     yield ": keepalive\n\n"
         except asyncio.CancelledError:

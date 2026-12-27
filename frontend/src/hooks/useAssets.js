@@ -61,7 +61,26 @@ export default function useAssets({ pid, now }) {
       setLoading(false)
     }
   }
-  useEffect(() => { load() }, [])
+  useEffect(() => {
+    load()
+    let timer = null
+    const refresh = () => {
+      if (timer) return
+      timer = setTimeout(() => { timer = null; load() }, 250)
+    }
+    const onVis = () => { if (!document.hidden) refresh() }
+    window.addEventListener('aistudio:assets', refresh)
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', onVis)
+    const iv = setInterval(() => { if (!document.hidden) load() }, 15000)
+    return () => {
+      window.removeEventListener('aistudio:assets', refresh)
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', onVis)
+      clearInterval(iv)
+      if (timer) clearTimeout(timer)
+    }
+  }, [])
 
   const pMap = useMemo(() => Object.fromEntries(projects.map(p => [p.id, p.name])), [projects])
 

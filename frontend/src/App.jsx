@@ -175,11 +175,18 @@ export default function App() {
     return () => { clearInterval(t); window.removeEventListener('focus', loadSys); document.removeEventListener('visibilitychange', onVis) }
   }, [loadSys])
   useEffect(() => {
-    let es = null, last = 0
+    let es = null, last = 0, lastAssets = ''
     try { es = new EventSource('/api/events') } catch (e) { return }
     es.addEventListener('open', () => { sseRef.current = true; loadTasks(); loadSys() })
     es.addEventListener('error', () => { sseRef.current = es.readyState === 1 })
-    es.addEventListener('state', () => {
+    es.addEventListener('state', (ev) => {
+      let d = null
+      try { d = JSON.parse((ev && ev.data) || '{}') } catch (e) {}
+      if (d && d.assets && d.assets !== lastAssets) {
+        const prev = lastAssets
+        lastAssets = d.assets
+        if (prev) { try { window.dispatchEvent(new CustomEvent('aistudio:assets', { detail: { sig: d.assets } })) } catch (e) {} }
+      }
       const now = Date.now()
       if (now - last < 200) return
       last = now
