@@ -193,6 +193,15 @@ def test_compat_public_cannot_manage_devices_or_download_backup(client):
     assert pub.get("/api/projects").status_code == 200
     # 本机回环（默认测试 client）可以管理
     assert client.get("/api/auth/devices").status_code == 200
+    # 反代后的同源桌面页面（Host 被改写，但带 Sec-Fetch-Site: same-origin + Referer）可以取桌面口令
+    hdr = {"Referer": "https://public.example.com:8443/settings", "Sec-Fetch-Site": "same-origin"}
+    dk = pub.get("/api/auth/desktop-key", headers=hdr)
+    assert dk.status_code == 200 and len(dk.json().get("key", "")) >= 16
+    assert pub.post("/api/auth/pair-code", json={"role": "operator"}, headers=hdr).status_code == 200
+    # 跨站请求（Sec-Fetch-Site: cross-site）仍被拒绝
+    cross = {"Referer": "https://evil.example.org/p", "Sec-Fetch-Site": "cross-site"}
+    assert pub.get("/api/auth/desktop-key", headers=cross).status_code == 401
+    assert pub.get("/api/backup/download/any.zip", headers=cross).status_code == 401
 
 
 def test_strict_mode_requires_token(client, monkeypatch):

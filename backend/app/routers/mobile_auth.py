@@ -200,15 +200,27 @@ def _is_loopback(request: Request) -> bool:
 
 
 def _same_origin_referer(request: Request) -> bool:
+    """桌面页面同源判定。
+
+    直连时 Referer 的 host 与 Host 头一致；但反代（如 AutoDL 公网映射）会改写 Host，
+    此时要求浏览器自动附带的 Sec-Fetch-Site: same-origin（跨站页面无法伪造）且 Referer 非空。
+    """
     ref = (request.headers.get("referer") or "").strip()
-    host = (request.headers.get("host") or "").strip().lower()
-    if not ref or not host:
+    if not ref:
         return False
     try:
         rp = urlparse(ref)
-        return bool(rp.netloc) and rp.netloc.lower() == host
     except Exception:
         return False
+    if not rp.netloc:
+        return False
+    want = [(request.headers.get("host") or "").strip().lower(),
+            (request.headers.get("x-forwarded-host") or "").strip().lower()]
+    for h in want:
+        if h and rp.netloc.lower() == h:
+            return True
+    sfs = (request.headers.get("sec-fetch-site") or "").strip().lower()
+    return sfs == "same-origin"
 
 
 def _fetch_site_ok(request: Request) -> bool:
