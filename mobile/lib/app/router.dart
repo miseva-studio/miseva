@@ -33,8 +33,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       final loc = state.matchedLocation;
       if (app.booting) return loc == '/splash' ? null : '/splash';
       final loggedIn = app.session != null;
-      if (!loggedIn) return loc == '/pairing' ? null : '/pairing';
-      if (loc == '/splash' || loc == '/pairing') return '/home';
+      if (!loggedIn) {
+        // 配对页及其子路由（原生扫码页）都允许未登录访问，否则点「扫码配对」会被弹回配对页
+        return (loc == '/pairing' || loc == '/pairing/scan') ? null : '/pairing';
+      }
+      if (loc == '/splash' || loc == '/pairing' || loc == '/pairing/scan') return '/home';
       return null;
     },
     routes: [
