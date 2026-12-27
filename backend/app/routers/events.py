@@ -11,6 +11,17 @@ router = APIRouter()
 
 
 _SSE_CLIENTS = set()
+_STOP = {"on": False}
+
+
+def request_shutdown():
+    """优雅停机：通知 SSE 流主动退出，避免 uvicorn 等待长连接被 supervisor 强杀。"""
+    _STOP["on"] = True
+    for q in list(_SSE_CLIENTS):
+        try:
+            q.put_nowait(None)
+        except Exception:
+            _SSE_CLIENTS.discard(q)
 
 
 def _state_digest_sync():
@@ -63,7 +74,7 @@ async def _state_signature():
 
 async def sse_broadcast():
     last, last_assets = "", ""
-    while True:
+    while not _STOP["on"]:
         try:
             if _SSE_CLIENTS:
                 sig, assets = await _state_signature()
@@ -96,12 +107,16 @@ async def sse_events(request: Request):
             except Exception:
                 yield ": connected\n\n"
             while True:
-                if await request.is_disconnected():
+                if _STOP["on"] or await request.is_disconnected():
                     break
                 try:
                     ev = await asyncio.wait_for(q.get(), timeout=15.0)
+                    if ev is None or _STOP["on"]:
+                        break
                     yield "event: state\ndata: " + json.dumps(ev) + "\n\n"
                 except asyncio.TimeoutError:
+                    if _STOP["on"]:
+                        break
                     yield ": keepalive\n\n"
         except asyncio.CancelledError:
             pass

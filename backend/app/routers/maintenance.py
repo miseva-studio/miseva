@@ -41,7 +41,10 @@ async def backup_run(req: Request):
     b = b if isinstance(b, dict) else {}
     try:
         include_media = b.get("include_media")
-        r = bk.run_backup(include_media=(bool(include_media) if include_media is not None else None), note=str(b.get("note") or ""))
+        include_key = b.get("include_key")
+        r = bk.run_backup(include_media=(bool(include_media) if include_media is not None else None),
+                          include_key=(bool(include_key) if include_key is not None else None),
+                          note=str(b.get("note") or ""))
         return r
     except Exception as e:
         raise HTTPException(500, "备份失败：" + str(e)[:200])
@@ -157,3 +160,27 @@ async def budget_ledger_clear(req: Request):
 @router.get("/api/comfy/live")
 def comfy_live():
     return comfy_mod.live_state()
+
+
+# ---------------- 只读数据一致性巡检（孤儿引用统计） ----------------
+def _cnt(sql):
+    try:
+        return int((db.one(sql) or {}).get("n") or 0)
+    except Exception:
+        return 0
+
+
+@router.get("/api/maintenance/orphans")
+def maintenance_orphans():
+    etc = {
+        "shots_bad_project": "SELECT COUNT(*) n FROM shots WHERE COALESCE(project_id,'')!='' AND project_id NOT IN (SELECT id FROM projects)",
+        "shots_bad_script": "SELECT COUNT(*) n FROM shots WHERE COALESCE(script_id,'')!='' AND script_id NOT IN (SELECT id FROM scripts)",
+        "takes_bad_shot": "SELECT COUNT(*) n FROM shot_takes WHERE shot_id NOT IN (SELECT id FROM shots)",
+        "assets_bad_project": "SELECT COUNT(*) n FROM assets WHERE COALESCE(project_id,'')!='' AND project_id NOT IN (SELECT id FROM projects)",
+        "canvases_bad_project": "SELECT COUNT(*) n FROM canvases WHERE COALESCE(project_id,'')!='' AND project_id NOT IN (SELECT id FROM projects)",
+        "segments_bad_script": "SELECT COUNT(*) n FROM script_segments WHERE COALESCE(script_id,'')!='' AND script_id NOT IN (SELECT id FROM scripts)",
+    }
+    out = {k: _cnt(sql) for k, sql in etc.items()}
+    out["ok"] = all(v == 0 for v in out.values())
+    out["checkedAt"] = db.now()
+    return out

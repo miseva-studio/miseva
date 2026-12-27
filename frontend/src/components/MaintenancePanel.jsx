@@ -37,7 +37,7 @@ export default function MaintenancePanel() {
     if (busy) return
     setBusy('set')
     try {
-      await post('/api/backup/settings', { auto: !!bkSet.auto, intervalH: Number(bkSet.intervalH) || 24, keep: Number(bkSet.keep) || 5, includeMedia: !!bkSet.includeMedia })
+      await post('/api/backup/settings', { auto: !!bkSet.auto, intervalH: Number(bkSet.intervalH) || 24, keep: Number(bkSet.keep) || 5, includeMedia: !!bkSet.includeMedia, includeKey: !!bkSet.includeKey })
       toast('自动备份设置已保存'); await load()
     } catch (e) { toast('保存失败：' + (e.message || e)) }
     setBusy('')
@@ -56,7 +56,7 @@ export default function MaintenancePanel() {
   }
   const restore = async (name) => {
     if (busy) return
-    if (!(await uiConfirm(`用备份「${name}」恢复数据库与密钥？\n当前数据库会先另存为 pre-restore 备份，恢复后服务自动重启；素材/成片文件不在此包内（不变）。`, '确认恢复'))) return
+    if (!(await uiConfirm(`用备份「${name}」恢复数据库？\n当前数据库会先另存为 pre-restore 备份，恢复后服务自动重启；素材/成片文件不在此包内（不变）。若该备份不含 .enc_key，本机现有密钥保留不变。`, '确认恢复'))) return
     setBusy('restore')
     try {
       await post('/api/backup/restore', { name })
@@ -148,15 +148,16 @@ export default function MaintenancePanel() {
 
       {/* 自动备份 */}
       <div className="ac-section">
-        <h3>数据备份 <span className="hint">轻包 = 数据库一致快照 + 密钥 + 顶层配置；含成片/素材的大包单独打</span></h3>
+        <h3>数据备份 <span className="hint">轻包 = 数据库一致快照 + 顶层配置（默认不含密钥 .enc_key）；含成片/素材的大包单独打</span></h3>
         <div className="mt-grid">
           <label className="mt-switch"><input type="checkbox" checked={!!bkSet.auto} onChange={e => setBkSet(s => ({ ...s, auto: e.target.checked }))} /><span>自动备份（轻包）</span></label>
           <label className="mt-field"><span>间隔（小时）</span><input type="number" min="1" max="720" value={bkSet.intervalH} onChange={e => setBkSet(s => ({ ...s, intervalH: e.target.value }))} /></label>
           <label className="mt-field"><span>保留份数</span><input type="number" min="1" max="50" value={bkSet.keep} onChange={e => setBkSet(s => ({ ...s, keep: e.target.value }))} /></label>
           <label className="mt-switch"><input type="checkbox" checked={!!bkSet.includeMedia} onChange={e => setBkSet(s => ({ ...s, includeMedia: e.target.checked }))} /><span>手动备份时默认带成片/素材</span></label>
+          <label className="mt-switch"><input type="checkbox" checked={!!bkSet.includeKey} onChange={e => setBkSet(s => ({ ...s, includeKey: e.target.checked }))} /><span>手动备份时包含密钥 .enc_key（换机恢复用，请妥善保管）</span></label>
           <button className="btn small" disabled={busy === 'set'} onClick={saveSet}>保存设置</button>
         </div>
-        <div className="mt-meta">上次备份：{st}{bkSet.lastError ? ` · 上次异常：${bkSet.lastError}` : ''} · 云端实例请定期把备份包「下载到本机」，只留在实例盘上不算异地备份。</div>
+        <div className="mt-meta">上次备份：{st}{bkSet.lastError ? ` · 上次异常：${bkSet.lastError}` : ''} · 备份包默认不含 .enc_key：同一实例恢复无需密钥；换到新实例恢复后需重新填写接口密钥（除非勾选包含密钥）。{bk.mirror_dir ? ` · 异盘镜像：${bk.mirror_dir}` : ''} · 云端实例请定期把备份包「下载到本机」，只留在实例盘上不算异地备份。</div>
         <div className="row-gap" style={{ marginTop: 8 }}>
           <button className="btn primary" disabled={!!busy} onClick={() => runBackup(false)}>{busy === 'data' || busy === 'media' ? '备份中…' : '立即备份（轻包）'}</button>
           <button className="btn" disabled={!!busy} onClick={() => runBackup(true)}>立即备份（含成片/素材）</button>

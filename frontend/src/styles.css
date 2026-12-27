@@ -6175,3 +6175,9 @@ body.light .upd-src{background:#f6f8fc;border-color:#e3e8f1;color:#475569}
 body.light .upd-src.on{background:#e8effd;border-color:#93b4f5;color:#0f172a}
 body.light .upd-src-tip,body.light .upd-vitem .upd-vmeta{color:#64748b}
 body.light .upd-src .us-meta{color:#64748b}
+
+/* 视频工坊：加载骨架屏 */
+.vs-skel { pointer-events: none; opacity: .8; display: flex; flex-direction: column; gap: 10px; padding: 16px 14px; }
+.vs-skel-line { height: 11px; border-radius: 6px; background: linear-gradient(90deg, rgba(255,255,255,.06) 0%, rgba(255,255,255,.16) 50%, rgba(255,255,255,.06) 100%); background-size: 200% 100%; animation: vs-skel-shimmer 1.25s linear infinite; }
+.vs-skel-line.w40 { width: 40%; } .vs-skel-line.w55 { width: 55%; } .vs-skel-line.w75 { width: 75%; } .vs-skel-line.w90 { width: 90%; }
+@keyframes vs-skel-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }

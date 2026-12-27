@@ -55,6 +55,48 @@ def _slot_counts(mapping):
 
 @router.get("/api/video-studio/catalog")
 async def vs_catalog():
+    now = time.time()
+    data = _VS_CAT_CACHE["data"]
+    if data is not None:
+        if now - _VS_CAT_CACHE["ts"] >= _VS_CAT_TTL:
+            # 缓存过期：先返回旧缓存，后台刷新（stale-while-revalidate）
+            _spawn_vs_build()
+        return data
+    return await _get_vs_build()
+
+
+_VS_CAT_CACHE = {"ts": 0.0, "data": None}
+_VS_CAT_TTL = 30.0
+_VS_CAT_INFLIGHT = {}
+
+
+def _spawn_vs_build():
+    loop = asyncio.get_running_loop()
+    t = _VS_CAT_INFLIGHT.get(loop)
+    if t is None or t.done():
+        _VS_CAT_INFLIGHT[loop] = asyncio.create_task(_vs_catalog_build())
+
+
+async def _get_vs_build():
+    loop = asyncio.get_running_loop()
+    t = _VS_CAT_INFLIGHT.get(loop)
+    if t is None or t.done():
+        t = asyncio.create_task(_vs_catalog_build())
+        _VS_CAT_INFLIGHT[loop] = t
+
+        def _cleanup(x, _loop=loop):
+            try:
+                x.result()
+            except Exception:
+                pass
+            if _VS_CAT_INFLIGHT.get(_loop) is x:
+                _VS_CAT_INFLIGHT.pop(_loop, None)
+
+        t.add_done_callback(_cleanup)
+    return await t
+
+
+async def _vs_catalog_build():
     try:
         cat = await asyncio.to_thread(model_catalog.build_catalog)
     except Exception:
@@ -99,12 +141,15 @@ async def vs_catalog():
         upinfo = _vpost.upscale_available()
     except Exception as _e:
         upinfo = {"available": False, "engine": "FlashVSR-v1.1", "label": "2× 超分（FlashVSR）", "missing": [str(_e)[:80]]}
-    return {
+    data = {
         "workflows": out,
         "gpu": cat.get("gpu"),
         "gpuPlan": cat.get("gpuPlan"),
         "upscale": upinfo,
     }
+    _VS_CAT_CACHE["data"] = data
+    _VS_CAT_CACHE["ts"] = time.time()
+    return data
 
 
 @router.post("/api/video-studio/upload")

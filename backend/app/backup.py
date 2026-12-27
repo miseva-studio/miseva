@@ -23,7 +23,7 @@ BACKUP_DIR = os.path.join(db.DATA_DIR, "backups")
 DATA_PKG_DIR = os.path.join(BACKUP_DIR, "data")
 UPGRADE_DIR = os.path.join(BACKUP_DIR, "upgrade")
 
-BACKUP_DEFAULTS = {"auto": True, "intervalH": 24, "keep": 5, "includeMedia": False, "lastAt": 0, "lastFiles": [], "lastError": ""}
+BACKUP_DEFAULTS = {"auto": True, "intervalH": 24, "keep": 5, "includeMedia": False, "includeKey": False, "lastAt": 0, "lastFiles": [], "lastError": ""}
 
 # 升级时纳入快照 / 回滚的程序文件范围（与 deploy/make_release.py 的 INCLUDE 保持一致）
 _PROGRAM_INCLUDE = [
@@ -71,7 +71,7 @@ def save_settings(patch):
     if not isinstance(cur, dict):
         cur = {}
     patch = patch if isinstance(patch, dict) else {}
-    for k in ("auto", "includeMedia"):
+    for k in ("auto", "includeMedia", "includeKey"):
         if k in patch:
             cur[k] = bool(patch[k])
     for k in ("intervalH", "keep"):
@@ -133,14 +133,74 @@ def _prune(keep):
                 os.remove(_data_pkg_path(r["name"]))
             except Exception:
                 pass
+    _prune_mirror(keep)
 
 
-def run_backup(include_media=None, note="", auto=False):
-    """创建数据备份包（轻包；include_media=True 时另打素材/成片 media 包）。"""
+def _mirror_dir():
+    """异盘备份镜像目录：仅生产数据目录启用（或环境变量显式指定），避免测试/自定义部署误写。"""
+    env = (os.environ.get("AISTUDIO_BACKUP_MIRROR") or "").strip()
+    if env:
+        return env
+    try:
+        prod = os.path.realpath(db.DATA_DIR) == os.path.realpath(os.path.join(cfg.APP_DIR, "data"))
+        if prod and os.path.isdir("/root/autodl-tmp"):
+            return "/root/autodl-tmp/miseva-backups"
+    except Exception:
+        pass
+    return ""
+
+
+def _mirror_copy(paths):
+    md = _mirror_dir()
+    if not md or not paths:
+        return
+    try:
+        os.makedirs(md, exist_ok=True)
+        for fp in paths:
+            if not fp or not os.path.isfile(fp):
+                continue
+            try:
+                shutil.copy2(fp, os.path.join(md, os.path.basename(fp)))
+            except Exception:
+                pass
+    except Exception:
+        pass
+
+
+def _prune_mirror(keep):
+    md = _mirror_dir()
+    if not md or not os.path.isdir(md):
+        return
+    try:
+        rows = []
+        for fn in os.listdir(md):
+            if fn.startswith("miseva-data-") or fn.startswith("miseva-media-"):
+                fp = os.path.join(md, fn)
+                try:
+                    rows.append((os.path.getmtime(fp), fp, "data" if fn.startswith("miseva-data-") else "media"))
+                except Exception:
+                    pass
+        rows.sort(reverse=True)
+        seen = {"data": 0, "media": 0}
+        for _mt, fp, kind in rows:
+            seen[kind] += 1
+            if seen[kind] > max(1, int(keep or 5)):
+                try:
+                    os.remove(fp)
+                except Exception:
+                    pass
+    except Exception:
+        pass
+
+
+def run_backup(include_media=None, note="", auto=False, include_key=None):
+    """创建数据备份包（轻包；include_media=True 时另打素材/成片 media 包；默认不含 .enc_key）。"""
     _ensure_dirs()
     s = get_settings()
     if include_media is None:
         include_media = bool(s.get("includeMedia")) and not auto
+    if include_key is None:
+        include_key = bool(s.get("includeKey")) and not auto
     stamp = _ts()
     created = []
     tmpdir = tempfile.mkdtemp(prefix="miseva_bk_")
@@ -152,9 +212,10 @@ def run_backup(include_media=None, note="", auto=False):
         part = data_path + ".part"
         with tarfile.open(part, "w:gz") as tf:
             tf.add(snap, arcname="app.db", recursive=False)
-            keyf = os.path.join(db.DATA_DIR, ".enc_key")
-            if os.path.isfile(keyf):
-                tf.add(keyf, arcname=".enc_key", recursive=False)
+            if include_key:
+                keyf = os.path.join(db.DATA_DIR, ".enc_key")
+                if os.path.isfile(keyf):
+                    tf.add(keyf, arcname=".enc_key", recursive=False)
             # 顶层配置类 json / jsonl（gpu-last 等），不含数据库与目录
             try:
                 for fn in sorted(os.listdir(db.DATA_DIR)):
@@ -164,7 +225,8 @@ def run_backup(include_media=None, note="", auto=False):
             except Exception:
                 pass
             meta = {"kind": "data", "created_at": int(time.time() * 1000), "note": note or "", "auto": bool(auto),
-                    "version": (db.get_setting("app", {}) or {}).get("version") or "", "db_bytes": os.path.getsize(snap)}
+                    "version": (db.get_setting("app", {}) or {}).get("version") or "", "db_bytes": os.path.getsize(snap),
+                    "includes_key": bool(include_key), "includes_media": bool(include_media)}
             raw = json.dumps(meta, ensure_ascii=False, indent=1).encode("utf-8")
             ti = tarfile.TarInfo("meta.json")
             ti.size = len(raw)
@@ -190,19 +252,24 @@ def run_backup(include_media=None, note="", auto=False):
     finally:
         shutil.rmtree(tmpdir, ignore_errors=True)
     _prune(s.get("keep") or 5)
+    try:
+        _mirror_copy([_data_pkg_path(c["name"]) for c in created if c.get("kind") in ("data", "media")])
+        _prune_mirror(s.get("keep") or 5)
+    except Exception:
+        pass
     cur = get_settings()
     cur["lastAt"] = int(time.time() * 1000)
     cur["lastFiles"] = [c["name"] for c in created]
     cur["lastError"] = ""
     db.set_setting("backup", cur)
-    return {"ok": True, "created": created, "settings": cur}
+    return {"ok": True, "created": created, "settings": cur, "mirror_dir": _mirror_dir()}
 
 
 def list_backups():
     data = _list_pkgs("data")
     media = _list_pkgs("media")
     snaps = _list_db_snapshots()
-    return {"items": data + media, "data": data, "media": media, "db_snapshots": snaps, "upgrade": list_upgrade_backups(), "settings": get_settings()}
+    return {"items": data + media, "data": data, "media": media, "db_snapshots": snaps, "upgrade": list_upgrade_backups(), "settings": get_settings(), "mirror_dir": _mirror_dir()}
 
 
 def _list_db_snapshots():
@@ -299,7 +366,8 @@ def restore_data_backup(name, no_restart=False):
                 pass
         if not no_restart:
             threading.Timer(1.2, lambda: os._exit(0)).start()
-        return {"ok": True, "restored": name, "pre_restore": os.path.basename(pre) if pre else "", "restarting": not no_restart}
+        return {"ok": True, "restored": name, "pre_restore": os.path.basename(pre) if pre else "",
+                "key_restored": bool(key_tmp), "restarting": not no_restart}
     finally:
         shutil.rmtree(tmpdir, ignore_errors=True)
 

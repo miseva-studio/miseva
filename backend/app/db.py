@@ -11,19 +11,25 @@ DB_PATH = os.path.join(DATA_DIR, "app.db")
 KEY_FILE = os.path.join(DATA_DIR, ".enc_key")
 os.makedirs(DATA_DIR, exist_ok=True)
 
-_conn = None
 _lock = threading.RLock()
+_local = threading.local()
 _fernet = None
 
 
 def conn():
-    global _conn
-    if _conn is None:
-        _conn = sqlite3.connect(DB_PATH, check_same_thread=False)
-        _conn.row_factory = sqlite3.Row
-        _conn.execute("PRAGMA journal_mode=WAL")
-        _conn.execute("PRAGMA busy_timeout=5000")
-    return _conn
+    """线程本地连接（WAL）：读操作可并发，写操作由 SQLite busy_timeout 排队；不再用全局锁串行全部查询。"""
+    c = getattr(_local, "conn", None)
+    if c is None:
+        c = sqlite3.connect(DB_PATH, timeout=15, check_same_thread=False)
+        c.row_factory = sqlite3.Row
+        try:
+            c.execute("PRAGMA journal_mode=WAL")
+            c.execute("PRAGMA synchronous=NORMAL")
+            c.execute("PRAGMA busy_timeout=15000")
+        except Exception:
+            pass
+        _local.conn = c
+    return c
 
 
 # ---------------- secret encryption (keys at rest) ----------------
@@ -303,9 +309,8 @@ def uid(n=12):
 
 
 def query(sql, args=()):
-    with _lock:
-        cur = conn().execute(sql, args)
-        return [dict(r) for r in cur.fetchall()]
+    cur = conn().execute(sql, args)
+    return [dict(r) for r in cur.fetchall()]
 
 
 def one(sql, args=()):
@@ -314,26 +319,27 @@ def one(sql, args=()):
 
 
 def execute(sql, args=()):
-    with _lock:
-        cur = conn().execute(sql, args)
-        conn().commit()
-        return cur.lastrowid
+    c = conn()
+    cur = c.execute(sql, args)
+    c.commit()
+    return cur.lastrowid
 
 
 @contextmanager
 def tx():
-    """事务：多条写操作一次提交，异常回滚。"""
-    with _lock:
-        c = conn()
+    """事务：多条写操作一次提交，异常回滚。BEGIN IMMEDIATE 避免并发升级写锁时直接 SQLITE_BUSY。"""
+    c = conn()
+    try:
+        if not c.in_transaction:
+            c.execute("BEGIN IMMEDIATE")
+        yield c
+        c.commit()
+    except Exception:
         try:
-            yield c
-            c.commit()
+            c.rollback()
         except Exception:
-            try:
-                c.rollback()
-            except Exception:
-                pass
-            raise
+            pass
+        raise
 
 
 def get_setting(key, default=None):

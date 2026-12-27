@@ -55,6 +55,15 @@ async def _startup_maintenance_loop():
         pass
 
 
+@app.on_event("shutdown")
+async def _shutdown_graceful():
+    """优雅停机：通知 SSE 长连接主动退出（配合 uvicorn --timeout-graceful-shutdown）。"""
+    try:
+        events_router.request_shutdown()
+    except Exception:
+        pass
+
+
 @app.middleware("http")
 async def _req_log(request: Request, call_next):
     rid = set_rid(request.headers.get("x-request-id") or "")
@@ -183,13 +192,21 @@ def health(response: Response):
 # ---------------- workflow catalog warmup ----------------
 @app.on_event("startup")
 async def _warmup_workflows():
-    async def _w():
-        await asyncio.sleep(4)
+    async def _w_wf():
+        await asyncio.sleep(1)
         try:
             await workflows.warm()
         except Exception:
             pass
-    asyncio.create_task(_w())
+
+    async def _w_vs():
+        await asyncio.sleep(1)
+        try:
+            await video_studio_router.vs_catalog()
+        except Exception:
+            pass
+    asyncio.create_task(_w_wf())
+    asyncio.create_task(_w_vs())
 
     async def _autocheck_loop():
         await asyncio.sleep(20)

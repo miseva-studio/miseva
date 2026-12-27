@@ -49,11 +49,22 @@ export default function Video({ query, ensureProject, now, pid, settings }) {
   return (
     <div className="page vs-list-page">
       <div className="row-between">
-        <h2>视频工坊 <span className="count">{wfs.length} 套 · 可运行 {ready}</span></h2>
+        <h2>视频工坊 <span className="count">{loading && !wfs.length ? '—' : wfs.length} 套 · 可运行 {loading && !wfs.length ? '—' : ready}</span></h2>
         <span className="hint">选择工作流进入本页工作台；设置项按工作流自动适配</span>
       </div>
       {err && <div className="err-line">{err}</div>}
-      {loading && !wfs.length && <div className="empty-tip">正在加载视频工作流…</div>}
+      {loading && !wfs.length && (
+        <div className="wf-grid vs-skel-grid">
+          {[0, 1, 2, 3].map(i => (
+            <div className="wf-card vs-card vs-skel" key={i}>
+              <div className="vs-skel-line w40" />
+              <div className="vs-skel-line w75" />
+              <div className="vs-skel-line w90" />
+              <div className="vs-skel-line w55" />
+            </div>
+          ))}
+        </div>
+      )}
       <div className="wf-grid">
         {wfs.map(w => {
           const sl = w.slots || {}
