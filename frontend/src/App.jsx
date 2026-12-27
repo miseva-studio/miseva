@@ -347,6 +347,7 @@ export default function App() {
   }
 
   const openComfy = () => {
+    if (sys && sys.no_gpu) { alert('当前实例是「无卡模式」（没有挂载 GPU），ComfyUI 不会启动。请到 AutoDL 控制台关机后用「有卡开机」启动实例。'); return }
     if (!sys?.comfy?.online) { alert('ComfyUI 未启动（离线）。可在底部「详情」查看状态，或点「重启引擎」。'); return }
     if (!comfyUrl) { alert('当前实例没有 6008 公网映射地址，无法从浏览器打开 ComfyUI。'); return }
     window.open(comfyUrl, '_blank')
@@ -623,7 +624,7 @@ export default function App() {
               onClick={() => setHoverCard(h => h === 'engine' ? null : 'engine')}
               onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setHoverCard(h => h === 'engine' ? null : 'engine') } }}>
               <b><i className="ec-led" /><span className="ec-gear">⚙</span>智能调度</b>
-              <span className="ec-dot">{!sys ? '检测中' : sys.unreachable ? '实例离线' : !sys?.comfy?.online ? '引擎离线' : (sys?.queue?.running ? '运行中' : '在线 · 单卡空闲')}</span>
+              <span className="ec-dot">{!sys ? '检测中' : sys.unreachable ? '实例离线' : sys.no_gpu ? '无卡模式' : !sys?.comfy?.online ? '引擎离线' : (sys?.queue?.running ? '运行中' : '在线 · 单卡空闲')}</span>
               {hoverCard === 'engine' && sys && (
                 <div className="telemetry" style={teleStyle()} onClick={e => e.stopPropagation()}>
                   <div className="tm-head">

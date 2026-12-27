@@ -81,7 +81,9 @@ def status():
     installed = whisper_installed()
     proc = _STATE.get("proc")
     alive = bool(proc and proc.poll() is None)
-    return {"available": bool(installed and mods), "installed": installed, "dir": model_dir(),
+    gpu = cfg.gpu_available()
+    # 无卡模式（未挂载 GPU）：本机 Whisper 不启动、不可用（改为 API 语音转文字接口）
+    return {"available": bool(installed and mods and gpu), "installed": installed, "gpu": gpu, "dir": model_dir(),
             "models": [{"id": m["id"], "name": m["name"], "note": m["note"], "size_mb": m["size_mb"]} for m in mods],
             "default": default_model(), "busy": _LOCK.locked(), "loaded": (str(_STATE.get("model") or "") if alive else ""),
             "device": (str(_STATE.get("device") or "") if alive else ""), "idle_sec": IDLE_SEC}
@@ -156,6 +158,8 @@ def _idle_reaper():
 def transcribe(wav, model="", language="", prompt=""):
     """同步转写 wav（常驻子进程）。
     返回 {"ok", "text", "segments": [{start,end,text}], "language", "device", "model", "cached"}；失败抛 RuntimeError。"""
+    if not cfg.gpu_available():
+        raise RuntimeError("当前是无卡模式（未挂载 GPU），本机 Whisper 语音转写不可用；请在 AutoDL 用有卡开机，或改用 API 语音转文字接口")
     if not whisper_installed():
         raise RuntimeError("本机未安装 openai-whisper")
     mods = available_models()

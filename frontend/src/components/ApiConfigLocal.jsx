@@ -38,7 +38,7 @@ export default function ApiConfigLocal(P) {
           <div><label>ComfyUI 实时状态</label>
             <div className={'ac-live ' + (sys?.comfy?.online ? 'ok' : 'bad')}>
               <i className={'ac-led' + (sys?.comfy?.online ? ' on' : '')} />
-              {!sys ? '检测中…' : sys.comfy?.online ? `在线${sys.comfy.version ? ' · v' + sys.comfy.version : ''}${sys.comfy.pid ? ' · PID ' + sys.comfy.pid : ''}` : '离线（停止后约 2~3 秒内更新）'}
+              {!sys ? '检测中…' : sys.no_gpu ? '无卡模式（未挂载 GPU）：ComfyUI / 本机模型不会启动，请关机后用有卡开机' : sys.comfy?.online ? `在线${sys.comfy.version ? ' · v' + sys.comfy.version : ''}${sys.comfy.pid ? ' · PID ' + sys.comfy.pid : ''}` : '离线（停止后约 2~3 秒内更新）'}
             </div>
           </div>
           <div><label>学术加速（HF 镜像 / GitHub 加速源）</label>

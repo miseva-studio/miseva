@@ -9,8 +9,18 @@ cfg=/opt/aistudio/deploy/supervisor.ini
 ctl=/root/miniconda3/bin/supervisorctl
 sup=/usr/bin/supervisord
 [ -x "$sup" ] || sup=/init/bin/supervisord
+# 有卡 / 无卡模式：无卡模式（未挂载 GPU）不启动 ComfyUI 与本机模型服务（local-ai），只启动 aistudio
+# shellcheck source=/dev/null
+. /opt/aistudio/deploy/gpu_detect.sh
+if gpu_mode; then
+  echo "$(date -Is) 有卡模式：启动 aistudio + comfyui + local-ai"
+else
+  cfg=/opt/aistudio/deploy/supervisor.nogpu.ini
+  make_supervisor_cfg /opt/aistudio/deploy/supervisor.ini "$cfg"
+  echo "$(date -Is) 无卡模式（未检测到 GPU）：跳过 comfyui / local-ai，仅启动 aistudio"
+fi
 if ! "$ctl" -c "$cfg" pid >/dev/null 2>&1; then
-  echo "$(date -Is) starting supervisor"
+  echo "$(date -Is) starting supervisor ($cfg)"
   nohup "$sup" -c "$cfg" </dev/null >>logs/start.out 2>&1 9>&- &
 fi
 for i in {1..45}; do

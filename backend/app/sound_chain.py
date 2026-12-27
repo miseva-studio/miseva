@@ -199,7 +199,10 @@ def asr_status():
     hint = ""
     if eng == "none":
         if not loc["available"]:
-            hint = "本机 Whisper 不可用（%s）；可在「服务与接口 → 模型服务商与密钥」新增 OpenAI 兼容语音转文字接口（如 Whisper），类型选音频" % loc["dir"]
+            if not cfg.gpu_available():
+                hint = "当前是无卡模式（未挂载 GPU）：本机 Whisper 不可用；可在「服务与接口 → 模型服务商与密钥」新增 OpenAI 兼容语音转文字接口（如 Whisper），类型选音频"
+            else:
+                hint = "本机 Whisper 不可用（%s）；可在「服务与接口 → 模型服务商与密钥」新增 OpenAI 兼容语音转文字接口（如 Whisper），类型选音频" % loc["dir"]
         else:
             hint = "还没有可用的语音转文字引擎"
     return {"configured": eng != "none", "engine": eng,

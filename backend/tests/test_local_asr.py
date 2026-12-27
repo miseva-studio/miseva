@@ -13,7 +13,8 @@ def _fake_dir(tmp_path, ids=("medium", "base")):
 def test_local_models_and_status(client, tmp_path, monkeypatch):
     d = _fake_dir(tmp_path)
     monkeypatch.setenv("MISEVA_WHISPER_DIR", d)
-    from app import local_asr
+    from app import local_asr, config as cfg
+    monkeypatch.setattr(cfg, "gpu_available", lambda: True)   # 本文件按「有卡模式」测本机 Whisper
     ids = [m["id"] for m in local_asr.available_models()]
     assert ids == ["medium", "base"]
     assert local_asr.default_model() == "medium"
@@ -22,7 +23,7 @@ def test_local_models_and_status(client, tmp_path, monkeypatch):
     j = st.json()
     assert j["engine"] == "local" and j["model"] == "medium"
     assert j["configured"] is True
-    assert j["local"]["available"] is local_asr.whisper_installed()
+    assert j["local"]["available"] is (local_asr.whisper_installed() and cfg.gpu_available())
     assert [m["id"] for m in j["local"]["models"]] == ["medium", "base"]
     # 引擎切换接口
     r = client.post("/api/asr/engine", json={"engine": "local", "local_model": "base"})
@@ -52,6 +53,7 @@ def test_transcribe_local_engine(client, tmp_path, monkeypatch):
     d = _fake_dir(tmp_path)
     monkeypatch.setenv("MISEVA_WHISPER_DIR", d)
     from app import db, local_asr, sound_chain, config as cfg
+    monkeypatch.setattr(cfg, "gpu_available", lambda: True)
     client.post("/api/asr/engine", json={"engine": "local", "local_model": "medium"})
     t = db.now()
     pid, sid, seg, shot = "p_asr", "s_asr", "seg_asr", "sh_asr"
