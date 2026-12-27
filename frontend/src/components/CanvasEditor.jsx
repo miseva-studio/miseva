@@ -11,6 +11,7 @@ import CanvasCinemaModal from './CanvasCinemaModal.jsx'
 import CanvasCropModal from './CanvasCropModal.jsx'
 import CanvasSubjectModal from './CanvasSubjectModal.jsx'
 import CanvasTimeline from './CanvasTimeline.jsx'
+import StoryboardTimeline from './timeline/StoryboardTimeline.jsx'
 import Canvas3DModal from './Canvas3DModal.jsx'
 import CanvasDirector3D, { defaultD3Scene } from './CanvasDirector3D.jsx'
 import CanvasNewFx from './CanvasNewFx.jsx'
@@ -59,13 +60,18 @@ export default function CanvasEditor(P) {
   } = P
   const A = ArrowIcon || Arrow
   const selNodeObj = nodes.find(n => n.id === selNode)
+  /* 画布视图模式：自由画布（四层节点画布）/ 分镜时间线（卡片式时间线画布） */
+  const [viewMode, setViewMode] = useState('board')
+  const timelineTouchedRef = useRef(false)
   /* 画布右栏工具固定顺序 */
   const orderedTools = TOOLS || []
-  /* 画布编辑页固定主题：不随主菜单配色切换 */
+  /* 画布编辑页固定主题：不随主菜单配色切换；分镜时间线模式标记到 body（屏蔽白板快捷键） */
   useEffect(() => {
     document.body.classList.add('cvs-fixed-theme', 'cvs-editing')
-    return () => { document.body.classList.remove('cvs-fixed-theme', 'cvs-editing') }
-  }, [])
+    if (viewMode === 'timeline') document.body.classList.add('cvs-timeline-active')
+    else document.body.classList.remove('cvs-timeline-active')
+    return () => { document.body.classList.remove('cvs-fixed-theme', 'cvs-editing', 'cvs-timeline-active') }
+  }, [viewMode])
   const [menu, setMenu] = useState('')          // 节点工具条下拉：preset | more | marketing
   const [topMore, setTopMore] = useState(false) // 顶部 ⋯ 菜单
   const [moreMenu, setMoreMenu] = useState(false) // 左侧「更多」菜单
@@ -588,6 +594,23 @@ export default function CanvasEditor(P) {
     } catch (e) { flashTip('同步失败：' + (e.message || e)) }
     setSyncing(false)
   }
+  /* 视图切换：从分镜时间线切回自由画布时，如有改动则同步项目节点（新增/删除/顺序/文案），保持画布与项目系统一致 */
+  const switchViewMode = async (next) => {
+    if (next === viewMode) return
+    if (viewMode === 'timeline' && next === 'board' && timelineTouchedRef.current) {
+      timelineTouchedRef.current = false
+      const p = active.project_id || pid || ''
+      if (p) {
+        setSyncing(true)
+        try {
+          await sendProjectToCanvas(p, {})
+          setNodes(cvNodes(active.id)); setEdges(cvEdges(active.id)); setSel([]); setSelNode(null); setNodeCtx(null); setAddMenu(null)
+        } catch (e) {}
+        setSyncing(false)
+      }
+    }
+    setViewMode(next)
+  }
   /* 三视图 / 多角度：弹窗编辑提示词 → 生成结果自动连线并放到附近空白处 */
   const openAngles = (n) => { setMenu(''); setAnglesFor({ node: n, prompt: ANGLES_PRESETS[0][1] }) }
   const submitAngles = () => {
@@ -654,6 +677,10 @@ export default function CanvasEditor(P) {
           </div>
           <span className="cxe-topi-div" />
           <span className="cxe-topi-meta">{nodes.length} 节点{sel.length > 1 ? ` · 已选 ${sel.length}` : ''} · 已保存</span>
+          <div className="cxe-viewswitch" role="tablist" aria-label="画布视图切换">
+            <button role="tab" aria-selected={viewMode === 'board'} className={viewMode === 'board' ? 'on' : ''} onClick={() => switchViewMode('board')} title="自由画布：项目四层节点画布">自由画布</button>
+            <button role="tab" aria-selected={viewMode === 'timeline'} className={viewMode === 'timeline' ? 'on' : ''} onClick={() => switchViewMode('timeline')} title="分镜时间线画布：卡片式时间线，与项目分镜互通">分镜时间线</button>
+          </div>
         </div>
         <div className="cxe-topi-r">
           <div className="cxe-topi-pill">
@@ -710,6 +737,14 @@ export default function CanvasEditor(P) {
           </div>
         </div>
       </div>
+      {viewMode === 'timeline' && (
+        <StoryboardTimeline
+          canvasId={active.id || ''}
+          projectId={pid || active.project_id || ''}
+          canvasTitle={active.title || ''}
+          onSaved={() => { timelineTouchedRef.current = true }}
+        />
+      )}
       <div className={'cxe-stage' + (showGrid ? '' : ' nogrid')} ref={stageRef} onDoubleClick={onStageDblClick} onContextMenu={onStageCtx}
         onMouseDown={onStageMouseDown}>
         <div className="cxe-grid" />

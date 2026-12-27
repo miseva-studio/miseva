@@ -12,13 +12,27 @@
 - **视频工坊**：文生视频 / 图生视频 / 视频超分 / 原生音频或静音，生成中显示实时预览与真实进度
 - **声音链**：逐句配音（IndexTTS 零样本克隆）、音色参考、配乐 / 环境音从提示词推导与一键生成、ASR 语音转写字幕（本机 Whisper 多档位 medium/base/large-v3 开箱即用，或 OpenAI 兼容接口）、整集字幕 SRT/VTT/ASS、混音导出
 - **MV 工作室**：整曲音乐视频——音频分段分析 → 在项目里生成 MV 镜头段（挂整曲音频）→ 批量镜头提示词 → 走导演台出片 / 后期 / 交付导出
-- **画布**：节点式创作画布（局部重绘、扩图、多角度、超分、版本快照、并排对比、3D 导演台、时间线、导出 / 导入）；项目一键发送到画布：项目目录（旁白·世界观 / 剧本大纲 / 人物简介）→ 项目内容（项目引用 → 各集目录）→ 单集画布（剧本→分镜、素材/角色→分镜引用连线，连线作为生成参考生效）
+- **画布**：节点式创作画布（局部重绘、扩图、多角度、超分、版本快照、并排对比、3D 导演台、时间线、导出 / 导入）；项目一键发送到画布：项目目录（旁白·世界观 / 剧本大纲 / 人物简介）→ 项目内容（项目引用 → 各集目录）→ 单集画布（剧本→分镜、素材/角色→分镜引用连线，连线作为生成参考生效）；画布编辑页顶栏可切换 **自由画布 / 分镜时间线**（见下）
+- **分镜时间线画布**：卡片式水平时间线（单位秒）：新建 / 批量导入分镜 JSON / 克隆 / 批量删除 / 锁定 / 参考镜头 / 拖拽排序 / 拖边改时长（1.5～5s）/ 框选与 Shift 多选 / 吸附与网格辅助线 / 转场（硬切·淡入淡出）/ 素材拖拽绑定 / 属性表单编辑 / 导出画布 JSON / 画布快照保存与恢复；与项目分镜双向互通（读写 `shots`、`slots`、`params.tl`，同步四层画布分镜节点）
 - **素材库**：素材登记与预览、资产卡变体与版本、**资产洞察**（变体家族 / 母版视觉描述 / 原文语义证据 / 引用归属）
 - **知识库与技能包**：文档检索、专家（Expert）与技能（SKILL.md）挂载、联网搜索（必应 RSS / Tavily / 博查 / Serper / SearXNG / 自定义，带 SSRF 防护）
 - **AI 对话（Agent）**：带专家、知识库、素材引用的创作助手；支持 Anthropic / Gemini / OpenAI Responses 原生协议工具调用
 - **运维**：自动备份（数据轻包 / 含成片大包）与一键恢复、升级前程序快照与回滚、预算与费用台账、存储空间清理、Qwen4 本地写作脑上下文设置
 
 界面语言：简体中文。
+
+## 分镜时间线画布（前端模块 + 后端接口）
+
+进入画布编辑页后，在顶栏「自由画布 / 分镜时间线」切换；画布首页不变，四层自由画布与项目系统原有逻辑保持不动。
+
+- **前端组件**：`frontend/src/components/timeline/`（`StoryboardTimeline.jsx` 编排、`TimelineToolbar.jsx`、`TimelineAssetPanel.jsx`、`TimelineShotCard.jsx`、`TimelinePropertyPanel.jsx`、`TimelineStatusBar.jsx`、`timelineModel.js` 纯函数、`timelineIcons.jsx` 自有 SVG 图标、`timeline.css` 自有设计系统）
+- **后端接口**（`backend/app/routers/timeline.py`，复用既有表，不新增表）：
+  - `GET  /api/canvases/{cid}/timeline`：按画布范围（`cv_seg_*` 分段 / `cv_ep_*` 单集 / 项目或普通画布）读取分镜、绑定素材、项目素材分组（角色 / 场景 / 道具）、提示词模板；
+  - `PUT  /api/canvases/{cid}/timeline`：整体同步（新增 / 删除 / 重排 / 时长 / 文案 / 转场 / 锁定 / 参考镜头 / 绑定素材），写入 `shots`、`slots`（img 9 / aud 3 / vid 3）与 `params.tl`（resolution / transition / locked / reference / template），并同步四层画布里的分镜节点（`nh_<shotId>`）；
+  - 画布快照接口 `POST/GET /api/canvases/{cid}/snapshots` 扩展支持 `timeline` 字段（时间线快照可保存 / 恢复 / 删除）。
+- **事件回调（可嵌入外部）**：`onSelectShot(shot | null, selectedIds)`、`onShotsChange(shots)`、`onDurationChange(shotId, duration)`、`onAssetDrop({ asset, shotId })`、`onChange(canvasJSON)`、`onExport(canvasJSON)`、`onSnapshot(payload)`、`onSaved(shots)`；传入 `initialCanvas`（对外画布 JSON）时组件进入纯前端本地模式，不访问接口。
+- **时长约束**：新建 / 导入 / 拖边 / 表单 / 复制修改均强制 1.5～5.0s（0.1s 步进）；历史遗留超范围时长未改动时保留原值，不做静默改写。
+- **依赖**：无新增 npm / pip 依赖（React 18 + Vite + FastAPI/SQLite，图标为内联手绘 SVG）。
 
 ## 镜像信息（AutoDL）
 

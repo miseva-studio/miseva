@@ -281,6 +281,7 @@ export default function useCanvasEditor({ pid, ensureProject, active, setActive,
     const h = (ev) => {
       const tag = ((ev.target && ev.target.tagName) || '').toLowerCase()
       const editing = tag === 'input' || tag === 'textarea' || (ev.target && ev.target.isContentEditable)
+      if (document.body.classList.contains('cvs-timeline-active')) return
       const mod = ev.ctrlKey || ev.metaKey
       const k = (ev.key || '').toLowerCase()
       if (mod && k === 'z') { if (editing) return; ev.preventDefault(); if (ev.shiftKey) redo(); else undo(); return }

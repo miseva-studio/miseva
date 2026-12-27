@@ -557,17 +557,23 @@ async def _run_simple_graph(tid, project_id, image, graph_fn, asset_name, meta):
 @router.post("/api/canvases/{cid}/snapshots")
 async def create_snapshot(cid: str, req: Request):
     b = await req.json()
+    tl = b.get("timeline") if isinstance(b.get("timeline"), dict) else None
     data = {"nodes": b.get("nodes") or [], "edges": b.get("edges") or [], "view": b.get("view") or {}}
+    if tl is not None:
+        data["timeline"] = tl
     sid = db.uid()
     now = db.now()
-    title = (b.get("title") or "").strip() or time.strftime("%m-%d %H:%M") + " · %d 个节点" % len(data["nodes"])
+    _dft = (time.strftime("%m-%d %H:%M") + " · 时间线 %d 镜" % len(tl.get("shots") or [])) if tl is not None else (time.strftime("%m-%d %H:%M") + " · %d 个节点" % len(data["nodes"]))
+    title = (b.get("title") or "").strip() or _dft
     db.execute("INSERT INTO canvas_snapshots(id,canvas_id,title,data,created_at) VALUES(?,?,?,?,?)",
                (sid, cid, title, json.dumps(data, ensure_ascii=False), now))
     # 每个画布最多保留 20 个快照
     old = db.query("SELECT id FROM canvas_snapshots WHERE canvas_id=? ORDER BY created_at DESC", (cid,))
     for r in old[20:]:
         db.execute("DELETE FROM canvas_snapshots WHERE id=?", (r["id"],))
-    return {"id": sid, "title": title, "created_at": now, "nodes_count": len(data["nodes"])}
+    return {"id": sid, "title": title, "created_at": now, "nodes_count": len(data["nodes"]),
+            "shots_count": len((tl or {}).get("shots") or []) if tl is not None else 0,
+            "kind": "timeline" if tl is not None else "board"}
 
 
 @router.get("/api/canvases/{cid}/snapshots")
@@ -577,7 +583,9 @@ def list_snapshots(cid: str):
     for r in rows:
         d = db.jload(r.get("data"), {}) or {}
         out.append({"id": r["id"], "canvas_id": r["canvas_id"], "title": r["title"], "created_at": r["created_at"],
-                    "nodes_count": len(d.get("nodes") or [])})
+                    "nodes_count": len(d.get("nodes") or []),
+                    "shots_count": len((d.get("timeline") or {}).get("shots") or []) if isinstance(d.get("timeline"), dict) else 0,
+                    "kind": "timeline" if isinstance(d.get("timeline"), dict) else "board"})
     return out
 
 
@@ -588,7 +596,9 @@ def get_snapshot(sid: str):
         raise HTTPException(404, "快照不存在")
     d = db.jload(r.get("data"), {}) or {}
     return {"id": r["id"], "canvas_id": r["canvas_id"], "title": r["title"], "created_at": r["created_at"],
-            "nodes": d.get("nodes") or [], "edges": d.get("edges") or []}
+            "nodes": d.get("nodes") or [], "edges": d.get("edges") or [],
+            "timeline": d.get("timeline") if isinstance(d.get("timeline"), dict) else None,
+            "view": d.get("view") or {}}
 
 
 @router.delete("/api/canvas-snapshots/{sid}")
