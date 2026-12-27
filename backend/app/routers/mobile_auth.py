@@ -662,6 +662,35 @@ async def login_web(request: Request):
             "instance_id": instance_id(), "instance_name": instance_name()}
 
 
+def _app_downloads():
+    """手机 APP 安装包（仅扫描 data/assets/mobile 下的 .apk，经 /media 静态目录供下载）。"""
+    out = []
+    d = os.path.join(cfg.DATA_DIR, "assets", "mobile")
+    try:
+        if os.path.isdir(d):
+            for fn in os.listdir(d):
+                if not fn.lower().endswith(".apk"):
+                    continue
+                fp = os.path.join(d, fn)
+                try:
+                    st = os.stat(fp)
+                except Exception:
+                    continue
+                if not os.path.isfile(fp):
+                    continue
+                out.append({
+                    "platform": "android",
+                    "name": fn,
+                    "url": "/media/mobile/" + fn,
+                    "size": int(st.st_size),
+                    "built_at": int(st.st_mtime),
+                })
+    except Exception:
+        pass
+    out.sort(key=lambda x: x.get("built_at") or 0, reverse=True)
+    return out
+
+
 @router.get("/api/auth/desktop-key")
 def auth_desktop_key(request: Request):
     """桌面设置页读取自己的管理口令（仅本机回环 / 同源页面 / 机主 Token）。中间件已做主要拦截，这里再兜底一次。"""
@@ -672,7 +701,7 @@ def auth_desktop_key(request: Request):
     ):
         raise HTTPException(403, "仅限本机或同源桌面页面访问")
     return {"key": desktop_admin_key(), "auth_mode": auth_mode(), "instance_id": instance_id(),
-            "instance_name": instance_name()}
+            "instance_name": instance_name(), "apps": _app_downloads()}
 
 
 @router.get("/api/auth/devices")

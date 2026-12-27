@@ -197,6 +197,7 @@ def test_compat_public_cannot_manage_devices_or_download_backup(client):
     hdr = {"Referer": "https://public.example.com:8443/settings", "Sec-Fetch-Site": "same-origin"}
     dk = pub.get("/api/auth/desktop-key", headers=hdr)
     assert dk.status_code == 200 and len(dk.json().get("key", "")) >= 16
+    assert isinstance(dk.json().get("apps"), list)
     assert pub.post("/api/auth/pair-code", json={"role": "operator"}, headers=hdr).status_code == 200
     # 跨站请求（Sec-Fetch-Site: cross-site）仍被拒绝
     cross = {"Referer": "https://evil.example.org/p", "Sec-Fetch-Site": "cross-site"}

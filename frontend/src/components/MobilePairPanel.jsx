@@ -16,11 +16,30 @@ const fmtTime = (sec) => {
   if (!n) return '—'
   try { return new Date(n * 1000).toLocaleString() } catch (e) { return '—' }
 }
+const fmtBytes = (b) => {
+  const n = Number(b) || 0
+  if (n >= 1073741824) return (n / 1073741824).toFixed(2) + ' GB'
+  if (n >= 1048576) return (n / 1048576).toFixed(1) + ' MB'
+  if (n >= 1024) return Math.round(n / 1024) + ' KB'
+  return n + ' B'
+}
+const makeQrSvg = (text) => {
+  if (!text) return ''
+  try {
+    const qr = qrcode(0, 'M')
+    qr.addData(text)
+    qr.make()
+    return qr.createSvgTag({ cellSize: 5, margin: 1, scalable: true })
+  } catch (e) {
+    return ''
+  }
+}
 
 export default function MobilePairPanel() {
   const [key, setKey] = useState('')
   const [mode, setMode] = useState('')
   const [instName, setInstName] = useState('觅映')
+  const [apps, setApps] = useState([])
   const [needLogin, setNeedLogin] = useState(false)
   const [loginPwd, setLoginPwd] = useState('')
   const [devices, setDevices] = useState([])
@@ -72,6 +91,7 @@ export default function MobilePairPanel() {
       setKey(k.key || '')
       setMode(k.auth_mode || '')
       setInstName(k.instance_name || '觅映')
+      setApps(Array.isArray(k.apps) ? k.apps : [])
       setNeedLogin(false)
       setTimeout(() => { loadDevices() }, 0)
     } catch (e) {
@@ -130,17 +150,9 @@ export default function MobilePairPanel() {
     }
   }
 
-  const qrSvg = useMemo(() => {
-    if (!codeInfo || !codeInfo.uri) return ''
-    try {
-      const qr = qrcode(0, 'M')
-      qr.addData(codeInfo.uri)
-      qr.make()
-      return qr.createSvgTag({ cellSize: 5, margin: 1, scalable: true })
-    } catch (e) {
-      return ''
-    }
-  }, [codeInfo])
+  const qrSvg = useMemo(() => makeQrSvg(codeInfo ? codeInfo.uri : ''), [codeInfo])
+  const dlUrl = (a) => (typeof window !== 'undefined' ? window.location.origin : '') + (a && a.url ? a.url : '')
+  const dlQrSvg = useMemo(() => (apps.length ? makeQrSvg(dlUrl(apps[0])) : ''), [apps])
 
   const revoke = async (d) => {
     if (busy) return
@@ -296,6 +308,35 @@ export default function MobilePairPanel() {
               </div>
             ) : null}
           </>
+        )}
+      </div>
+
+      <div className="mp-card">
+        <h3>下载手机 APP（Android）</h3>
+        {apps.length === 0 ? (
+          <div className="mp-hint">暂无可下载的 APK。将构建好的安装包放到服务器 <code>data/assets/mobile/</code> 目录后刷新本页即可显示下载二维码。</div>
+        ) : (
+          <div className="mp-pair">
+            <div className="mp-qr" dangerouslySetInnerHTML={{ __html: dlQrSvg }} />
+            <div className="mp-qr-meta">
+              <div className="mp-hint">用手机浏览器 / 微信 / 系统相机扫码即可下载安装（Android）。安装时请允许「未知来源」。iOS 需在 macOS 上构建后提供。</div>
+              {apps.map(a => (
+                <div key={a.name}>
+                  <div className="mp-row" style={{ marginBottom: 4 }}>
+                    <span className="mp-short" style={{ fontSize: 15, letterSpacing: 0, wordBreak: 'break-all' }}>{a.name}</span>
+                  </div>
+                  <div className="mp-hint">{fmtBytes(a.size)} · 构建于 {fmtTime(a.built_at)}</div>
+                  <div className="mp-row" style={{ marginTop: 8 }}>
+                    <a className="mp-btn" href={dlUrl(a)} target="_blank" rel="noreferrer" download style={{ textDecoration: 'none', display: 'inline-block' }}>下载到本机</a>
+                    <button className="mp-btn ghost" onClick={async () => {
+                      try { await navigator.clipboard.writeText(dlUrl(a)); toast('下载链接已复制') } catch (e) { toast('复制失败，请手动复制下方链接') }
+                    }}>复制下载链接</button>
+                  </div>
+                  <div className="mp-hint" style={{ wordBreak: 'break-all', opacity: .7, marginTop: 8 }}>{dlUrl(a)}</div>
+                </div>
+              ))}
+            </div>
+          </div>
         )}
       </div>
 
