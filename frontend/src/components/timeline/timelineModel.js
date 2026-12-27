@@ -1,9 +1,12 @@
 /* 分镜时间线画布 · 数据模型与纯函数（状态、约束、序列化、导入导出） */
 
-export const DURATION_MIN = 1.5
-export const DURATION_MAX = 5.0
+/* 时长不设业务区间：仅技术保护（0.1s ~ 1h），新建默认 10s，常用 10–15s */
+export const DURATION_MIN = 0.1
+export const DURATION_MAX = 3600
+export const DEFAULT_DURATION = 10
+export const DURATION_HINT = '常用 10–15s'
 export const BASE_PPS = 96          // 100% 缩放时每秒像素
-export const MIN_PPS = 64
+export const MIN_PPS = 4            // 足够低，让 30～120s 时间线也能一屏看全
 export const MAX_PPS = 264
 export const SNAP_STEP = 0.1
 
@@ -35,17 +38,17 @@ export const SNAPSHOT_LOCAL_KEY = 'miseva_storyboard_timeline_snapshots_v1'
 let _seq = 0
 export const localId = (prefix = 'local') => `${prefix}_${Date.now().toString(36)}_${(++_seq).toString(36)}`
 
-/** 时长强制范围 1.5～5.0s，步进 0.1s */
+/** 时长规范化：不做业务上下限截断（只保证正数、0.1s 步进、不超过 1 小时技术保护） */
 export function clampDuration(v) {
   let n = Number(v)
-  if (!isFinite(n)) n = 3
+  if (!isFinite(n) || n <= 0) n = DEFAULT_DURATION
   n = Math.round(n * 10) / 10
   if (n < DURATION_MIN) n = DURATION_MIN
   if (n > DURATION_MAX) n = DURATION_MAX
   return Math.round(n * 10) / 10
 }
 
-export function numDuration(v, dflt = 3) {
+export function numDuration(v, dflt = DEFAULT_DURATION) {
   if (typeof v === 'number' && isFinite(v)) return v
   const s = String(v == null ? '' : v).trim().toLowerCase().replace(/秒|s/g, '').trim()
   const n = parseFloat(s)
@@ -103,12 +106,13 @@ export function normalizeShot(raw, index = 0) {
     })
   }
   const tl = r.tl && typeof r.tl === 'object' ? r.tl : {}
+  const durRaw = numDuration(r.duration, DEFAULT_DURATION)
   return {
     id: r.id ? String(r.id) : localId('new'),
     _new: !r.id,
     idx: Number(r.idx) || (index + 1),
     title: String(r.title || '').slice(0, 120),
-    duration: Math.round(numDuration(r.duration, 3) * 10) / 10,
+    duration: durRaw > 0 ? clampDuration(durRaw) : DEFAULT_DURATION,
     status: normStatus(r.status),
     statusRaw: r.statusRaw || '',
     description: String(r.description || ''),
@@ -120,6 +124,8 @@ export function normalizeShot(raw, index = 0) {
     scriptId: String(r.scriptId || r.script_id || ''),
     segmentId: String(r.segmentId || r.segment_id || ''),
     thumb: String(r.thumb || r.thumbnail || ''),
+    previewVideo: String(r.previewVideo || ''),
+    takeCount: Number(r.takeCount) || 0,
     assetId: String(r.assetId || ''),
     refs,
     tl: {
@@ -169,6 +175,7 @@ export function serializeCanvas({ canvasId, title, projectId, scope, scriptId, s
       shotSize: s.shotSize || '',
       dialogue: s.dialogue || '',
       prompt: s.prompt || '',
+      segmentId: s.segmentId || '',
       thumbnail: s.thumb || '',
       transition: s.tl.transition,
       locked: !!s.tl.locked,
@@ -181,7 +188,7 @@ export function serializeCanvas({ canvasId, title, projectId, scope, scriptId, s
   }
 }
 
-/** 解析批量导入的分镜 JSON：支持数组、{shots:[]}、{data:{shots:[]}}；时长自动夹到 1.5～5s */
+/** 解析批量导入的分镜 JSON：支持数组、{shots:[]}、{data:{shots:[]}}；时长不设上限（默认 10s，常用 10–15s）；保留素材对象 */
 export function parseImportShots(text) {
   let obj
   try { obj = JSON.parse(String(text || '').trim()) } catch (e) { return { shots: [], errors: ['JSON 格式不正确：' + (e.message || e)] } }
@@ -194,21 +201,34 @@ export function parseImportShots(text) {
   const shots = []
   raw.forEach((it, i) => {
     if (!it || typeof it !== 'object') { errors.push(`第 ${i + 1} 项不是对象，已跳过`); return }
-    const rawDur = it.duration == null ? 3 : numDuration(it.duration, NaN)
-    let dur = isFinite(rawDur) ? rawDur : 3
-    if (isFinite(rawDur) && (rawDur < DURATION_MIN || rawDur > DURATION_MAX)) {
-      dur = clampDuration(rawDur)
-      errors.push(`第 ${i + 1} 项时长 ${rawDur}s 超出范围，已调整为 ${dur}s`)
+    let dur = DEFAULT_DURATION
+    if (it.duration != null && it.duration !== '') {
+      const rawDur = numDuration(it.duration, NaN)
+      if (!isFinite(rawDur) || rawDur <= 0) {
+        errors.push(`第 ${i + 1} 项时长无效，已使用默认 ${DEFAULT_DURATION}s`)
+      } else {
+        dur = clampDuration(rawDur)
+      }
     }
-    dur = clampDuration(dur)
     const tlIn = it.tl && typeof it.tl === 'object' ? it.tl : {}
     const refs = []
+    const seenRef = new Set()
     const addRef = (x) => {
-      const aid = typeof x === 'string' ? x : String((x && (x.assetId || x.id)) || '')
-      if (aid && !refs.includes(aid)) refs.push(aid)
+      if (!x) return
+      const aid = typeof x === 'string' ? String(x) : String((x && (x.assetId || x.id)) || '')
+      if (!aid || seenRef.has(aid)) return
+      seenRef.add(aid)
+      if (typeof x === 'object') {
+        refs.push({
+          assetId: aid, name: x.name || aid, kind: x.kind || '',
+          url: x.url || '', media: x.media || assetMedia(x.kind),
+        })
+      } else {
+        refs.push({ assetId: aid, name: aid, kind: '', url: '', media: 'image' })
+      }
     }
     if (Array.isArray(it.refs)) it.refs.forEach(addRef)
-    if (Array.isArray(it.boundAssets)) it.boundAssets.forEach(x => addRef(x && (x.assetId || x.id || x)))
+    if (Array.isArray(it.boundAssets)) it.boundAssets.forEach(addRef)
     shots.push(normalizeShot({
       title: String(it.title || it.name || `导入镜头 ${i + 1}`).slice(0, 120),
       duration: dur,
@@ -220,6 +240,8 @@ export function parseImportShots(text) {
       dialogue: it.dialogue || '',
       prompt: it.prompt || '',
       thumb: it.thumbnail || it.thumb || '',
+      previewVideo: it.previewVideo || '',
+      segmentId: it.segmentId || it.segment_id || '',
       refs,
       tl: {
         resolution: it.resolution || tlIn.resolution || '16:9',

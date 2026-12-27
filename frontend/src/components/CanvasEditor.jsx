@@ -1,7 +1,7 @@
 ﻿import React, { useEffect, useRef, useState } from 'react'
 import { Arrow, OUTPAINT_ASPECTS } from '../canvasConstants.jsx'
 import { get, post, streamChat } from '../api.js'
-import { cvOpen, cvRename, cvNodes, cvEdges, cvList } from '../canvasStore.js'
+import { cvOpen, cvRename, cvNodes, cvEdges, cvList, cvSave } from '../canvasStore.js'
 import { sendProjectToCanvas } from '../projectCanvas.js'
 import CanvasMaskModal from './CanvasMaskModal.jsx'
 import CanvasVersionsModal from './CanvasVersionsModal.jsx'
@@ -62,7 +62,11 @@ export default function CanvasEditor(P) {
   const selNodeObj = nodes.find(n => n.id === selNode)
   /* 画布视图模式：自由画布（四层节点画布）/ 分镜时间线（卡片式时间线画布） */
   const [viewMode, setViewMode] = useState('board')
-  const timelineTouchedRef = useRef(false)
+  // 分镜时间线接口：保存队列 flush（切回自由画布前调用）
+  const timelineApiRef = useRef(null)
+  // 最新的本地节点状态（切回自由画布时与服务端分镜节点合并）
+  const nodesEdgesRef = useRef({ nodes: [], edges: [] })
+  nodesEdgesRef.current = { nodes, edges }
   /* 画布右栏工具固定顺序 */
   const orderedTools = TOOLS || []
   /* 画布编辑页固定主题：不随主菜单配色切换；分镜时间线模式标记到 body（屏蔽白板快捷键） */
@@ -594,20 +598,67 @@ export default function CanvasEditor(P) {
     } catch (e) { flashTip('同步失败：' + (e.message || e)) }
     setSyncing(false)
   }
-  /* 视图切换：从分镜时间线切回自由画布时，如有改动则同步项目节点（新增/删除/顺序/文案），保持画布与项目系统一致 */
+  /* 视图切换：从分镜时间线切回自由画布时，先等待时间线保存队列 flush（含防抖修改），再从服务端拉取当前画布节点，
+     把服务端最新的分镜节点（nh_*，含时间线新建/删除/字段同步）合并进本地节点：
+     - 保留本地其它节点（如时间线模式期间后台生成的结果节点）及其连线；
+     - 分镜节点以服务端为准，已删除的不再保留。
+     不再无条件调用 sendProjectToCanvas 全项目四层同步；原「⟳ 同步项目」按钮保持不动 */
   const switchViewMode = async (next) => {
     if (next === viewMode) return
-    if (viewMode === 'timeline' && next === 'board' && timelineTouchedRef.current) {
-      timelineTouchedRef.current = false
-      const p = active.project_id || pid || ''
-      if (p) {
-        setSyncing(true)
-        try {
-          await sendProjectToCanvas(p, {})
-          setNodes(cvNodes(active.id)); setEdges(cvEdges(active.id)); setSel([]); setSelNode(null); setNodeCtx(null); setAddMenu(null)
-        } catch (e) {}
-        setSyncing(false)
-      }
+    if (viewMode === 'timeline' && next === 'board') {
+      try { await (timelineApiRef.current && timelineApiRef.current.flush && timelineApiRef.current.flush()) } catch (e) {}
+      try {
+        const r = await get('/api/canvases/' + encodeURIComponent(active.id))
+        if (r && Array.isArray(r.nodes)) {
+          const srvNodes = r.nodes
+          const srvEdges = Array.isArray(r.edges) ? r.edges : []
+          const local = nodesEdgesRef.current || { nodes: [], edges: [] }
+          const isShotNode = (n) => !!(n && (n.type === 'shot' || String(n.id || '').startsWith('nh_')))
+          const srvShot = new Map()
+          srvNodes.forEach(n => { if (isShotNode(n)) srvShot.set(n.id, n) })
+          const mergedNodes = []
+          const seen = new Set()
+          const shotIds = new Set()
+          ;(local.nodes || []).forEach(n => {
+            if (!n || !n.id || seen.has(n.id)) return
+            if (isShotNode(n)) {
+              const sn = srvShot.get(n.id)
+              if (sn) { mergedNodes.push({ ...sn, x: (n.x != null ? n.x : sn.x), y: (n.y != null ? n.y : sn.y) }); seen.add(n.id); shotIds.add(n.id) }
+              return
+            }
+            mergedNodes.push(n); seen.add(n.id)
+          })
+          srvNodes.forEach(n => {
+            if (!n || !n.id || seen.has(n.id)) return
+            mergedNodes.push(n); seen.add(n.id)
+            if (isShotNode(n)) shotIds.add(n.id)
+          })
+          const ek = (e) => String(e.from) + '>' + String(e.to)
+          const srvEK = new Set(srvEdges.filter(Boolean).map(ek))
+          const mergedEdges = []
+          const eseen = new Set()
+          ;(local.edges || []).forEach(e => {
+            if (!e || !seen.has(e.from) || !seen.has(e.to)) return
+            const k = ek(e)
+            if (eseen.has(k)) return
+            /* 与分镜节点相连的连线以服务端为准（时间线可能已清理或迁移） */
+            if ((shotIds.has(e.from) || shotIds.has(e.to)) && !srvEK.has(k)) return
+            eseen.add(k); mergedEdges.push(e)
+          })
+          srvEdges.forEach(e => {
+            if (!e || !seen.has(e.from) || !seen.has(e.to)) return
+            const k = ek(e)
+            if (eseen.has(k)) return
+            eseen.add(k); mergedEdges.push(e)
+          })
+          try {
+            if (histRef && histRef.current) histRef.current.last = JSON.stringify({ nodes: mergedNodes, edges: mergedEdges })
+          } catch (e2) {}
+          setNodes(mergedNodes); setEdges(mergedEdges); setSel([]); setSelNode(null); setNodeCtx(null); setAddMenu(null)
+          /* 直接落盘（本地 + 服务端），保存后台生成结果节点与分镜同步结果 */
+          try { cvSave(active.id, mergedNodes, mergedEdges) } catch (e3) {}
+        }
+      } catch (e) {}
     }
     setViewMode(next)
   }
@@ -677,12 +728,12 @@ export default function CanvasEditor(P) {
           </div>
           <span className="cxe-topi-div" />
           <span className="cxe-topi-meta">{nodes.length} 节点{sel.length > 1 ? ` · 已选 ${sel.length}` : ''} · 已保存</span>
+        </div>
+        <div className="cxe-topi-r">
           <div className="cxe-viewswitch" role="tablist" aria-label="画布视图切换">
             <button role="tab" aria-selected={viewMode === 'board'} className={viewMode === 'board' ? 'on' : ''} onClick={() => switchViewMode('board')} title="自由画布：项目四层节点画布">自由画布</button>
             <button role="tab" aria-selected={viewMode === 'timeline'} className={viewMode === 'timeline' ? 'on' : ''} onClick={() => switchViewMode('timeline')} title="分镜时间线画布：卡片式时间线，与项目分镜互通">分镜时间线</button>
           </div>
-        </div>
-        <div className="cxe-topi-r">
           <div className="cxe-topi-pill">
             <button className="cxe-topi-ic" title="搜索节点与功能 (Ctrl+K)" onClick={() => { setSearchQ(''); setSearchOpen(true) }}>
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="6.5" /><path d="M20 20l-4-4" /></svg>
@@ -742,7 +793,7 @@ export default function CanvasEditor(P) {
           canvasId={active.id || ''}
           projectId={pid || active.project_id || ''}
           canvasTitle={active.title || ''}
-          onSaved={() => { timelineTouchedRef.current = true }}
+          apiRef={timelineApiRef}
         />
       )}
       <div className={'cxe-stage' + (showGrid ? '' : ' nogrid')} ref={stageRef} onDoubleClick={onStageDblClick} onContextMenu={onStageCtx}

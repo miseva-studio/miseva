@@ -525,3 +525,110 @@ body.cvs-timeline-active .cxe-3d-help { display: none !important; }
 .stl-zoomctl { height: 28px; }
 .stl-zbtn { width: 24px; height: 22px; }
 .stl-zval { min-width: 38px; font-size: 11px; }
+
+/* ============================================================
+   2026-12 修复补充：分组条 / 成片视频缩略图 / 状态栏操作 / 深色滚动条 / 响应式工具栏
+   ============================================================ */
+.stl-root { color-scheme: dark; }
+.stl-scroll { scrollbar-color: #33415f #0b0f17; }
+.stl-scroll::-webkit-scrollbar-track, .stl-ap-body::-webkit-scrollbar-track, .stl-pr-body::-webkit-scrollbar-track { background: #0b0f17; }
+.stl-scroll::-webkit-scrollbar-thumb, .stl-ap-body::-webkit-scrollbar-thumb, .stl-pr-body::-webkit-scrollbar-thumb { background: #2f3c58; }
+.stl-toolbar { overflow: hidden; scrollbar-width: none; flex-wrap: nowrap; }
+.stl-toolbar::-webkit-scrollbar { display: none; }
+/* 时间线模式下让平台的「实时预览」浮窗退到时间线层之下，不再压住右侧属性面板 */
+body.cvs-timeline-active .cl-preview { z-index: 45; }
+/* 顶栏视图切换不挤压面包屑与画布标题 */
+.cxe-viewswitch { flex: none; }
+.cxe-crumbs { max-width: 34vw; flex: 0 1 auto; min-width: 0; }
+
+/* 分组条：cv_ep / 项目总览按分段分组 */
+.stl-groupbar { position: relative; height: 30px; margin-top: 8px; }
+.stl-group {
+  position: absolute; top: 0; height: 24px; display: inline-flex; align-items: center; gap: 7px;
+  padding: 0 9px; border-radius: 8px; border: 1px solid rgba(124, 156, 255, .24);
+  background: linear-gradient(180deg, rgba(24, 32, 50, .95), rgba(16, 22, 36, .95));
+  color: #cfd9f5; font-size: 11px; font-weight: 600; overflow: hidden; white-space: nowrap;
+}
+.stl-group-t { overflow: hidden; text-overflow: ellipsis; }
+.stl-group em { font-style: normal; font-size: 10px; font-weight: 500; color: var(--stl-faint); }
+.stl-group-go {
+  flex: none; height: 18px; padding: 0 6px; border-radius: 6px; border: 1px solid rgba(93, 224, 196, .35);
+  background: rgba(93, 224, 196, .1); color: #a9f6e8; font-size: 10px; cursor: pointer;
+}
+.stl-group-go:hover { background: rgba(93, 224, 196, .2); }
+
+/* 成片视频缩略图 */
+.stl-card-video {
+  position: absolute; inset: 0; padding: 0; border: 0; display: block; overflow: hidden; cursor: pointer;
+  background: radial-gradient(circle at 50% 35%, #202a42, #10151f 72%);
+}
+.stl-card-video video { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; opacity: .92; }
+.stl-card-play {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 36px; height: 36px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center; background: rgba(8, 11, 18, .62);
+  border: 1px solid rgba(255, 255, 255, .35); color: #fff; backdrop-filter: blur(4px); box-shadow: 0 6px 16px rgba(0, 0, 0, .45);
+}
+.stl-card-video:hover .stl-card-play { background: rgba(93, 224, 196, .35); border-color: rgba(93, 224, 196, .8); }
+.stl-card-vtag {
+  position: absolute; left: 7px; top: 7px; padding: 1px 6px; border-radius: 6px;
+  font-size: 9.5px; font-weight: 700; color: #06201d; background: var(--stl-accent-2);
+}
+
+/* 状态栏错误 / 冲突操作 */
+.stl-sb-btn {
+  display: inline-flex; align-items: center; gap: 3px; height: 21px; padding: 0 7px; margin-left: 4px;
+  border-radius: 6px; border: 1px solid rgba(255, 111, 134, .45); background: rgba(255, 111, 134, .12);
+  color: #ffd6dd; font-size: 10.5px; cursor: pointer;
+}
+.stl-sb-btn:hover { background: rgba(255, 111, 134, .24); color: #fff; }
+.stl-sb-btn.danger { border-color: rgba(255, 190, 92, .5); background: rgba(255, 190, 92, .12); color: #ffe2b3; }
+.stl-sb-btn.danger:hover { background: rgba(255, 190, 92, .24); }
+.stl-sb-save.conflict { color: #ffcf8d; }
+.stl-sb-save.conflict i { background: var(--stl-warn); }
+
+/* 属性面板补充 */
+.stl-pr-readonly {
+  font-size: 11px; color: #ffe2b3; padding: 7px 9px; border-radius: 9px;
+  background: rgba(255, 190, 92, .09); border: 1px solid rgba(255, 190, 92, .3); line-height: 1.5;
+}
+.stl-locknote { display: inline-flex; align-items: center; gap: 3px; color: #ffd18c !important; }
+.stl-segrow { display: flex; align-items: center; gap: 6px; }
+.stl-input:disabled { opacity: .55; cursor: not-allowed; }
+
+/* 弹窗：成片视频预览 / 导入模式 / 删除备份 */
+.stl-videomodal { width: min(920px, 94vw); }
+.stl-videowrap { padding: 4px 16px 8px; background: #05070b; }
+.stl-videowrap video { width: 100%; max-height: 68vh; display: block; background: #000; border-radius: 10px; }
+.stl-videonote { font-size: 10.5px; color: var(--stl-faint); margin-right: auto; }
+.stl-imp-mode { display: flex; flex-direction: column; gap: 5px; }
+.stl-imp-mode label {
+  display: flex; align-items: center; gap: 7px; padding: 6px 9px; border-radius: 9px;
+  border: 1px solid rgba(34, 43, 61, .8); background: rgba(11, 15, 24, .4); font-size: 11.5px; color: var(--stl-muted); cursor: pointer;
+}
+.stl-imp-mode label.on { border-color: rgba(124, 156, 255, .5); color: var(--stl-text); background: rgba(124, 156, 255, .1); }
+.stl-imp-mode input { accent-color: var(--stl-accent); }
+.stl-snap-sec {
+  display: flex; align-items: center; gap: 6px; margin-top: 8px; padding-top: 10px;
+  border-top: 1px solid rgba(34, 43, 61, .8); font-size: 11px; font-weight: 600; color: #ffd18c;
+}
+.stl-snap-row.trash { border-color: rgba(255, 190, 92, .28); background: rgba(40, 32, 18, .4); }
+.stl-snap-row.trash .stl-snap-ic { color: #ffd18c; background: rgba(255, 190, 92, .1); border-color: rgba(255, 190, 92, .28); }
+
+/* 工具栏响应式收纳：1920 / 1366 宽度下缩放与适应全部按钮都直接可见 */
+@media (max-width: 1680px) {
+  .stl-toolbar { gap: 5px; padding: 6px 8px; }
+  .stl-tb-brandtx small { display: none; }
+  .stl-tb-brandtx { max-width: 118px; }
+  .stl-btn { padding: 0 7px; gap: 4px; font-size: 11.5px; }
+  .stl-zval { min-width: 34px; }
+}
+@media (max-width: 1480px) {
+  .stl-tb-group.tight .stl-btn-lb { display: none; }
+  .stl-tb-brandtx { display: none; }
+  .stl-toolbar { gap: 4px; }
+}
+@media (max-width: 1320px) {
+  .stl-btn-lb { display: none; }
+  .stl-btn { padding: 0 6px; }
+  .stl-tb-sep { display: none; }
+}

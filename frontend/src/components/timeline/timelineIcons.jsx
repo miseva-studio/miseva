@@ -30,6 +30,10 @@ const P = {
   text: <><path d="M4.5 5.5h11M10 5.5v9.5M7.5 15h5" /></>,
   audio: <><path d="M5 12V8M8 14V6M11 12.5V7.5M14 13.5V6.5" /></>,
   spark: <><path d="m10 3 1.6 4.2L16 9l-4.4 1.8L10 15l-1.6-4.2L4 9l4.4-1.8z" /></>,
+  fit: <><path d="M4 7.5V5.5A1.5 1.5 0 0 1 5.5 4h2" /><path d="M12.5 4h2A1.5 1.5 0 0 1 16 5.5v2" /><path d="M16 12.5v2a1.5 1.5 0 0 1-1.5 1.5h-2" /><path d="M7.5 16h-2A1.5 1.5 0 0 1 4 14.5v-2" /><path d="M8 8h4v4H8z" /></>,
+  play: <><path d="M6.5 4.5 15.5 10l-9 5.5z" /></>,
+  retry: <><path d="M15.5 10a5.5 5.5 0 1 1-1.6-3.9" /><path d="M16 4v3.2h-3.2" /></>,
+  alert: <><path d="M10 3.5 17 16H3z" /><path d="M10 8v3.5M10 13.5v.5" /></>,
 }
 
 export default function TIcon({ name, size = 16, className = '' }) {

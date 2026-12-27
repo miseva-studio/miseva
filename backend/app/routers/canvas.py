@@ -554,11 +554,25 @@ async def _run_simple_graph(tid, project_id, image, graph_fn, asset_name, meta):
 
 
 # ---------------- 画布版本快照 ----------------
+def _snap_kind(d):
+    """快照类型：board（自由画布节点）/ timeline（分镜时间线）/ trash（时间线删除备份）。"""
+    if not isinstance(d, dict):
+        return "board"
+    k = str(d.get("kind") or "").strip().lower()
+    if k in ("timeline", "board", "trash"):
+        return k
+    return "timeline" if isinstance(d.get("timeline"), dict) else "board"
+
+
 @router.post("/api/canvases/{cid}/snapshots")
 async def create_snapshot(cid: str, req: Request):
     b = await req.json()
     tl = b.get("timeline") if isinstance(b.get("timeline"), dict) else None
-    data = {"nodes": b.get("nodes") or [], "edges": b.get("edges") or [], "view": b.get("view") or {}}
+    kind = "timeline" if tl is not None else "board"
+    data = {"kind": kind,
+            "nodes": (b.get("nodes") or []) if kind == "board" else [],
+            "edges": (b.get("edges") or []) if kind == "board" else [],
+            "view": b.get("view") or {}}
     if tl is not None:
         data["timeline"] = tl
     sid = db.uid()
@@ -567,25 +581,31 @@ async def create_snapshot(cid: str, req: Request):
     title = (b.get("title") or "").strip() or _dft
     db.execute("INSERT INTO canvas_snapshots(id,canvas_id,title,data,created_at) VALUES(?,?,?,?,?)",
                (sid, cid, title, json.dumps(data, ensure_ascii=False), now))
-    # 每个画布最多保留 20 个快照
-    old = db.query("SELECT id FROM canvas_snapshots WHERE canvas_id=? ORDER BY created_at DESC", (cid,))
-    for r in old[20:]:
-        db.execute("DELETE FROM canvas_snapshots WHERE id=?", (r["id"],))
+    # 同类型快照各自最多保留 20 条（自由画布 / 时间线互不挤占；删除备份 trash 由 timeline 模块单独限制）
+    old = db.query("SELECT id,data FROM canvas_snapshots WHERE canvas_id=? ORDER BY created_at DESC, rowid DESC", (cid,)) or []
+    same = [r["id"] for r in old if _snap_kind(db.jload(r.get("data"), {}) or {}) == kind]
+    for rid in same[20:]:
+        db.execute("DELETE FROM canvas_snapshots WHERE id=?", (rid,))
     return {"id": sid, "title": title, "created_at": now, "nodes_count": len(data["nodes"]),
             "shots_count": len((tl or {}).get("shots") or []) if tl is not None else 0,
-            "kind": "timeline" if tl is not None else "board"}
+            "kind": kind}
 
 
 @router.get("/api/canvases/{cid}/snapshots")
-def list_snapshots(cid: str):
-    rows = db.query("SELECT id,canvas_id,title,data,created_at FROM canvas_snapshots WHERE canvas_id=? ORDER BY created_at DESC", (cid,))
+def list_snapshots(cid: str, kind: str = "board"):
+    """默认只返回自由画布节点快照（向后兼容）；?kind=timeline 时间线快照；?kind=trash 删除备份；?kind=all 全部。"""
+    want = str(kind or "board").strip().lower()
+    rows = db.query("SELECT id,canvas_id,title,data,created_at FROM canvas_snapshots WHERE canvas_id=? ORDER BY created_at DESC, rowid DESC", (cid,)) or []
     out = []
     for r in rows:
         d = db.jload(r.get("data"), {}) or {}
+        k = _snap_kind(d)
+        if want != "all" and k != want:
+            continue
         out.append({"id": r["id"], "canvas_id": r["canvas_id"], "title": r["title"], "created_at": r["created_at"],
                     "nodes_count": len(d.get("nodes") or []),
                     "shots_count": len((d.get("timeline") or {}).get("shots") or []) if isinstance(d.get("timeline"), dict) else 0,
-                    "kind": "timeline" if isinstance(d.get("timeline"), dict) else "board"})
+                    "kind": k})
     return out
 
 
@@ -598,6 +618,7 @@ def get_snapshot(sid: str):
     return {"id": r["id"], "canvas_id": r["canvas_id"], "title": r["title"], "created_at": r["created_at"],
             "nodes": d.get("nodes") or [], "edges": d.get("edges") or [],
             "timeline": d.get("timeline") if isinstance(d.get("timeline"), dict) else None,
+            "kind": _snap_kind(d),
             "view": d.get("view") or {}}
 
 

@@ -15,7 +15,11 @@ export default function CanvasVersionsModal({ canvasId, nodes, edges, onClose, o
   const [msg, setMsg] = useState('')
 
   const load = async () => {
-    try { setList(await cvListSnapshots(canvasId) || []) } catch (e) { setMsg('加载失败：' + (e.message || e)) }
+    try {
+      const l = await cvListSnapshots(canvasId) || []
+      /* 双保险：自由画布快照弹窗只列自由画布节点快照（时间线 / 删除备份由后端 kind 隔离） */
+      setList(l.filter(s => !s.kind || s.kind === 'board'))
+    } catch (e) { setMsg('加载失败：' + (e.message || e)) }
   }
   useEffect(() => { load() }, [canvasId])
 

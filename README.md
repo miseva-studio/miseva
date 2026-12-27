@@ -13,7 +13,7 @@
 - **声音链**：逐句配音（IndexTTS 零样本克隆）、音色参考、配乐 / 环境音从提示词推导与一键生成、ASR 语音转写字幕（本机 Whisper 多档位 medium/base/large-v3 开箱即用，或 OpenAI 兼容接口）、整集字幕 SRT/VTT/ASS、混音导出
 - **MV 工作室**：整曲音乐视频——音频分段分析 → 在项目里生成 MV 镜头段（挂整曲音频）→ 批量镜头提示词 → 走导演台出片 / 后期 / 交付导出
 - **画布**：节点式创作画布（局部重绘、扩图、多角度、超分、版本快照、并排对比、3D 导演台、时间线、导出 / 导入）；项目一键发送到画布：项目目录（旁白·世界观 / 剧本大纲 / 人物简介）→ 项目内容（项目引用 → 各集目录）→ 单集画布（剧本→分镜、素材/角色→分镜引用连线，连线作为生成参考生效）；画布编辑页顶栏可切换 **自由画布 / 分镜时间线**（见下）
-- **分镜时间线画布**：卡片式水平时间线（单位秒）：新建 / 批量导入分镜 JSON / 克隆 / 批量删除 / 锁定 / 参考镜头 / 拖拽排序 / 拖边改时长（1.5～5s）/ 框选与 Shift 多选 / 吸附与网格辅助线 / 转场（硬切·淡入淡出）/ 素材拖拽绑定 / 属性表单编辑 / 导出画布 JSON / 画布快照保存与恢复；与项目分镜双向互通（读写 `shots`、`slots`、`params.tl`，同步四层画布分镜节点）
+- **分镜时间线画布**：卡片式水平时间线（单位秒）：新建 / 批量导入分镜 JSON / 克隆 / 批量删除 / 锁定 / 参考镜头 / 拖拽排序 / 拖边改时长（不设上限，默认 10s，常用 10–15s）/ 框选与 Shift 多选 / 吸附与网格辅助线 / 转场（硬切·淡入淡出）/ 素材拖拽绑定 / 属性表单编辑 / 导出画布 JSON / 画布快照保存与恢复；按分段分组展示（每个分段 1 个分镜，组内排序、不跨段重排）；卡片成片缩略图与视频预览（读取 `shot_takes`）；与项目分镜双向互通（读写 `shots`、`slots`、`params.tl`，同步四层画布分镜节点）
 - **素材库**：素材登记与预览、资产卡变体与版本、**资产洞察**（变体家族 / 母版视觉描述 / 原文语义证据 / 引用归属）
 - **知识库与技能包**：文档检索、专家（Expert）与技能（SKILL.md）挂载、联网搜索（必应 RSS / Tavily / 博查 / Serper / SearXNG / 自定义，带 SSRF 防护）
 - **AI 对话（Agent）**：带专家、知识库、素材引用的创作助手；支持 Anthropic / Gemini / OpenAI Responses 原生协议工具调用
@@ -27,11 +27,14 @@
 
 - **前端组件**：`frontend/src/components/timeline/`（`StoryboardTimeline.jsx` 编排、`TimelineToolbar.jsx`、`TimelineAssetPanel.jsx`、`TimelineShotCard.jsx`、`TimelinePropertyPanel.jsx`、`TimelineStatusBar.jsx`、`timelineModel.js` 纯函数、`timelineIcons.jsx` 自有 SVG 图标、`timeline.css` 自有设计系统）
 - **后端接口**（`backend/app/routers/timeline.py`，复用既有表，不新增表）：
-  - `GET  /api/canvases/{cid}/timeline`：按画布范围（`cv_seg_*` 分段 / `cv_ep_*` 单集 / 项目或普通画布）读取分镜、绑定素材、项目素材分组（角色 / 场景 / 道具）、提示词模板；
-  - `PUT  /api/canvases/{cid}/timeline`：整体同步（新增 / 删除 / 重排 / 时长 / 文案 / 转场 / 锁定 / 参考镜头 / 绑定素材），写入 `shots`、`slots`（img 9 / aud 3 / vid 3）与 `params.tl`（resolution / transition / locked / reference / template），并同步四层画布里的分镜节点（`nh_<shotId>`）；
-  - 画布快照接口 `POST/GET /api/canvases/{cid}/snapshots` 扩展支持 `timeline` 字段（时间线快照可保存 / 恢复 / 删除）。
+  - `GET  /api/canvases/{cid}/timeline`：按画布范围（`cv_seg_*` 分段 / `cv_ep_*` 单集 / 项目或普通画布）读取分镜、绑定素材、项目素材分组（角色 / 场景 / 道具）、提示词模板；按分段分组返回（`segments` 带占用 `shotId`），`cv_ep_*` / `cv_seg_*` 可编辑，项目总览只读汇总（`editable=false`）；随镜头返回 `shot_takes` 成片预览 `previewVideo`；
+  - `PUT  /api/canvases/{cid}/timeline`：显式同步（只更新传入镜头，只删除 `deleted_ids` 中明确指定的镜头，绝不按差集推断删除）；带 `base_version` 乐观锁（冲突 409，不静默覆盖其他窗口）；1 分段 1 分镜（新建/迁移到已占用分段返回 400）；锁定镜头拒绝改时长与删除；`cv_ep_*` 按分段组内独立重排 `idx`，绝不跨段重排；写入 `shots`、`slots`（img 9 / aud 3 / vid 3）与 `params.tl`，并同步四层画布里的分镜节点（新建镜头在目标 `cv_seg_*` 创建 `nh_<shotId>` 节点与连线）；
+  - `POST /api/canvases/{cid}/timeline/trash/{tid}/restore`：从删除备份恢复镜头（`shots` + `shot_takes` + `shot_keyframes` + `shot_prompt_versions`）并补回分段画布节点；删除镜头前自动把上述数据完整备份到 `canvas_snapshots`（`kind=trash`，不参与普通快照配额）；
+  - 画布快照接口 `POST/GET /api/canvases/{cid}/snapshots`：按 `kind` 隔离 `board`（自由画布节点）/ `timeline`（分镜时间线）/ `trash`（删除备份）；`GET` 默认只返回 `board`（向后兼容），`?kind=timeline` / `?kind=trash` 分别读取，两类快照各自最多保留 20 条、互不挤占。
 - **事件回调（可嵌入外部）**：`onSelectShot(shot | null, selectedIds)`、`onShotsChange(shots)`、`onDurationChange(shotId, duration)`、`onAssetDrop({ asset, shotId })`、`onChange(canvasJSON)`、`onExport(canvasJSON)`、`onSnapshot(payload)`、`onSaved(shots)`；传入 `initialCanvas`（对外画布 JSON）时组件进入纯前端本地模式，不访问接口。
-- **时长约束**：新建 / 导入 / 拖边 / 表单 / 复制修改均强制 1.5～5.0s（0.1s 步进）；历史遗留超范围时长未改动时保留原值，不做静默改写。
+- **时长规则**：不设业务上下限（仅技术保护 0.1～3600s，0.1s 步进）；新建 / 导入默认 10s，常用 10–15s；历史时长原样保留，不静默改写；右侧属性面板时长输入与滑块在锁定状态下禁用；
+- **保存与视图切换**：PUT 走串行队列 + 480ms 防抖，切换画布 / 卸载 / 切回自由画布前先 flush；保存失败可点击重试，冲突时可重新加载或强制覆盖；切回自由画布只刷新当前画布节点并合并（不再无条件全项目 `sendProjectToCanvas`）；时间线视图期间暂停白板整包保存，避免旧 nodes 覆盖服务端同步的 `nh_` 节点；
+- **提示词与互通**：属性面板提供「画面描述 / 生成提示词 / 对白」独立编辑；只改画面描述且原提示词为空或与旧描述一致时自动同步到 `prompt`（供 860px 分镜大卡与视频生成读取）；导入 / 导出保留 `boundAssets` 完整素材对象。
 - **依赖**：无新增 npm / pip 依赖（React 18 + Vite + FastAPI/SQLite，图标为内联手绘 SVG）。
 
 ## 镜像信息（AutoDL）

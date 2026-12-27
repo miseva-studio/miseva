@@ -237,6 +237,9 @@ export default function useCanvasEditor({ pid, ensureProject, active, setActive,
   // 统一保存：本地缓存 + 服务端异步同步（防抖 700ms）；空白画布不保存
   useEffect(() => {
     if (!active || loadedFor.current !== active.id || !readyRef.current) return
+    /* 分镜时间线视图激活时暂停白板整包保存：避免后台任务完成 / 旧 nodes 状态把服务端刚同步的 nh_ 节点覆盖；
+       切回自由画布前 CanvasEditor 会先从服务端重拉当前画布节点再恢复保存 */
+    try { if (document.body.classList.contains('cvs-timeline-active')) return } catch (e) {}
     const blank = !(nodes && nodes.length)
     if (blank) {
       // 空白：若之前已落库（有内容后又被清空），删除本地与服务端记录，仅保留内存草稿
