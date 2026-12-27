@@ -572,48 +572,6 @@ class DeviceItem {
       );
 }
 
-class WorkflowItem {
-  final String id;
-  final String name;
-  final String use;
-  final String category;
-  final int durationMin;
-  final int durationMax;
-  final int defaultSeconds;
-  final bool runnable;
-  final List<String> aspects;
-  final List<String> missingNodes;
-  final List<String> missingModels;
-
-  const WorkflowItem({
-    required this.id,
-    this.name = '',
-    this.use = '',
-    this.category = '',
-    this.durationMin = 0,
-    this.durationMax = 0,
-    this.defaultSeconds = 0,
-    this.runnable = true,
-    this.aspects = const [],
-    this.missingNodes = const [],
-    this.missingModels = const [],
-  });
-
-  factory WorkflowItem.fromJson(Map<String, dynamic> j) => WorkflowItem(
-        id: asStr(j['id']),
-        name: asStr(j['name']),
-        use: asStr(j['use']),
-        category: asStr(j['category']),
-        durationMin: asInt(j['durationMin']),
-        durationMax: asInt(j['durationMax']),
-        defaultSeconds: asInt(j['defaultSeconds']),
-        runnable: asBool(j['runnable'], true),
-        aspects: (j['aspects'] is List) ? (j['aspects'] as List).map((e) => e.toString()).toList() : ((j['aspects'] is Map) ? (j['aspects'] as Map).keys.map((e) => e.toString()).toList() : const []),
-        missingNodes: (j['missingNodes'] is List) ? (j['missingNodes'] as List).map((e) => e.toString()).toList() : const [],
-        missingModels: (j['missingModels'] is List) ? (j['missingModels'] as List).map((e) => e.toString()).toList() : const [],
-      );
-}
-
 class BootstrapData {
   final String instanceName;
   final String instanceId;
@@ -733,6 +691,400 @@ class DurationRange {
 }
 
 /// 写提示词版本条目
+class WorkflowItem {
+  final String id;
+  final String name;
+  final String use;
+  final String category;
+  final String description;
+  final String source;
+  final int durationMin;
+  final int durationMax;
+  final int defaultSeconds;
+  final bool runnable;
+  final List<String> aspects;
+  final List<String> missingNodes;
+  final List<String> missingModels;
+  final int requiredImages;
+  final int requiredAudios;
+  final int requiredVideos;
+  final int nodeCount;
+
+  const WorkflowItem({
+    required this.id,
+    this.name = '',
+    this.use = '',
+    this.category = '',
+    this.description = '',
+    this.source = '',
+    this.durationMin = 0,
+    this.durationMax = 0,
+    this.defaultSeconds = 0,
+    this.runnable = true,
+    this.aspects = const [],
+    this.missingNodes = const [],
+    this.missingModels = const [],
+    this.requiredImages = 0,
+    this.requiredAudios = 0,
+    this.requiredVideos = 0,
+    this.nodeCount = 0,
+  });
+
+  factory WorkflowItem.fromJson(Map<String, dynamic> j) {
+    final req = asMap(j['required']);
+    final aspectsRaw = j['aspects'];
+    List<String> aspects;
+    if (aspectsRaw is List) {
+      aspects = aspectsRaw.map((e) => e.toString()).toList();
+    } else if (aspectsRaw is Map) {
+      aspects = aspectsRaw.keys.map((e) => e.toString()).toList();
+    } else {
+      aspects = const [];
+    }
+    return WorkflowItem(
+      id: asStr(j['id']),
+      name: asStr(j['name']),
+      use: asStr(j['use']),
+      category: asStr(j['category']),
+      description: asStr(j['description']),
+      source: asStr(j['source']),
+      durationMin: asInt(j['durationMin']),
+      durationMax: asInt(j['durationMax']),
+      defaultSeconds: asInt(j['defaultSeconds']),
+      runnable: asBool(j['runnable'], true),
+      aspects: aspects,
+      missingNodes: (j['missingNodes'] is List) ? (j['missingNodes'] as List).map((e) => e.toString()).toList() : const [],
+      missingModels: (j['missingModels'] is List) ? (j['missingModels'] as List).map((e) => e.toString()).toList() : const [],
+      requiredImages: asInt(req['images']),
+      requiredAudios: asInt(req['audios']),
+      requiredVideos: asInt(req['videos']),
+      nodeCount: asInt(j['nodeCount']),
+    );
+  }
+
+  bool get hasDurationRange => durationMin > 0 || durationMax > 0;
+  bool get isVideo => use == 'video';
+  int get requiredTotal => requiredImages + requiredAudios + requiredVideos;
+  String get useLabel {
+    switch (use) {
+      case 'video':
+        return '视频';
+      case 'image':
+        return '图片';
+      case 'audio':
+        return '音频';
+      case 'llm':
+        return '文本';
+      default:
+        return use.isEmpty ? '工作流' : use;
+    }
+  }
+}
+
+String assetKindLabel(String kind) {
+  switch (kind.trim().toUpperCase()) {
+    case 'CHR':
+      return '角色';
+    case 'SCN':
+      return '场景';
+    case 'PRP':
+      return '道具';
+    case 'VFX':
+      return '特效';
+    case 'AUD':
+      return '音频';
+    case 'SND':
+      return '音效';
+    case 'FRAME':
+      return '帧图';
+    case 'IMG':
+    case 'IMAGE':
+      return '图片';
+    case 'VID':
+    case 'VIDEO':
+      return '视频';
+    case 'AUDIO':
+      return '音频';
+    default:
+      return kind.isEmpty ? '素材' : kind;
+  }
+}
+
+/// 素材库资产（区别于首页精简的 AssetBrief）
+class AssetItem {
+  final String id;
+  final String projectId;
+  final String kind;
+  final String name;
+  final String path;
+  final String prompt;
+  final Map<String, dynamic> meta;
+  final String category; // image / video / audio / other
+  final String url; // 后端原始 /media/... 路径
+  final int createdAt;
+  final int size;
+  final bool exists;
+
+  const AssetItem({
+    required this.id,
+    this.projectId = '',
+    this.kind = 'IMG',
+    this.name = '',
+    this.path = '',
+    this.prompt = '',
+    this.meta = const {},
+    this.category = 'image',
+    this.url = '',
+    this.createdAt = 0,
+    this.size = 0,
+    this.exists = true,
+  });
+
+  factory AssetItem.fromJson(Map<String, dynamic> j) => AssetItem(
+        id: asStr(j['id']),
+        projectId: asStr(j['project_id']),
+        kind: asStr(j['kind'], 'IMG'),
+        name: asStr(j['name']),
+        path: asStr(j['path']),
+        prompt: asStr(j['prompt']),
+        meta: asMap(j['meta']),
+        category: asStr(j['category']),
+        url: asStr(j['url']),
+        createdAt: asInt(j['created_at']),
+        size: asInt(j['size']),
+        exists: asBool(j['exists'], true),
+      );
+
+  String get kindLabel => assetKindLabel(kind);
+
+  bool get isVideo =>
+      category == 'video' ||
+      kind.trim().toUpperCase() == 'VID' ||
+      kind.trim().toUpperCase() == 'VIDEO' ||
+      path.toLowerCase().endsWith('.mp4') ||
+      path.toLowerCase().endsWith('.webm') ||
+      path.toLowerCase().endsWith('.mov');
+  bool get isAudio =>
+      category == 'audio' ||
+      kind.trim().toUpperCase() == 'AUD' ||
+      kind.trim().toUpperCase() == 'AUDIO' ||
+      kind.trim().toUpperCase() == 'SND' ||
+      path.toLowerCase().endsWith('.mp3') ||
+      path.toLowerCase().endsWith('.wav') ||
+      path.toLowerCase().endsWith('.m4a') ||
+      path.toLowerCase().endsWith('.flac') ||
+      path.toLowerCase().endsWith('.ogg');
+  bool get isImage => !isVideo && !isAudio;
+
+  /// 传给后端工作流 / 素材接口的服务器相对路径（/media/xxx）
+  String get mediaPath => path.isEmpty ? '' : '/media/${path.replaceFirst(RegExp(r'^/+'), '')}';
+
+  String get summary {
+    final m = meta;
+    final w = asInt(m['width']);
+    final h = asInt(m['height']);
+    if (w > 0 && h > 0) return '$kindLabel · $w×$h';
+    return kindLabel;
+  }
+}
+
+class ImageModelOption {
+  final String key;
+  final String label;
+  final String sub;
+  final String mode; // local / api
+  final String localModel;
+  final String providerId;
+  final String model;
+
+  const ImageModelOption({
+    required this.key,
+    required this.label,
+    this.sub = '',
+    required this.mode,
+    this.localModel = '',
+    this.providerId = '',
+    this.model = '',
+  });
+}
+
+class ImageModelsCatalog {
+  final List<ImageModelOption> options;
+  final List<ImageModelOption> localOptions;
+  final List<ImageModelOption> apiOptions;
+  final Map<String, dynamic> active;
+  final int comfySteps;
+  final double comfyCfg;
+
+  const ImageModelsCatalog({
+    this.options = const [],
+    this.localOptions = const [],
+    this.apiOptions = const [],
+    this.active = const {},
+    this.comfySteps = 30,
+    this.comfyCfg = 3.0,
+  });
+
+  factory ImageModelsCatalog.fromJson(Map<String, dynamic> j) {
+    final local = <ImageModelOption>[];
+    for (final it in asMapList(j['local'])) {
+      final id = asStr(it['id'], 'qwen');
+      local.add(ImageModelOption(key: 'local:$id', label: asStr(it['name'], id), sub: asStr(it['desc']), mode: 'local', localModel: id));
+    }
+    final api = <ImageModelOption>[];
+    for (final p in asMapList(j['api'])) {
+      final pid = asStr(p['provider_id']);
+      final pname = asStr(p['provider_name']);
+      for (final m in (p['models'] is List ? (p['models'] as List) : const [])) {
+        final ms = m.toString();
+        api.add(ImageModelOption(key: 'api:$pid|$ms', label: ms, sub: pname, mode: 'api', providerId: pid, model: ms));
+      }
+    }
+    final comfy = asMap(j['comfy']);
+    return ImageModelsCatalog(
+      localOptions: local,
+      apiOptions: api,
+      options: [...local, ...api],
+      active: asMap(j['active']),
+      comfySteps: asInt(comfy['steps'], 30),
+      comfyCfg: asDouble(comfy['cfg'], 3.0),
+    );
+  }
+
+  ImageModelOption? defaultOption() {
+    if (options.isEmpty) return null;
+    final act = asMap(active);
+    final pid = asStr(act['provider_id']);
+    final model = asStr(act['model']);
+    if (pid.isNotEmpty && model.isNotEmpty) {
+      for (final o in apiOptions) {
+        if (o.providerId == pid && o.model == model) return o;
+      }
+    }
+    return localOptions.isNotEmpty ? localOptions.first : options.first;
+  }
+}
+
+class VideoApiModel {
+  final String providerId;
+  final String providerName;
+  final String model;
+  final String key;
+  const VideoApiModel({required this.providerId, required this.providerName, required this.model, required this.key});
+}
+
+class VideoModelsCatalog {
+  final List<Map<String, dynamic>> local;
+  final List<VideoApiModel> api;
+  final Map<String, dynamic> active;
+  const VideoModelsCatalog({this.local = const [], this.api = const [], this.active = const {}});
+
+  factory VideoModelsCatalog.fromJson(Map<String, dynamic> j) {
+    final api = <VideoApiModel>[];
+    for (final p in asMapList(j['api'])) {
+      final pid = asStr(p['provider_id']);
+      final pn = asStr(p['provider_name']);
+      for (final m in (p['models'] is List ? (p['models'] as List) : const [])) {
+        final ms = m.toString();
+        api.add(VideoApiModel(providerId: pid, providerName: pn, model: ms, key: 'api:$pid|$ms'));
+      }
+    }
+    return VideoModelsCatalog(local: asMapList(j['local']), api: api, active: asMap(j['active']));
+  }
+}
+
+/// 视频工坊本机方案（/api/video-studio/catalog 的 workflows 项）
+class VideoStudioItem {
+  final WorkflowItem wf;
+  final int slotImages;
+  final int slotAudios;
+  final int slotVideos;
+  final bool hasAspect;
+  final bool hasSeed;
+  final String mode;
+  final String modeLabel;
+  final Map<String, dynamic> resolution;
+  final int durationDefault;
+
+  const VideoStudioItem({
+    required this.wf,
+    this.slotImages = 0,
+    this.slotAudios = 0,
+    this.slotVideos = 0,
+    this.hasAspect = true,
+    this.hasSeed = true,
+    this.mode = '',
+    this.modeLabel = '',
+    this.resolution = const {},
+    this.durationDefault = 0,
+  });
+
+  factory VideoStudioItem.fromJson(Map<String, dynamic> j) {
+    final wf = WorkflowItem.fromJson(j);
+    final slots = asMap(j['slots']);
+    return VideoStudioItem(
+      wf: wf,
+      slotImages: asInt(slots['images']),
+      slotAudios: asInt(slots['audios']),
+      slotVideos: asInt(slots['videos']),
+      hasAspect: asBool(j['hasAspect'], true),
+      hasSeed: asBool(j['hasSeed'], true),
+      mode: asStr(j['mode']),
+      modeLabel: asStr(j['modeLabel']),
+      resolution: asMap(j['resolution']),
+      durationDefault: asInt(j['durationDefault'] ?? j['defaultSeconds']),
+    );
+  }
+}
+
+class VideoStudioCatalog {
+  final List<VideoStudioItem> workflows;
+  final bool upscaleAvailable;
+  const VideoStudioCatalog({this.workflows = const [], this.upscaleAvailable = false});
+
+  factory VideoStudioCatalog.fromJson(Map<String, dynamic> j) => VideoStudioCatalog(
+        workflows: asMapList(j['workflows']).map(VideoStudioItem.fromJson).toList(),
+        upscaleAvailable: asBool(asMap(j['upscale'])['available']),
+      );
+}
+
+class MvSegment {
+  int idx;
+  double start;
+  double end;
+  String note;
+
+  MvSegment({required this.idx, required this.start, required this.end, this.note = ''});
+
+  factory MvSegment.fromJson(Map<String, dynamic> j) => MvSegment(
+        idx: asInt(j['idx']),
+        start: asDouble(j['start']),
+        end: asDouble(j['end']),
+        note: asStr(j['note'] ?? j['desc'] ?? j['text']),
+      );
+
+  double get duration => (end - start).clamp(0, 1e9);
+  Map<String, dynamic> toJson() => {'start': start, 'end': end, if (note.trim().isNotEmpty) 'note': note.trim()};
+}
+
+class MvAnalysis {
+  final String assetId;
+  final String name;
+  final double duration;
+  final List<MvSegment> segments;
+  final String method;
+
+  const MvAnalysis({required this.assetId, this.name = '', this.duration = 0, this.segments = const [], this.method = ''});
+
+  factory MvAnalysis.fromJson(Map<String, dynamic> j) => MvAnalysis(
+        assetId: asStr(j['asset_id']),
+        name: asStr(j['name']),
+        duration: asDouble(j['duration']),
+        segments: asMapList(j['segments']).map(MvSegment.fromJson).toList(),
+        method: asStr(j['method']),
+      );
+}
+
 class PromptVersion {
   final String id;
   final String prompt;

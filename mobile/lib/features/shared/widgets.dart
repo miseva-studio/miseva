@@ -1,6 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:just_audio/just_audio.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../app/theme.dart';
@@ -429,6 +430,98 @@ class BottomPrimaryBar extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// 轻量音频播放器（带鉴权 Header，支持从指定秒数开始试听；素材库音频卡 / MV 试听）
+class MiniAudioPlayer extends StatefulWidget {
+  final String url;
+  final Map<String, String> headers;
+  final double startAt;
+  final bool compact;
+  const MiniAudioPlayer({super.key, required this.url, this.headers = const {}, this.startAt = 0, this.compact = true});
+
+  @override
+  State<MiniAudioPlayer> createState() => _MiniAudioPlayerState();
+}
+
+class _MiniAudioPlayerState extends State<MiniAudioPlayer> {
+  AudioPlayer? _p;
+  bool _loading = false;
+  bool _playing = false;
+  String _err = '';
+
+  Future<void> _toggle() async {
+    if (_loading) return;
+    try {
+      if (_p == null) {
+        setState(() {
+          _loading = true;
+          _err = '';
+        });
+        final p = AudioPlayer();
+        _p = p;
+        await p.setUrl(widget.url, headers: widget.headers);
+        if (widget.startAt > 0) {
+          await p.seek(Duration(milliseconds: (widget.startAt * 1000).round()));
+        }
+        p.playerStateStream.listen((s) {
+          if (!mounted) return;
+          final playing = s.playing && s.processingState != ProcessingState.completed;
+          if (playing != _playing) setState(() => _playing = playing);
+        });
+        p.processingStateStream.listen((s) {
+          if (!mounted) return;
+          if (s == ProcessingState.completed) {
+            setState(() {
+              _playing = false;
+              _loading = false;
+            });
+          }
+        });
+      }
+      final p = _p!;
+      if (p.playing) {
+        await p.pause();
+      } else {
+        await p.play();
+      }
+      if (mounted) setState(() => _loading = false);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _err = '音频加载失败';
+        });
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _p?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: widget.compact ? MainAxisSize.min : MainAxisSize.max,
+      children: [
+        IconButton(
+          tooltip: _playing ? '暂停' : '播放',
+          constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+          onPressed: _toggle,
+          icon: _loading
+              ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+              : Icon(_playing ? Icons.pause_circle_filled_rounded : Icons.play_circle_fill_rounded, color: AppColors.accent, size: 30),
+        ),
+        if (!widget.compact)
+          Expanded(
+            child: Text(_err.isNotEmpty ? _err : (_playing ? '正在试听…' : '点按试听'), style: TextStyle(fontSize: 11.5, color: _err.isNotEmpty ? AppColors.danger : AppColors.muted)),
+          ),
+      ],
     );
   }
 }

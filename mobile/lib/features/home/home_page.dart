@@ -337,8 +337,8 @@ class _QuickGrid extends StatelessWidget {
       (icon: Icons.video_library_rounded, label: '项目列表', onTap: () => context.go('/projects'), color: AppColors.ok),
       (icon: Icons.notifications_active_rounded, label: '任务中心', onTap: () => context.push('/tasks'), color: AppColors.warn),
       (icon: Icons.fact_check_rounded, label: '审片队列', onTap: onReview, color: AppColors.accent),
-      (icon: Icons.auto_awesome_rounded, label: '图片 / 视频工坊', onTap: () => context.go('/studio'), color: AppColors.primary),
-      (icon: Icons.chat_bubble_rounded, label: 'AI 助手', onTap: () => context.go('/assistant'), color: AppColors.ok),
+      (icon: Icons.image_rounded, label: '图片工坊', onTap: () => context.go('/studio/image'), color: AppColors.primary),
+      (icon: Icons.movie_creation_rounded, label: '视频工坊', onTap: () => context.go('/studio/video'), color: AppColors.ok),
       (icon: Icons.person_rounded, label: '我的设备', onTap: () => context.go('/me'), color: AppColors.muted),
     ];
     return GridView.count(

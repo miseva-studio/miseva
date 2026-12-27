@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../core/models/models.dart';
 import '../features/home/home_page.dart';
 import '../features/me/me_page.dart';
 import '../features/pairing/pairing_page.dart';
@@ -10,6 +11,13 @@ import '../features/projects/project_workbench_page.dart';
 import '../features/projects/project_wizard_page.dart';
 import '../features/projects/projects_page.dart';
 import '../features/shots/shot_detail_page.dart';
+import '../features/studio/ai_tools_page.dart';
+import '../features/studio/assets_page.dart';
+import '../features/studio/image_workshop_page.dart';
+import '../features/studio/mv_studio_page.dart';
+import '../features/studio/studio_page.dart';
+import '../features/studio/video_workshop_page.dart';
+import '../features/studio/workflows_page.dart';
 import '../features/tasks/tasks_page.dart';
 import 'app_state.dart';
 import 'shell.dart';
@@ -51,13 +59,53 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/new-project', builder: (c, s) => ProjectWizardPage(initialMode: s.uri.queryParameters['mode'] ?? 'ai')),
       GoRoute(path: '/p/:pid/shot/:sid', builder: (c, s) => ShotDetailPage(pid: s.pathParameters['pid']!, sid: s.pathParameters['sid']!)),
       GoRoute(path: '/p/:pid', builder: (c, s) => ProjectWorkbenchPage(pid: s.pathParameters['pid']!)),
+      GoRoute(path: '/asset/:aid', builder: (c, s) => AssetDetailPage(aid: s.pathParameters['aid']!, item: s.extra is AssetItem ? s.extra as AssetItem : null)),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) => AppShell(navigationShell: navigationShell),
         branches: [
           StatefulShellBranch(routes: [GoRoute(path: '/home', builder: (_, __) => const HomePage())]),
           StatefulShellBranch(routes: [GoRoute(path: '/projects', builder: (_, __) => const ProjectsPage())]),
           StatefulShellBranch(routes: [GoRoute(path: '/assistant', builder: (_, __) => const AssistantPlaceholder())]),
-          StatefulShellBranch(routes: [GoRoute(path: '/studio', builder: (_, __) => const StudioPlaceholder())]),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/studio',
+                builder: (_, __) => const StudioPage(),
+                routes: [
+                  GoRoute(path: 'image', builder: (_, __) => const ImageWorkshopPage()),
+                  GoRoute(
+                    path: 'video',
+                    builder: (_, __) => const VideoWorkshopPage(),
+                    routes: [
+                      GoRoute(
+                        path: 'run/:wid',
+                        builder: (c, s) => VideoStudioRunPage(
+                          wid: s.pathParameters['wid']!,
+                          item: s.extra is VideoStudioItem ? s.extra as VideoStudioItem : null,
+                        ),
+                      ),
+                    ],
+                  ),
+                  GoRoute(
+                    path: 'workflows',
+                    builder: (c, s) => WorkflowsPage(initialRunnable: s.uri.queryParameters['filter'] == 'runnable'),
+                    routes: [
+                      GoRoute(
+                        path: ':wid',
+                        builder: (c, s) => WorkflowDetailPage(
+                          wid: s.pathParameters['wid']!,
+                          wf: s.extra is WorkflowItem ? s.extra as WorkflowItem : null,
+                        ),
+                      ),
+                    ],
+                  ),
+                  GoRoute(path: 'mv', builder: (_, __) => const MvStudioPage()),
+                  GoRoute(path: 'assets', builder: (_, __) => const AssetsBrowserPage()),
+                  GoRoute(path: 'tools', builder: (_, __) => const AiToolsPage()),
+                ],
+              ),
+            ],
+          ),
           StatefulShellBranch(routes: [GoRoute(path: '/me', builder: (_, __) => const MePage())]),
         ],
       ),
@@ -106,24 +154,6 @@ class AssistantPlaceholder extends StatelessWidget {
         'SSE 流式对话与 Markdown 原生渲染',
         '项目上下文 / 专家技能 / 知识库选择',
         '对话任务触发与保存到知识库',
-      ],
-    );
-  }
-}
-
-class StudioPlaceholder extends StatelessWidget {
-  const StudioPlaceholder({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const PlaceholderTabPage(
-      title: '创作',
-      subtitle: '图片工坊、视频工坊、工作流目录与 MV 工作室将在后续版本（P2 / P3）开放；本版本的核心短剧生成入口在「项目 → 分镜选片」。',
-      icon: Icons.auto_awesome_rounded,
-      features: [
-        '图片 / 视频 / 工作流统一运行表单',
-        '工作流目录与缺失节点提示',
-        'MV 音乐视频工作台',
       ],
     );
   }

@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 
 import '../models/models.dart';
+import 'request_builders.dart';
 import 'sse.dart';
 
 class ApiException implements Exception {
@@ -363,6 +364,128 @@ class ApiClient {
   Future<Map<String, dynamic>> pauseDispatch({required bool paused, String note = ''}) async =>
       asMap(await post('/api/dispatch/pause', {'paused': paused, 'note': note}));
   Future<Map<String, dynamic>> chatTask(Map<String, dynamic> body) async => asMap(await post('/api/chat/task', body));
+
+  // ---------------- P2：图片 / 视频工坊 / 工作流 / 素材库 / MV / AI 工具 ----------------
+  Future<List<int>> getBytes(String path) async {
+    try {
+      final r = await _dio.get<List<int>>(path, options: Options(responseType: ResponseType.bytes));
+      return r.data ?? const [];
+    } on DioException catch (e) {
+      _fail(e, path);
+    }
+  }
+
+  Future<dynamic> uploadMultipartBytes(
+    String path, {
+    required String fileField,
+    required Uint8List bytes,
+    String? filename,
+    Map<String, dynamic>? fields,
+    Duration timeout = const Duration(seconds: 120),
+  }) async {
+    final map = <String, dynamic>{fileField: MultipartFile.fromBytes(bytes, filename: filename)};
+    fields?.forEach((k, v) {
+      if (v != null) map[k] = v.toString();
+    });
+    final form = FormData.fromMap(map);
+    return _send(
+      () => _dio.post(path, data: form, options: Options(sendTimeout: timeout, receiveTimeout: timeout)),
+      path,
+    );
+  }
+
+  Future<ImageModelsCatalog> imageModels() async => ImageModelsCatalog.fromJson(asMap(await get('/api/images/models')));
+  Future<Map<String, dynamic>> imageGenerate(Map<String, dynamic> body) async => asMap(await post('/api/images/generate', body));
+  Future<Map<String, dynamic>> uploadImageDataUrl(String dataUrl, {String name = 'ref.jpg'}) async =>
+      asMap(await post('/api/uploads/image', {'data': dataUrl, 'name': name}));
+
+  Future<VideoStudioCatalog> videoStudioCatalog() async => VideoStudioCatalog.fromJson(asMap(await get('/api/video-studio/catalog')));
+  Future<Map<String, dynamic>> videoStudioUpload(Uint8List bytes, String filename, {String kind = 'image'}) async => asMap(await uploadMultipartBytes(
+        '/api/video-studio/upload',
+        fileField: 'file',
+        bytes: bytes,
+        filename: filename,
+        fields: {'kind': kind},
+        timeout: const Duration(seconds: 180),
+      ));
+  Future<Map<String, dynamic>> videoStudioPromptCheck(Map<String, dynamic> body) async => asMap(await post('/api/video-studio/prompt/check', body));
+  Future<Map<String, dynamic>> videoStudioPromptFix(Map<String, dynamic> body) async => asMap(await post('/api/video-studio/prompt/fix', body));
+  Future<Map<String, dynamic>> videoStudioPromptTranslate(Map<String, dynamic> body) async => asMap(await post('/api/video-studio/prompt/translate', body));
+
+  Future<VideoModelsCatalog> videoModels() async => VideoModelsCatalog.fromJson(asMap(await get('/api/videos/models')));
+  Future<Map<String, dynamic>> videosGenerate(Map<String, dynamic> body) async => asMap(await post('/api/videos/generate', body));
+  Future<Map<String, dynamic>> runWorkflow(String wid, Map<String, dynamic> body) async =>
+      asMap(await post('/api/workflows/${Uri.encodeComponent(wid)}/run', body));
+
+  Future<List<AssetItem>> assetsList({String projectId = '', String kind = ''}) async {
+    final q = <String, dynamic>{};
+    if (projectId.isNotEmpty) q['project_id'] = projectId;
+    if (kind.isNotEmpty) q['kind'] = kind;
+    final r = await get('/api/assets', query: q.isEmpty ? null : q);
+    return asMapList(r).map(AssetItem.fromJson).toList();
+  }
+
+  Future<Map<String, dynamic>> assetUploadBytes(Uint8List bytes, String filename, {String kind = 'IMG', String projectId = '', String name = ''}) async =>
+      asMap(await uploadMultipartBytes(
+        '/api/assets/upload',
+        fileField: 'file',
+        bytes: bytes,
+        filename: filename,
+        fields: {'kind': kind, 'project_id': projectId, 'name': name.trim().isEmpty ? filename : name.trim()},
+        timeout: const Duration(seconds: 180),
+      ));
+  Future<Map<String, dynamic>> assetPatch(String aid, Map<String, dynamic> body) async => asMap(await patch('/api/assets/$aid', body));
+  Future<void> assetDelete(String aid) async {
+    await delete('/api/assets/$aid');
+  }
+
+  Future<Map<String, dynamic>> assetQuote(List<String> ids, String projectId) async =>
+      asMap(await post('/api/assets/quote', {'ids': ids, 'project_id': projectId}));
+  Future<Map<String, dynamic>> assetInsight(String aid) async => asMap(await get('/api/assets/$aid/insight'));
+  Future<Map<String, dynamic>> assetUsage(String aid) async => asMap(await get('/api/assets/$aid/usage'));
+  Future<Map<String, dynamic>> assetEvidence(String aid) async => asMap(await post('/api/assets/$aid/evidence', {}));
+  Future<Map<String, dynamic>> assetAdopt(String aid) async => asMap(await post('/api/assets/$aid/adopt', {}));
+  Future<Map<String, dynamic>> assetVariant(String aid) async => asMap(await post('/api/assets/$aid/variant', {}));
+  Future<Map<String, dynamic>> assetLinkVariant(String aid, String masterId) async =>
+      asMap(await post('/api/assets/$aid/link-variant', {'master_id': masterId}));
+  Future<Map<String, dynamic>> assetSwitchVersion(String aid, String path) async =>
+      asMap(await post('/api/assets/$aid/switch-version', {'path': path}));
+  Future<Map<String, dynamic>> assetReplaceFile(String aid, Uint8List bytes, String filename) async => asMap(await uploadMultipartBytes(
+        '/api/assets/$aid/replace-file',
+        fileField: 'file',
+        bytes: bytes,
+        filename: filename,
+        timeout: const Duration(seconds: 180),
+      ));
+  Future<Map<String, dynamic>> assetClearImage(String aid) async => asMap(await post('/api/assets/$aid/clear-image', {}));
+  Future<Map<String, dynamic>> projectAssetsExtract(String pid, String scriptId) async =>
+      asMap(await post('/api/projects/$pid/assets/extract', {'script_id': scriptId}));
+  Future<Map<String, dynamic>> projectAssetsOptimize(String pid, {List<String> ids = const [], String scriptId = ''}) async => asMap(await post(
+        '/api/projects/$pid/assets/optimize',
+        {'ids': ids, if (scriptId.isNotEmpty) 'script_id': scriptId},
+      ));
+  Future<Map<String, dynamic>> projectAssetGenerate(String pid, String aid, {String aspect = ''}) async =>
+      asMap(await post('/api/projects/$pid/assets/$aid/generate', aspect.isEmpty ? {} : {'aspect': aspect}));
+
+  Future<MvAnalysis> mvAnalyze(String assetId) async => MvAnalysis.fromJson(asMap(await post('/api/mv/analyze', buildMvAnalyzeBody(assetId))));
+  Future<Map<String, dynamic>> mvCreate(Map<String, dynamic> body) async => asMap(await post('/api/mv/projects', body));
+  Future<Map<String, dynamic>> mvGet(String pid) async => asMap(await get('/api/mv/projects/$pid'));
+  Future<Map<String, dynamic>> mvPrompt(String pid, {String scriptId = ''}) async =>
+      asMap(await post('/api/mv/prompt', {'project_id': pid, if (scriptId.isNotEmpty) 'script_id': scriptId}));
+
+  Future<Map<String, dynamic>> uploadAudioBytes(Uint8List bytes, String filename) async => asMap(await uploadMultipartBytes(
+        '/api/uploads/audio',
+        fileField: 'file',
+        bytes: bytes,
+        filename: filename,
+        timeout: const Duration(seconds: 180),
+      ));
+
+  Future<Map<String, dynamic>> skillsPolish(String text, {String name = '', String kind = 'skill_desc'}) async =>
+      asMap(await post('/api/skills/polish', {'text': text, 'name': name, 'kind': kind}));
+  Future<Map<String, dynamic>> webSearch(String query, {int? count}) async =>
+      asMap(await post('/api/web-search', {'query': query, if (count != null) 'count': count}));
+  Future<Map<String, dynamic>> webSearchFetch(String url) async => asMap(await post('/api/web-search/fetch', {'url': url}));
 }
 
 /// 用实例地址 + 配对码/短码换取设备 Token（token 为空，不携带旧 Token）。

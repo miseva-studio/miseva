@@ -6,6 +6,7 @@ import '../../app/theme.dart';
 import '../../core/models/models.dart';
 import '../../core/network/api_client.dart';
 import '../shared/widgets.dart';
+import '../studio/assets_page.dart';
 import 'scripts_tab.dart';
 import 'shots_tab.dart';
 
@@ -94,7 +95,7 @@ class _ProjectWorkbenchPageState extends ConsumerState<ProjectWorkbenchPage> {
                           _OverviewTab(summary: _summary, pid: widget.pid, onJump: (i) => setState(() => _tab = i)),
                           ScriptsTab(key: ValueKey('scripts-$_ver'), pid: widget.pid, scripts: _scripts, onChanged: _load),
                           ShotsTab(key: ValueKey('shots-$_ver'), pid: widget.pid, scripts: _scripts),
-                          _P3Placeholder(title: '素材资产', desc: '角色 / 场景 / 道具 / 音频素材库、变体与洞察将在 P3 开放。可先在桌面端「素材库」管理项目资产。'),
+                          AssetsTab(key: ValueKey('assets-$_ver'), pid: widget.pid, scripts: _scripts, onChanged: _load),
                           _P3Placeholder(title: '后期声音', desc: '配音 / 音效 / 配乐 / 字幕与混音工作台将在 P3 开放。'),
                           _P3Placeholder(title: '交付导出', desc: '交付门禁 / 成片导出 / 整集合成将在 P3 开放。'),
                         ],
