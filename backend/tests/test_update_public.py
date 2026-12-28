@@ -10,7 +10,7 @@ def _mk(pub, version="9.9", sha_ok=True):
     pkg.write_bytes(data)
     sha = hashlib.sha256(data).hexdigest() if sha_ok else ("0" * 64)
     mm = {"version": version, "title": "测试版本", "notes": "测试说明",
-          "url": "https://github.com/miseva-studio/miseva-studio/releases/download/v%s/aistudio-%s.tgz" % (version, version),
+          "url": "https://github.com/miseva-studio/miseva/releases/download/v%s/aistudio-%s.tgz" % (version, version),
           "sha256": sha, "size": len(data)}
     (pub / "update-manifest.json").write_text(json.dumps(mm, ensure_ascii=False), encoding="utf-8")
     return pkg, mm
