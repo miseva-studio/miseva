@@ -98,3 +98,60 @@ curl -X POST http://127.0.0.1:6006/api/mobile/app-update \
 
 iOS 不下载 IPA 安装（遵守苹果规则）：若 `version.json` 提供 `iosUrl`，则展示更新日志与「前往更新」按钮（外部链接打开）；
 未提供则提示「iOS 请通过 TestFlight 或电脑 Xcode 安装新版」。
+
+## 六、P6 正式发布流程（签名 keystore / 桌面下载 / 在线更新 / 纯净镜像）
+
+### 1) 正式签名（固定同一个 keystore，永远不要换）
+- 服务器安全目录：`/root/secure-keys/`（权限 0700）内存放：
+  - `miseva-release.jks`（RSA 2048，有效期 10000 天，alias `miseva`，只读权限 0600）
+  - `key.properties`（权限 0600，指向上述 keystore；**不显示、不入 Git**）
+- 构建时把 `/root/secure-keys/key.properties` 复制到 `mobile/android/key.properties`（已被 `.gitignore` 忽略；`storeFile` 写绝对路径 `/root/secure-keys/miseva-release.jks`），`flutter build apk --release` 即使用正式 release 签名。
+- **务必立刻把 `/root/secure-keys/` 整个目录下载到你自己的电脑离线保存（U盘 + 密码管理器 + 云盘多处备份）**。弄丢 keystore 就永远无法给老用户发覆盖升级包，只能换包名 `applicationId` 重新推广。
+- 验证签名（指纹可公开）：`/opt/android-sdk/build-tools/36.0.0/apksigner verify --print-certs build/app/outputs/flutter-apk/app-release.apk`
+
+### 2) 每次发版步骤
+1. `mobile/pubspec.yaml` 递增版本：`1.1.1+3` → 下一版（`+` 后 versionCode 必须递增）。
+2. 构建：
+   ```bash
+   export PATH=/opt/flutter/bin:$PATH
+   cd /root/miseva-studio/mobile
+   flutter build apk --release
+   # 产物：build/app/outputs/flutter-apk/app-release.apk
+   ```
+3. 把 APK 上传到固定 HTTPS 发布源（例如 GitHub Releases / 自己的 OSS / 服务器静态目录）。本地镜像示例：复制到 `/opt/aistudio/data/assets/mobile/miseva-latest.apk`（桌面「手机连接」扫码下载会自动列出最新 APK）。
+4. 生成 `version.json` 并上传到同目录：
+   ```bash
+   python3 mobile/tool/make_version_manifest.py \
+     --apk build/app/outputs/flutter-apk/app-release.apk \
+     --apk-url https://你的发布源/miseva-latest.apk \
+     --notes "1. 修复...\n2. 新增..." \
+     --min-app-version 1.0.0 \
+     --out version.json
+   ```
+   输出字段与 APP 端解析对齐：`versionName/versionCode/apkUrl/apkSize(sizeBytes)/sha256/releaseNotes/minAppVersion/iosUrl`。
+5. 在 APP「我的 → 关于与应用 → 设置更新源」填入这个 `version.json` 的固定 URL 一次（所有已安装用户自动检查更新）；也可以在编译时内置默认更新源，新用户装完首次打开即可检查：
+   ```bash
+   flutter build apk --release --dart-define=MISEVA_UPDATE_MANIFEST_URL=https://你的发布源/version.json
+   ```
+
+### 3) AutoDL 镜像上架 / 分享前的完整流程
+1. 保存镜像前，在实例终端运行（备份到数据盘 + 净化系统盘数据）：
+   ```bash
+   cd /opt/aistudio && python3 scripts/mirror_release_data.py apply-for-image-save \
+     --live-dir /opt/aistudio/data --backup-root /root/autodl-tmp --wipe-projects --yes-i-have-backup
+   ```
+   （数据盘 `/root/autodl-tmp` 不会进 AutoDL 镜像；脚本会先做 SQLite 一致性备份并校验，再清空设备/配对码/项目/媒体/密钥并删除 `.enc_key`、`instance_id`、管理员口令哈希。）
+2. 去 AutoDL 控制台点击【保存镜像】，并**只开放主站 6006 公网服务**，不要公开映射 6008 / 6010 / 6012（详见 `mobile/PUBLIC_RELEASE_CHECKLIST.md`；ComfyUI 启动参数已固定 `--listen 127.0.0.1`）。
+3. 镜像保存完成后，立刻恢复作者本机数据：
+   ```bash
+   cd /opt/aistudio && python3 scripts/mirror_release_data.py restore-from \
+     /root/autodl-tmp/miseva_release_backup_<时间戳> --live-dir /opt/aistudio/data
+   /root/miniconda3/bin/supervisorctl -c /opt/aistudio/deploy/supervisor.ini restart aistudio
+   ```
+4. 购买者拿到干净镜像后：首次打开桌面「手机连接」生成配对码 → 第一个扫码配对的手机自动成为机主（owner）→ 在「安全模式」设置管理员口令（≥8 位）并按需开启「强制鉴权（strict）」，之后对外使用。
+
+### 4) 纯副本预演（不改源数据）
+```bash
+python3 scripts/mirror_release_data.py clean-copy \
+  --source-dir /opt/aistudio/data --target-dir /tmp/clean_preview --wipe-projects
+```

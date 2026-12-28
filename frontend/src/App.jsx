@@ -10,6 +10,7 @@ import TaskDrawer from './TaskDrawer.jsx'
 import NewProjectWizard from './components/NewProjectWizard.jsx'
 import AcademicDialog from './components/AcademicDialog.jsx'
 import ComfyLivePreview from './components/ComfyLivePreview.jsx'
+import WebAuthGate from './components/WebAuthGate.jsx'
 /* 路由级懒加载：每个主页面单独分包，首屏不再下载全部页面（画布/导演台/视频工作台等） */
 const Home = lazy(() => import('./pages/Home.jsx'))
 const Chat = lazy(() => import('./pages/Chat.jsx'))
@@ -440,6 +441,7 @@ export default function App() {
   return (
     <TaskProvider tasks={tasks}>
     <div className="app">
+      <WebAuthGate />
       <ComfyLivePreview />
       <aside className={'sidebar' + (collapsed && !mobileNav ? ' collapsed' : '') + (mobileNav ? ' mobile-open' : '')}>
         <div className="side-top">

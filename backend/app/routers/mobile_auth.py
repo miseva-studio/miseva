@@ -18,7 +18,7 @@ import time
 import uuid
 from urllib.parse import urlparse
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 
 from .. import config as cfg, db
@@ -288,7 +288,12 @@ _OWNER_ONLY = [
     (("POST", "PATCH", "PUT", "DELETE"), re.compile(r"^/api/experts(?:/|$)")),
     (("PATCH", "PUT", "DELETE"), re.compile(r"^/api/skills(?:/|$)")),
     (("POST", "PATCH", "PUT"), re.compile(r"^/api/mobile/app-update$")),
+    (("POST", "PATCH", "PUT"), re.compile(r"^/api/auth/security/(?:password|mode)$")),
 ]
+
+WEB_COOKIE = "miseva_web_session"
+WEB_PW_FILE = "web_admin.hash"
+_PW_ITERATIONS = 200_000
 
 _VIEWER_ALLOW = [
     (("POST",), re.compile(r"^/api/shots/[^/]+/review/(?:notes|decision|seen)$")),
@@ -301,6 +306,8 @@ _RE_COMPAT_ADMIN = re.compile(r"^/api/auth/(?:devices(?:/.*)?|pair-code|desktop-
 _RE_DEVICES = re.compile(r"^/api/auth/devices(?:/|$)")
 _RE_SELF_REVOKE = re.compile(r"^/api/auth/devices/([^/]+)/revoke$")
 _WHITELIST = ("/api/health", "/api/auth/pair", "/api/auth/login-web")
+# 网页登录会话 Cookie（仅当请求没有 Authorization / 设备 Token 头时才回退使用）
+_COOKIE_AUTH_ONLY_PATHS = ("/api/auth/security",)
 
 
 def _owner_only(method: str, path: str) -> bool:
@@ -319,19 +326,105 @@ def _viewer_allowed(method: str, path: str, scopes: dict) -> bool:
     return False
 
 
+# ---------------- 网页管理员口令（只存 PBKDF2 加盐哈希） ----------------
+def _web_pw_path() -> str:
+    return _data_path(WEB_PW_FILE)
+
+
+def _hash_pw(password: str, salt: bytes, iterations: int = _PW_ITERATIONS) -> str:
+    return hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iterations).hex()
+
+
+def web_password_set() -> bool:
+    try:
+        with open(_web_pw_path(), "r", encoding="utf-8") as f:
+            j = json.loads(f.read())
+        return isinstance(j, dict) and bool(j.get("salt")) and bool(j.get("hash"))
+    except Exception:
+        return False
+
+
+def set_web_password(password: str) -> None:
+    pw = str(password or "")
+    if len(pw) < 8:
+        raise ValueError("管理员口令至少 8 位")
+    salt = secrets.token_bytes(16)
+    iterations = _PW_ITERATIONS
+    rec = {"algo": "pbkdf2_sha256", "iterations": iterations, "salt": salt.hex(), "hash": _hash_pw(pw, salt, iterations)}
+    p = _web_pw_path()
+    with _file_lock:
+        tmp = p + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(json.dumps(rec))
+        try:
+            os.chmod(tmp, 0o600)
+        except Exception:
+            pass
+        os.replace(tmp, p)
+
+
+def verify_web_password(password: str) -> bool:
+    try:
+        with open(_web_pw_path(), "r", encoding="utf-8") as f:
+            j = json.loads(f.read())
+        salt = bytes.fromhex(j.get("salt") or "")
+        iters = int(j.get("iterations") or _PW_ITERATIONS)
+        want = str(j.get("hash") or "")
+        got = _hash_pw(str(password or ""), salt, iters)
+        return bool(want) and hmac.compare_digest(got, want)
+    except Exception:
+        return False
+
+
+def _cookie_csrf_ok(request: Request) -> bool:
+    """Cookie 鉴权的写请求防 CSRF：Origin/Referer 必须与当前 Host 同源，且是 same-origin 导航。"""
+    sfs = (request.headers.get("sec-fetch-site") or "").strip().lower()
+    if sfs == "cross-site":
+        return False
+    hosts = {(request.headers.get("host") or "").strip().lower(),
+             (request.headers.get("x-forwarded-host") or "").strip().lower()}
+    hosts.discard("")
+    origin = (request.headers.get("origin") or "").strip()
+    if origin:
+        try:
+            oh = urlparse(origin).netloc.lower()
+        except Exception:
+            return False
+        if oh == "null" or (hosts and oh not in hosts):
+            return False
+        return True
+    ref = (request.headers.get("referer") or "").strip()
+    if ref:
+        try:
+            rh = urlparse(ref).netloc.lower()
+        except Exception:
+            return False
+        if hosts and rh not in hosts:
+            return sfs == "same-origin"
+        return True
+    # 无 Origin/Referer：非浏览器客户端（如 curl/TestClient）或浏览器 GET；写请求只拒绝显式跨站
+    return True
+
+
 # ---------------- Token 校验 ----------------
 def _token_from_request(request: Request):
-    """返回 (token, present)。Authorization 头存在但格式不对时 present=True, token=''。"""
+    """返回 (token, present, from_cookie)。Authorization 头存在但格式不对时 present=True, token=''。"""
     auth = request.headers.get("authorization")
     if auth is not None and auth.strip():
         parts = auth.strip().split(None, 1)
         if len(parts) == 2 and parts[0].lower() == "bearer":
-            return parts[1].strip(), True
-        return "", True
+            return parts[1].strip(), True, False
+        return "", True, False
     dev = request.headers.get("x-miseva-device-token")
     if dev is not None and dev.strip():
-        return dev.strip(), True
-    return "", False
+        return dev.strip(), True, False
+    try:
+        ck = (request.cookies.get(WEB_COOKIE) or "").strip()
+    except Exception:
+        ck = ""
+    if ck:
+        return ck, True, True
+    return "", False, False
 
 
 def validate_token(token: str):
@@ -363,18 +456,32 @@ def _evaluate(request: Request):
     path = request.url.path or ""
     if method == "OPTIONS" or not path.startswith("/api/"):
         return 0, "", None
-    token, has_token = _token_from_request(request)
+    token, has_token, from_cookie = _token_from_request(request)
     device = None
     if has_token:
         device = validate_token(token)
         if not device:
-            return 401, "设备令牌无效或已吊销，请重新配对", None
+            if from_cookie:
+                # compat 下忽略失效的旧 Cookie，避免升级/切模式后旧浏览器被残留 Cookie 锁死；strict 下 401
+                if auth_mode() == "compat":
+                    device = None
+                    has_token = False
+                else:
+                    return 401, "请先登录", None
+            else:
+                return 401, "设备令牌无效或已吊销，请重新配对", None
+    if device is not None and from_cookie:
+        # Cookie 鉴权的写请求防 CSRF（跨站页面无法伪造同源 Origin / Sec-Fetch-Site）
+        if method not in ("GET", "HEAD", "OPTIONS") and not _cookie_csrf_ok(request):
+            return 403, "跨站请求被拒绝（CSRF 保护）", device
     if path in _WHITELIST:
+        return 0, "", device
+    if method == "GET" and path in _COOKIE_AUTH_ONLY_PATHS:
         return 0, "", device
     mode = auth_mode()
     if device is None:
         if mode == "strict":
-            return 401, "需要设备令牌，请先扫码配对或登录桌面", None
+            return 401, "请先登录", None
         # compat：保护新增的管理类接口
         if _RE_COMPAT_ADMIN.match(path) and not _desktop_trusted(request):
             return 401, "该操作需要桌面管理口令或机主设备令牌", None
@@ -659,37 +766,159 @@ def auth_me(request: Request):
     }
 
 
+_LOGIN_FAIL = {}
+_LOGIN_FAIL_LOCK = threading.Lock()
+
+
+def _login_fail_count(ip: str) -> int:
+    now = time.time()
+    with _LOGIN_FAIL_LOCK:
+        arr = [t for t in _LOGIN_FAIL.get(ip or "", []) if now - t < 60]
+        _LOGIN_FAIL[ip or ""] = arr
+        return len(arr)
+
+
+def _login_fail_add(ip: str) -> None:
+    now = time.time()
+    with _LOGIN_FAIL_LOCK:
+        arr = [t for t in _LOGIN_FAIL.get(ip or "", []) if now - t < 60]
+        arr.append(now)
+        _LOGIN_FAIL[ip or ""] = arr
+
+
+def _login_fail_clear(ip: str) -> None:
+    with _LOGIN_FAIL_LOCK:
+        _LOGIN_FAIL.pop(ip or "", None)
+
+
 @router.post("/api/auth/logout")
-def auth_logout(request: Request):
+def auth_logout(request: Request, response: Response):
     dev = _require_device(request)
     db.execute("UPDATE app_devices SET revoked_at=? WHERE id=? AND revoked_at=0", (db.now(), dev["id"]))
+    try:
+        response.delete_cookie(WEB_COOKIE, path="/")
+    except Exception:
+        pass
     return {"ok": True}
 
 
-@router.post("/api/auth/login-web")
-async def login_web(request: Request):
-    ensure_tables()
-    ip = _client_ip(request)
-    if not _rate_ok("loginweb", ip, 20):
-        raise HTTPException(429, "尝试过于频繁，请稍后再试")
-    b = await _json_body(request)
-    key = str(b.get("password") or b.get("key") or "").strip()
-    try:
-        ok = bool(key) and hmac.compare_digest(key, desktop_admin_key())
-    except Exception:
-        ok = False
-    if not ok:
-        raise HTTPException(401, "桌面管理口令不正确")
+def _current_device(request: Request):
+    return getattr(request.state, "device", None)
+
+
+def _require_admin_ctx(request: Request):
+    """仅 owner 设备 / 网页会话可操作；compat 下允许同源桌面页面（尚未登录）完成首次口令设置/切模式。"""
+    dev = _current_device(request)
+    if dev:
+        if dev.get("role") == "owner":
+            return dev
+        raise HTTPException(403, "仅机主可操作")
+    if auth_mode() == "compat" and _desktop_trusted(request):
+        return None
+    raise HTTPException(403, "仅限已登录的机主或同源桌面页面")
+
+
+def _issue_web_session(request: Request, response: Response, name: str = "桌面网页") -> dict:
     now = db.now()
+    ip = _client_ip(request)
     dev_id = "dev_" + uuid.uuid4().hex[:16]
     token = "mva_" + secrets.token_urlsafe(32)
     db.execute(
         "INSERT INTO app_devices(id,instance_id,token_hash,name,platform,role,scopes_json,push_token,push_channel,created_at,last_seen_at,last_ip,revoked_at) "
         "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,0)",
-        (dev_id, instance_id(), _h(token), str(b.get("device_name") or "桌面网页")[:60], "web", "owner", "{}", "", "", now, now, ip),
+        (dev_id, instance_id(), _h(token), str(name or "桌面网页")[:60], "web", "owner", "{}", "", "", now, now, ip),
     )
+    try:
+        response.set_cookie(key=WEB_COOKIE, value=token, httponly=True, samesite="lax", max_age=30 * 86400, path="/")
+    except Exception:
+        pass
     return {"device_token": token, "device_id": dev_id, "role": "owner",
             "instance_id": instance_id(), "instance_name": instance_name()}
+
+
+@router.get("/api/auth/security")
+def auth_security(request: Request):
+    """网页登录 Gate 探测：strict 未登录也可读（仅返回模式/是否已设口令/当前是否已登录）。"""
+    dev = _current_device(request)
+    return {
+        "auth_mode": auth_mode(),
+        "has_password": web_password_set(),
+        "logged_in": bool(dev),
+        "role": (dev or {}).get("role") or "",
+        "is_web": bool(dev and dev.get("platform") == "web"),
+    }
+
+
+@router.post("/api/auth/security/password")
+async def auth_security_set_password(request: Request):
+    _require_admin_ctx(request)
+    b = await _json_body(request)
+    pw = str(b.get("password") or "")
+    old = str(b.get("old_password") or "")
+    if len(pw.strip()) < 8:
+        raise HTTPException(400, "管理员口令至少 8 位")
+    if web_password_set() and not verify_web_password(old):
+        # 首次设置（尚未存在口令）不要求原口令；已存在时修改必须校验原口令
+        raise HTTPException(400, "原管理员口令不正确")
+    try:
+        set_web_password(pw.strip())
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True, "has_password": True}
+
+
+@router.post("/api/auth/security/mode")
+async def auth_security_set_mode(request: Request, response: Response):
+    dev = _require_admin_ctx(request)
+    b = await _json_body(request)
+    mode = str(b.get("mode") or "").strip().lower()
+    if mode not in ("compat", "strict"):
+        raise HTTPException(400, "mode 只能是 compat 或 strict")
+    out = {"ok": True, "auth_mode": mode}
+    if mode == "strict":
+        if not web_password_set():
+            raise HTTPException(400, "请先设置管理员口令（至少 8 位）再开启强制鉴权")
+        db.set_setting("mobile_auth_mode", "strict")
+        # 立即为当前浏览器签发/保留网页会话，避免操作者自己立刻被踢出锁在门外
+        if not (dev and dev.get("platform") == "web"):
+            out.update(_issue_web_session(request, response, "安全模式切换会话"))
+    else:
+        db.set_setting("mobile_auth_mode", "compat")
+    out["auth_mode"] = auth_mode()
+    return out
+
+
+@router.post("/api/auth/login-web")
+async def login_web(request: Request, response: Response):
+    ensure_tables()
+    ip = _client_ip(request)
+    if not _rate_ok("loginweb", ip, 40):
+        raise HTTPException(429, "尝试过于频繁，请稍后再试")
+    if _login_fail_count(ip) >= 10:
+        raise HTTPException(429, "口令错误次数过多，请 1 分钟后再试")
+    b = await _json_body(request)
+    key = str(b.get("password") or b.get("key") or "").strip()
+    ok = False
+    try:
+        if key:
+            if web_password_set():
+                ok = verify_web_password(key)
+            else:
+                # 兼容旧行为：未设置独立口令时，仍可使用本机桌面管理口令登录
+                ok = hmac.compare_digest(key, desktop_admin_key())
+    except Exception:
+        ok = False
+    if not ok:
+        _login_fail_add(ip)
+        raise HTTPException(401, "桌面管理口令不正确")
+    _login_fail_clear(ip)
+    # 同一浏览器重复登录：吊销旧的 web 会话，避免无限增长
+    try:
+        db.execute("UPDATE app_devices SET revoked_at=? WHERE platform='web' AND name=? AND revoked_at=0 AND last_ip=?",
+                   (db.now(), str(b.get("device_name") or "桌面网页")[:60], ip))
+    except Exception:
+        pass
+    return _issue_web_session(request, response, str(b.get("device_name") or "桌面网页"))
 
 
 def _app_downloads():

@@ -390,6 +390,115 @@ export default function MobilePairPanel() {
           ))}
         </div>
       </div>
+
+      <SecurityCard mode={mode} needLogin={needLogin} onChanged={(m) => {
+        setMode(m)
+        try { window.dispatchEvent(new Event('miseva-auth-mode-changed')) } catch (e) {}
+        loadDevices()
+      }} />
+    </div>
+  )
+}
+
+/* 安全模式卡片：strict 强制鉴权切换 + 管理员口令设置（仅机主 / 已登录网页管理员） */
+function SecurityCard({ mode, needLogin, onChanged }) {
+  const [sec, setSec] = useState(null)
+  const [busy, setBusy] = useState('')
+  const [pw, setPw] = useState('')
+  const [pw2, setPw2] = useState('')
+  const [oldPw, setOldPw] = useState('')
+
+  const authFetch = useCallback(async (url, opts = {}) => {
+    const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) }
+    try {
+      const tk = localStorage.getItem('miseva_auth_token')
+      if (tk) headers['Authorization'] = 'Bearer ' + tk
+    } catch (e) {}
+    const r = await fetch(url, { cache: 'no-store', credentials: 'same-origin', ...opts, headers })
+    let data = null
+    try { data = await r.json() } catch (e) { data = null }
+    if (!r.ok) throw new Error((data && data.detail) || r.statusText || ('HTTP ' + r.status))
+    return data
+  }, [])
+
+  const load = useCallback(async () => {
+    try {
+      const r = await fetch('/api/auth/security', { cache: 'no-store', credentials: 'same-origin' })
+      if (r.ok) setSec(await r.json())
+    } catch (e) {}
+  }, [])
+  useEffect(() => { load() }, [load, mode])
+
+  const savePw = async () => {
+    if (busy) return
+    if (pw.trim().length < 8) { toast('管理员口令至少 8 位'); return }
+    if (pw !== pw2) { toast('两次输入的新口令不一致'); return }
+    setBusy('pw')
+    try {
+      await authFetch('/api/auth/security/password', { method: 'POST', body: JSON.stringify({ password: pw.trim(), old_password: oldPw }) })
+      toast('管理员口令已保存')
+      setPw(''); setPw2(''); setOldPw('')
+      await load()
+    } catch (e) { toast('保存失败：' + (e.message || e)) } finally { setBusy('') }
+  }
+
+  const switchMode = async (target) => {
+    if (busy) return
+    if (target === 'strict') {
+      const ok = await uiConfirm(
+        '切换后：所有电脑浏览器首次打开都需要输入管理员口令登录；手机 APP 仍需扫码配对 Token。请确认你记得口令（忘记可在服务器终端运行 python3 scripts/reset_web_password.py 重置）。',
+        '确认开启'
+      )
+      if (!ok) return
+    } else {
+      const ok = await uiConfirm('切回后：本机同源桌面网页不再需要输入口令（手机 APP 仍校验 Token）。', '切回兼容模式')
+      if (!ok) return
+    }
+    setBusy('mode')
+    try {
+      const r = await authFetch('/api/auth/security/mode', { method: 'POST', body: JSON.stringify({ mode: target }) })
+      if (r && r.device_token) {
+        try { localStorage.setItem('miseva_auth_token', r.device_token) } catch (e) {}
+      }
+      toast(target === 'strict' ? '已开启强制鉴权（当前浏览器已保持登录）' : '已切回兼容模式')
+      await load()
+      onChanged && onChanged(target)
+    } catch (e) { toast('切换失败：' + (e.message || e)) } finally { setBusy('') }
+  }
+
+  const curMode = (sec && sec.auth_mode) || mode || 'compat'
+  const hasPw = !!(sec && sec.has_password)
+  return (
+    <div className="mp-card" style={{ marginTop: 14 }}>
+      <h3>安全模式</h3>
+      <div className="mp-row" style={{ marginBottom: 8 }}>
+        <span className={"mp-chip " + (curMode === 'strict' ? 'warn' : 'ok')}>
+          {curMode === 'strict' ? '强制鉴权模式（strict）' : '兼容模式（compat）'}
+        </span>
+        <span className="mp-chip">{hasPw ? '已设置管理员口令' : '尚未设置管理员口令'}</span>
+      </div>
+      <div className="mp-hint">
+        {curMode === 'strict'
+          ? 'strict：所有 /api 接口要求有效 Token；浏览器通过管理员口令登录后，后端会签发 HttpOnly 会话 Cookie（同源图片/视频/SSE 自动携带）。推荐对外分享镜像前开启。'
+          : 'compat：本机同源桌面网页免登录；手机 APP 仍强制 Token 校验。首次开启 strict 前请先设置管理员口令（≥ 8 位）。'}
+      </div>
+      {needLogin ? <div className="mp-hint" style={{ marginTop: 8 }}>请先在上方登录后再修改安全设置。</div> : null}
+      <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div className="mp-row" style={{ flexWrap: 'wrap', gap: 6 }}>
+          {hasPw ? <input className="mp-input" type="password" value={oldPw} onChange={e => setOldPw(e.target.value)} placeholder="原管理员口令" /> : null}
+          <input className="mp-input" type="password" value={pw} onChange={e => setPw(e.target.value)} placeholder="新管理员口令（≥8 位）" />
+          <input className="mp-input" type="password" value={pw2} onChange={e => setPw2(e.target.value)} placeholder="再次输入新口令" />
+          <button className="mp-btn" disabled={!!busy || needLogin} onClick={savePw}>{busy === 'pw' ? '保存中…' : (hasPw ? '修改口令' : '设置口令')}</button>
+        </div>
+        <div className="mp-row" style={{ gap: 8 }}>
+          {curMode !== 'strict' ? (
+            <button className="mp-btn" disabled={!!busy || needLogin || !hasPw} onClick={() => switchMode('strict')} title={!hasPw ? '请先设置管理员口令' : ''}>{busy === 'mode' ? '切换中…' : (hasPw ? '开启强制鉴权（strict）' : '先设置口令后再开启 strict')}</button>
+          ) : (
+            <button className="mp-btn ghost" disabled={!!busy || needLogin} onClick={() => switchMode('compat')}>{busy === 'mode' ? '切换中…' : '切回兼容模式（compat）'}</button>
+          )}
+          <button className="mp-btn ghost sm" disabled={!!busy} onClick={load}>刷新状态</button>
+        </div>
+      </div>
     </div>
   )
 }

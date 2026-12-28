@@ -16,6 +16,9 @@ import '../../core/network/p4_api.dart';
 import 'app_update_service.dart';
 import 'p4_common.dart';
 
+/// 可选：编译时默认内置更新源（--dart-define=MISEVA_UPDATE_MANIFEST_URL=https://.../version.json）
+const String _kDefaultUpdateManifest = String.fromEnvironment('MISEVA_UPDATE_MANIFEST_URL', defaultValue: '');
+
 /// 关于与应用：当前版本 / 镜像版本 / 更新源设置（仅机主）/ 检查更新 / 下载安装（Android）/ iOS 分支 / 外观与权限信息。
 class AboutPage extends ConsumerStatefulWidget {
   const AboutPage({super.key});
@@ -83,7 +86,7 @@ class _AboutPageState extends ConsumerState<AboutPage> {
 
   String get _manifestUrl {
     final fromCfg = asStr(_serverCfg?['manifest_url']);
-    return fromCfg;
+    return fromCfg.isNotEmpty ? fromCfg : _kDefaultUpdateManifest;
   }
 
   Future<void> _editConfig() async {

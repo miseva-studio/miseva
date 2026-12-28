@@ -7,12 +7,21 @@ function authHeaders(extra) {
   return h
 }
 
+function notifyAuthRequired() {
+  try {
+    // 仅派发事件，由根部 WebAuthGate 统一弹登录框（不在此处刷新页面，避免 401 循环）
+    window.dispatchEvent(new CustomEvent('miseva-auth-required'))
+  } catch (e) {}
+}
+
 export async function req(url, opts = {}) {
   const headers = authHeaders({ 'Content-Type': 'application/json', ...(opts.headers || {}) })
-  const r = await fetch(url, { ...opts, headers })
+  // 同源 Cookie 会话（strict 模式网页登录后由后端种 HttpOnly Cookie）：原生图片/视频/SSE 与普通请求自动携带
+  const r = await fetch(url, { credentials: 'same-origin', ...opts, headers })
   if (!r.ok) {
     let msg = r.statusText
     try { const j = await r.json(); msg = j.detail || JSON.stringify(j) } catch (e) {}
+    if (r.status === 401 && !url.startsWith('/api/auth/')) notifyAuthRequired()
     throw new Error(msg)
   }
   return r.json()
@@ -23,8 +32,9 @@ export const patch = (url, body) => req(url, { method: 'PATCH', body: JSON.strin
 export const del = (url) => req(url, { method: 'DELETE' })
 
 export async function streamChat(body, onEvent) {
-  const r = await fetch('/api/chat', { method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(body) })
+  const r = await fetch('/api/chat', { method: 'POST', credentials: 'same-origin', headers: authHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(body) })
   if (!r.ok) {
+    if (r.status === 401) notifyAuthRequired()
     throw new Error('请求失败: ' + r.status)
   }
   const reader = r.body.getReader()
