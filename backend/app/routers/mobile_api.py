@@ -81,6 +81,31 @@ def _day_start() -> int:
     return int(time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 0, 0, 0, 0, 0, -1)))
 
 
+@router.get("/api/mobile/app-update")
+def mobile_app_update_get():
+    """APP 在线更新配置（任意已登录设备可读）。"""
+    return {"ok": True, **ma.mobile_app_update()}
+
+
+@router.post("/api/mobile/app-update")
+async def mobile_app_update_set(req: Request):
+    """设置 APP 更新源地址 / 最低兼容版本（仅 owner，已在 mobile_auth 权限矩阵收紧）。"""
+    b = await req.json()
+    b = b if isinstance(b, dict) else {}
+    cur = ma.mobile_app_update()
+    manifest_url = str(b.get("manifest_url", cur.get("manifest_url") or "") or "").strip()
+    if manifest_url and not re.match(r"^https://", manifest_url):
+        raise HTTPException(400, "更新源地址必须为 https 链接")
+    mv = str(b.get("min_app_version", cur.get("min_app_version") or "0.0.0") or "0.0.0").strip()
+    if not re.match(r"^\d+(?:\.\d+){0,3}$", mv):
+        raise HTTPException(400, "最低版本格式不正确，示例：1.0.0")
+    ios_url = str(b.get("ios_url", cur.get("ios_url") or "") or "").strip()
+    if ios_url and not re.match(r"^(?:https?://|itms-apps://)", ios_url):
+        raise HTTPException(400, "iOS 更新地址格式不正确（需 http/https/itms-apps 链接）")
+    db.set_setting("mobile_app_update", {"manifest_url": manifest_url, "min_app_version": mv, "ios_url": ios_url})
+    return {"ok": True, **ma.mobile_app_update()}
+
+
 @router.get("/api/mobile/bootstrap")
 async def mobile_bootstrap(response: Response):
     response.headers["Cache-Control"] = "no-store"
@@ -202,6 +227,8 @@ async def mobile_bootstrap(response: Response):
             "source": queue.get("source") or "",
         },
         "dispatch": {"paused": paused},
+        "min_app_version": ma.min_app_version(),
+        "app_update_url": (ma.mobile_app_update().get("manifest_url") or ""),
         "tasks_summary": tasks_summary,
         "review_pending": review_pending,
         "recent_projects": projects,

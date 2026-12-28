@@ -93,37 +93,36 @@ void main() {
     });
   });
 
-  group('我的页：服务商设置与重启入口按角色隐藏 / 禁用', () {
-    testWidgets('operator：服务商设置与重启入口被禁用并标注无权', (tester) async {
+  group('我的页：服务商设置与运维入口按角色只读 / 可编辑', () {
+    testWidgets('operator：服务商与运维入口标注仅机主可操作，设备管理被禁用', (tester) async {
       await _pumpMe(tester, 'operator');
-      expect(find.text('模型服务商与接口设置'), findsOneWidget);
-      expect(find.textContaining('无权修改'), findsOneWidget);
-      expect(find.text('系统重启 / 高危运维'), findsOneWidget);
-      expect(find.textContaining('无权执行'), findsOneWidget);
+      expect(find.text('服务商与接口'), findsOneWidget);
+      expect(find.textContaining('仅机主可编辑'), findsOneWidget);
+      expect(find.text('版本更新与回滚'), findsOneWidget);
+      expect(find.textContaining('仅机主可更新'), findsOneWidget);
       // 已连接设备入口也被禁用
       expect(find.textContaining('仅机主可管理设备'), findsOneWidget);
-      // 点击被禁用的服务商入口不会触发任何操作（无 SnackBar）
-      await tester.tap(find.text('模型服务商与接口设置'));
+      // 点击被禁用的设备入口不会触发任何操作（无 SnackBar）
+      await tester.tap(find.text('已连接设备'));
       await tester.pump(const Duration(milliseconds: 200));
       expect(find.byType(SnackBar), findsNothing);
     });
 
-    testWidgets('viewer：服务商设置与重启入口同样被禁用', (tester) async {
+    testWidgets('viewer：服务商与运维入口同样只读并标注仅机主', (tester) async {
       await _pumpMe(tester, 'viewer');
-      expect(find.textContaining('无权修改'), findsOneWidget);
-      expect(find.textContaining('无权执行'), findsOneWidget);
+      expect(find.textContaining('仅机主可编辑'), findsOneWidget);
+      expect(find.textContaining('仅机主可更新'), findsOneWidget);
       // viewer 看到的角色标签是「查看者」
       expect(find.text('查看者'), findsAtLeastNWidgets(1));
     });
 
-    testWidgets('owner：服务商设置与重启入口可用（不再显示无权）', (tester) async {
+    testWidgets('owner：服务商与运维入口可编辑（无仅机主限制文案）', (tester) async {
       await _pumpMe(tester, 'owner');
-      expect(find.textContaining('无权修改'), findsNothing);
-      expect(find.textContaining('无权执行'), findsNothing);
+      expect(find.textContaining('仅机主可编辑'), findsNothing);
+      expect(find.textContaining('仅机主可更新'), findsNothing);
       expect(find.text('机主'), findsAtLeastNWidgets(1));
-      await tester.tap(find.text('系统重启 / 高危运维'));
-      await tester.pump(const Duration(milliseconds: 200));
-      expect(find.byType(SnackBar), findsOneWidget);
+      expect(find.text('服务商与接口'), findsOneWidget);
+      expect(find.text('智能调度中心'), findsOneWidget);
     });
   });
 }

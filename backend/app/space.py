@@ -3,10 +3,12 @@
 安全约束：只清理 data/assets 与 data/thumbs 内的文件；不碰数据库、备份、字体；
 孤儿文件必须不在 assets 表、不在 shot_takes.file、且不是刚生成（10 分钟内）的文件。
 """
+import json as _json
 import os
 import re
 import shutil
 import time
+from urllib.parse import unquote
 
 from . import config as cfg, db
 
@@ -115,12 +117,139 @@ def _registered_paths():
     return reg
 
 
+_REF_PATH_RE = re.compile(r"(?:/media/|/api/media/|assets/)([A-Za-z0-9_\-./%\u4e00-\u9fff]+)")
+_EXT_TOKEN_RE = re.compile(r"[A-Za-z0-9_\-]+\.[A-Za-z0-9]{2,5}\b")
+
+
+def _full_reference_set():
+    """全量引用核算（服务端）：扫描数据库所有表的全部字段（含 JSON 递归），
+    提取素材/分镜/关键帧/画布/项目/剧本等任何位置的路径、文件名与素材 ID 引用。
+
+    返回 (relative_to_ASSET_DIR_paths, basenames)。
+    设计原则：宁可多保护，不可误删——“无法确定是否被引用”的文件一律保留。
+    """
+    rels, names, ids = set(), set(), set()
+
+    def _norm_rel(p):
+        s = unquote(str(p or "").strip().replace("\\", "/"))
+        s = re.sub(r"^[a-zA-Z][a-zA-Z0-9+.-]*://[^/]+", "", s)
+        for pref in ("/media/", "media/", "/api/media/", "api/media/"):
+            if s.startswith(pref):
+                s = s[len(pref):]
+        if s.startswith("/"):
+            if s.startswith(ASSET_DIR + "/"):
+                s = s[len(ASSET_DIR) + 1:]
+            elif "/assets/" in s:
+                s = s.split("/assets/", 1)[1]
+            else:
+                try:
+                    rp = os.path.realpath(s)
+                    if rp.startswith(ASSET_DIR + os.sep):
+                        s = os.path.relpath(rp, ASSET_DIR).replace("\\", "/")
+                    else:
+                        s = s.lstrip("/")
+                except Exception:
+                    s = s.lstrip("/")
+        elif s.startswith("assets/"):
+            s = s[len("assets/"):]
+        return s.strip("/")
+
+    def _add_path(p):
+        s = _norm_rel(p)
+        if not s:
+            return
+        rels.add(s)
+        names.add(s.rsplit("/", 1)[-1])
+
+    def _walk(v, depth=0):
+        if depth > 14:
+            return
+        if isinstance(v, str):
+            if not v or len(v) > 2_000_000:
+                return
+            s = v.strip()
+            if not s:
+                return
+            if len(s) >= 2 and s[0] in "[{" and s[-1] in "]}":
+                try:
+                    _walk(_json.loads(s), depth + 1)
+                    return
+                except Exception:
+                    pass
+            low = s.lower()
+            if "/media/" in low or "assets/" in low or ASSET_DIR.lower() in low:
+                for m in _REF_PATH_RE.findall(s):
+                    _add_path(m)
+            for m in re.findall(r"/api/media/asset/([A-Za-z0-9_\-]+)", s):
+                ids.add(m)
+            for m in _EXT_TOKEN_RE.findall(s):
+                names.add(m)
+            for m in re.findall(r"\b[a-f0-9]{12}\b", s):
+                ids.add(m)
+        elif isinstance(v, dict):
+            for k, val in v.items():
+                kk = str(k or "").lower()
+                if isinstance(val, str) and "asset" in kk and 0 < len(val) <= 64 and re.match(r"^[A-Za-z0-9_\-]+$", val):
+                    ids.add(val)
+                _walk(val, depth + 1)
+        elif isinstance(v, (list, tuple)):
+            for x in v:
+                _walk(x, depth + 1)
+
+    # 1) assets 表：路径 + 素材 ID
+    try:
+        for r in db.query("SELECT id, path FROM assets") or []:
+            if r.get("id"):
+                ids.add(str(r["id"]))
+            if r.get("path"):
+                _add_path(r["path"])
+    except Exception:
+        pass
+    # 2) 全库所有表递归提取（画布 nodes、分镜 params、剧本、项目、快照、团队等全部覆盖）
+    try:
+        tables = [r.get("name") for r in (db.query("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'") or [])]
+    except Exception:
+        tables = []
+    for t in tables:
+        if not t:
+            continue
+        try:
+            rows = db.query('SELECT * FROM "%s"' % str(t).replace('"', ''))
+        except Exception:
+            continue
+        for r in rows or []:
+            vals = r.values() if isinstance(r, dict) else r
+            for v in vals:
+                _walk(v)
+    # 3) 被引用的素材 ID → 路径映射
+    if ids:
+        idl = list(ids)
+        for i in range(0, len(idl), 400):
+            chunk = idl[i:i + 400]
+            q = ",".join("?" for _ in chunk)
+            try:
+                for a in db.query("SELECT path FROM assets WHERE id IN (%s)" % q, tuple(chunk)) or []:
+                    if a.get("path"):
+                        _add_path(a["path"])
+            except Exception:
+                pass
+    # 4) 采用成片 / 缩略图等显式文件字段
+    try:
+        for r in db.query("SELECT file, url FROM shot_takes") or []:
+            for v in (r.get("file"), r.get("url")):
+                if v:
+                    _add_path(v)
+    except Exception:
+        pass
+    return rels, names
+
+
 def scan():
     """扫描可清理项（只读）。返回 candidates: [{rel, kind, bytes, reason}]。"""
     now = time.time()
     cands = []
     seen = set()
-    reg = _registered_paths()
+    reg, ref_names = _full_reference_set()
 
     def add(base, fp, kind, reason):
         try:
@@ -154,8 +283,8 @@ def scan():
                 except Exception:
                     continue
                 rel_asset = os.path.relpath(os.path.realpath(fp), ASSET_DIR).replace("\\", "/")
-                if rel_asset not in reg:
-                    add(ASSET_DIR, fp, "orphan", "未被素材库 / 采用成片 / 资产卡引用的孤儿文件")
+                if rel_asset not in reg and os.path.basename(rel_asset) not in ref_names:
+                    add(ASSET_DIR, fp, "orphan", "未被素材库 / 采用成片 / 资产卡 / 画布 / 分镜 / 剧本 / 项目引用的孤儿文件")
     # 2) 缩略图缓存（可重建，1 分钟以前）
     if os.path.isdir(THUMB_DIR):
         for fn in os.listdir(THUMB_DIR):

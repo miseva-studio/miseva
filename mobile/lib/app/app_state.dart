@@ -18,6 +18,12 @@ class AppState {
   /// 每次后端返回 402（预算拦截）自增，全局监听后弹「预算已达上限」底部弹窗
   final int paymentTick;
 
+  /// 镜像要求的最低 APP 版本（来自 /api/auth/me 的 min_app_version，空表示无要求）
+  final String minAppVersion;
+
+  /// APP 在线更新源（version.json，来自 /api/auth/me 的 app_update_url）
+  final String appUpdateUrl;
+
   const AppState({
     this.session,
     this.online = true,
@@ -25,6 +31,8 @@ class AppState {
     this.reconnectAttempt = 0,
     this.notice,
     this.paymentTick = 0,
+    this.minAppVersion = '',
+    this.appUpdateUrl = '',
   });
 
   AppState copyWith({
@@ -36,6 +44,8 @@ class AppState {
     bool clearSession = false,
     bool clearNotice = false,
     int? paymentTick,
+    String? minAppVersion,
+    String? appUpdateUrl,
   }) =>
       AppState(
         session: clearSession ? null : (session ?? this.session),
@@ -44,6 +54,8 @@ class AppState {
         reconnectAttempt: reconnectAttempt ?? this.reconnectAttempt,
         notice: clearNotice ? null : (notice ?? this.notice),
         paymentTick: paymentTick ?? this.paymentTick,
+        minAppVersion: minAppVersion ?? this.minAppVersion,
+        appUpdateUrl: appUpdateUrl ?? this.appUpdateUrl,
       );
 }
 
@@ -77,7 +89,13 @@ class AppController extends Notifier<AppState> {
       );
       await _store.saveSession(s2);
       await _store.setActive(s2.origin);
-      state = AppState(session: s2, booting: false, online: true);
+      state = AppState(
+        session: s2,
+        booting: false,
+        online: true,
+        minAppVersion: asStr(me['min_app_version']),
+        appUpdateUrl: asStr(me['app_update_url']),
+      );
       _scheduleHeartbeat(const Duration(seconds: 15));
     } catch (e) {
       if (e is ApiException && e.isUnauthorized) {
@@ -94,7 +112,14 @@ class AppController extends Notifier<AppState> {
     await _store.saveSession(s);
     await _store.setActive(s.origin);
     _failCount = 0;
-    state = state.copyWith(session: s, notice: null, clearNotice: true, online: true);
+    String minVer = state.minAppVersion;
+    String upUrl = state.appUpdateUrl;
+    try {
+      final me = await ApiClient(origin: s.origin, token: s.token).authMe();
+      minVer = asStr(me['min_app_version'], minVer);
+      upUrl = asStr(me['app_update_url'], upUrl);
+    } catch (_) {}
+    state = state.copyWith(session: s, notice: null, clearNotice: true, online: true, minAppVersion: minVer, appUpdateUrl: upUrl);
     _scheduleHeartbeat(const Duration(seconds: 15));
   }
 

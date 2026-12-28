@@ -88,6 +88,10 @@ class ApiClient {
 
   Future<dynamic> get(String path, {Map<String, dynamic>? query}) => _send(() => _dio.get(path, queryParameters: query), path);
   Future<dynamic> post(String path, [dynamic body]) => _send(() => _dio.post(path, data: body ?? {}), path);
+
+  /// 高危操作二次确认：仅在原生确认弹窗点「确认执行」后才携带 X-Miseva-Confirm: 1。
+  Future<dynamic> postConfirmed(String path, [dynamic body]) =>
+      _send(() => _dio.post(path, data: body ?? {}, options: Options(headers: const {'X-Miseva-Confirm': '1'})), path);
   Future<dynamic> patch(String path, [dynamic body]) => _send(() => _dio.patch(path, data: body ?? {}), path);
   Future<dynamic> put(String path, [dynamic body]) => _send(() => _dio.put(path, data: body ?? {}), path);
   Future<dynamic> delete(String path) => _send(() => _dio.delete(path), path);

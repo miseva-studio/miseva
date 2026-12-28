@@ -279,6 +279,14 @@ _OWNER_ONLY = [
     (("POST",), re.compile(r"^/api/update/(?:apply|rollback)$")),
     (("POST",), re.compile(r"^/api/comfy/(?:switch|install)$")),
     (("POST",), re.compile(r"^/api/web-search/settings$")),
+    (("POST",), re.compile(r"^/api/budget/settings$")),
+    (("POST",), re.compile(r"^/api/recipes/(?:manage/(?:save|delete|enabled|restore|import)|compat)$")),
+    (("POST",), re.compile(r"^/api/write-skills$")),
+    (("POST",), re.compile(r"^/api/write-skills/(?:override|import)$")),
+    (("DELETE",), re.compile(r"^/api/write-skills/")),
+    (("POST", "PATCH", "PUT", "DELETE"), re.compile(r"^/api/experts(?:/|$)")),
+    (("PATCH", "PUT", "DELETE"), re.compile(r"^/api/skills(?:/|$)")),
+    (("POST", "PATCH", "PUT"), re.compile(r"^/api/mobile/app-update$")),
 ]
 
 _VIEWER_ALLOW = [
@@ -605,6 +613,25 @@ async def pair_status(request: Request):
     return {"paired": False, "expired": remain <= 0, "expires_in": remain, "device_name": ""}
 
 
+def mobile_app_update() -> dict:
+    """APP 在线更新配置（owner 可写，登录设备可读）。"""
+    try:
+        v = db.get_setting("mobile_app_update", {}) or {}
+    except Exception:
+        v = {}
+    if not isinstance(v, dict):
+        v = {}
+    return {
+        "manifest_url": str(v.get("manifest_url") or "").strip(),
+        "min_app_version": str(v.get("min_app_version") or "0.0.0").strip() or "0.0.0",
+        "ios_url": str(v.get("ios_url") or "").strip(),
+    }
+
+
+def min_app_version() -> str:
+    return mobile_app_update()["min_app_version"]
+
+
 @router.get("/api/auth/me")
 def auth_me(request: Request):
     dev = _require_device(request)
@@ -626,6 +653,8 @@ def auth_me(request: Request):
         "instance_id": instance_id(),
         "instance_name": instance_name(),
         "auth_mode": auth_mode(),
+        "min_app_version": min_app_version(),
+        "app_update_url": mobile_app_update().get("manifest_url") or "",
     }
 
 

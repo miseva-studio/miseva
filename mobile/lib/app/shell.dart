@@ -1,12 +1,21 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
+import '../core/app_version.dart' as ver;
+import '../core/models/models.dart';
+import '../core/network/p4_api.dart';
+import '../features/me/about_page.dart' as about;
+import '../features/me/app_update_service.dart';
 import 'app_state.dart';
 import 'theme.dart';
 
 /// 底部 5 Tab 壳：每个 Tab 有独立导航栈（StatefulShellRoute.indexedStack 保留滚动位置与筛选状态）
-class AppShell extends ConsumerWidget {
+/// + 最低兼容版本顶部常驻提示（非阻断可关闭）+ 冷启动 3 秒后静默检查一次 APP 更新（一天内最多自动弹一次）。
+class AppShell extends ConsumerStatefulWidget {
   final StatefulNavigationShell navigationShell;
   const AppShell({super.key, required this.navigationShell});
 
@@ -19,9 +28,88 @@ class AppShell extends ConsumerWidget {
   ];
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends ConsumerState<AppShell> {
+  String _curVer = '';
+  int _curBuild = 0;
+  bool _dismissedMin = false;
+  Timer? _autoTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _init();
+  }
+
+  @override
+  void dispose() {
+    _autoTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _init() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      if (mounted) {
+        setState(() {
+          _curVer = info.version;
+          _curBuild = int.tryParse(info.buildNumber) ?? 0;
+        });
+      }
+    } catch (_) {}
+    // 冷启动后延迟 3 秒静默检查一次更新
+    _autoTimer = Timer(const Duration(seconds: 3), _silentCheck);
+  }
+
+  Future<void> _silentCheck() async {
+    if (!mounted) return;
+    final api = ref.read(apiProvider);
+    if (api == null || _curVer.isEmpty) return;
+    try {
+      final cfg = await api.p4AppUpdateGet();
+      final url = asStr(cfg['manifest_url'], ref.read(appControllerProvider).appUpdateUrl);
+      if (url.isEmpty || url == '') return;
+      final m = await AppUpdateService.fetchManifest(url);
+      if (!mounted) return;
+      if (!m.hasUpdateFor(_curVer, _curBuild)) return;
+      if (await AppUpdateService.promptedToday(m.versionName)) return;
+      await AppUpdateService.markPrompted(m.versionName);
+      if (!mounted) return;
+      final go = await showAppSheet<bool>(
+        context,
+        title: '发现新版本 ${m.versionName}',
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (m.releaseNotes.isNotEmpty) SelectableText(m.releaseNotes, style: const TextStyle(fontSize: 13, height: 1.55)),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            onPressed: () => Navigator.of(context).pop(true),
+            icon: const Icon(Icons.system_update_alt_rounded, size: 18),
+            label: const Text('查看并更新'),
+          ),
+          const SizedBox(height: 6),
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('稍后提醒')),
+        ]),
+      );
+      if (go == true && mounted) {
+        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const about.AboutPage()));
+      }
+    } catch (_) {
+      // 静默检查失败不打扰用户
+    }
+  }
+
+  Future<void> _openAbout() async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const about.AboutPage()));
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final online = ref.watch(appControllerProvider.select((v) => v.online));
     final logged = ref.watch(appControllerProvider.select((v) => v.session != null));
+    final minVer = ref.watch(appControllerProvider.select((v) => v.minAppVersion));
+    final tooLow = logged && _curVer.isNotEmpty && ver.isBelowMinVersion(_curVer, minVer) && !_dismissedMin;
     return Scaffold(
       body: Column(
         children: [
@@ -39,14 +127,38 @@ class AppShell extends ConsumerWidget {
                 ],
               ),
             ),
-          Expanded(child: navigationShell),
+          if (tooLow)
+            Container(
+              width: double.infinity,
+              color: const Color(0xFF3A2A10),
+              padding: EdgeInsets.only(top: (online || !logged) ? MediaQuery.of(context).padding.top + 4 : 4, bottom: 4, left: 10, right: 4),
+              child: Row(children: [
+                const Icon(Icons.warning_amber_rounded, size: 16, color: AppColors.warn),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text('当前 APP 版本过低，镜像要求最低版本 $minVer，请更新后使用', style: const TextStyle(fontSize: 12, color: AppColors.warn), maxLines: 2, overflow: TextOverflow.ellipsis),
+                ),
+                TextButton(
+                  onPressed: _openAbout,
+                  style: TextButton.styleFrom(foregroundColor: AppColors.accent, minimumSize: const Size(44, 36), padding: const EdgeInsets.symmetric(horizontal: 8)),
+                  child: const Text('立即更新'),
+                ),
+                IconButton(
+                  tooltip: '暂不处理',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => setState(() => _dismissedMin = true),
+                  icon: const Icon(Icons.close_rounded, size: 16, color: AppColors.muted),
+                ),
+              ]),
+            ),
+          Expanded(child: widget.navigationShell),
         ],
       ),
       bottomNavigationBar: NavigationBar(
-        selectedIndex: navigationShell.currentIndex,
-        onDestinationSelected: (i) => navigationShell.goBranch(i, initialLocation: i == navigationShell.currentIndex),
+        selectedIndex: widget.navigationShell.currentIndex,
+        onDestinationSelected: (i) => widget.navigationShell.goBranch(i, initialLocation: i == widget.navigationShell.currentIndex),
         destinations: [
-          for (final it in _items)
+          for (final it in AppShell._items)
             NavigationDestination(icon: Icon(it.icon), selectedIcon: Icon(it.icon), label: it.label),
         ],
       ),
@@ -107,7 +219,7 @@ class PlaceholderTabPage extends StatelessWidget {
             child: const Row(children: [
               Icon(Icons.schedule_rounded, size: 18, color: AppColors.accent),
               SizedBox(width: 8),
-              Expanded(child: Text('该模块将在后续版本开放（P2 / P3），当前版本先提供原生占位说明，不做网页嵌套。', style: TextStyle(fontSize: 12.5, color: AppColors.muted, height: 1.5))),
+              Expanded(child: Text('该模块将在后续版本开放，当前版本先提供原生占位说明，不做网页嵌套。', style: TextStyle(fontSize: 12.5, color: AppColors.muted, height: 1.5))),
             ]),
           ),
         ],
