@@ -1,9 +1,11 @@
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/painting.dart' show PaintingBinding;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/app_state.dart';
@@ -251,7 +253,39 @@ class _AboutPageState extends ConsumerState<AboutPage> {
     }
   }
 
-  /// 调起系统安装器；若未允许安装未知应用，引导去设置，授权回来后无需重新下载。
+  /// 清理本地临时缓存（下载缓存/图片缓存）——只删本机缓存，不删服务器数据。
+  Future<void> _clearLocalCache() async {
+    final ok = await p4Confirm(
+      context,
+      title: '清理本地缓存',
+      message: '将清理本机临时下载文件与图片内存/磁盘缓存。\n不会删除服务器上的项目、素材与已生成图片/视频（不影响云端数据）。',
+      confirmText: '清理缓存',
+    );
+    if (ok != true) return;
+    try {
+      final dir = await getTemporaryDirectory();
+      var files = 0;
+      num bytes = 0;
+      if (await dir.exists()) {
+        await for (final e in dir.list(recursive: true, followLinks: false)) {
+          if (e is File) {
+            try {
+              bytes += await e.length();
+              await e.delete();
+              files++;
+            } catch (_) {}
+          }
+        }
+      }
+      PaintingBinding.instance.imageCache.clear();
+      PaintingBinding.instance.imageCache.clearLiveImages();
+      if (mounted) setState(() => _downloadedPath = '');
+      p4Toast(context, '已清理本地缓存：$files 个文件，释放 ${formatBytes(bytes)}');
+    } catch (e) {
+      p4Toast(context, '清理失败：$e');
+    }
+  }
+
   Future<void> _installDownloaded() async {
     final path = _downloadedPath;
     if (path.isEmpty) return;
@@ -409,6 +443,12 @@ class _AboutPageState extends ConsumerState<AboutPage> {
               subtitle: mode == ThemeMode.dark ? '深色（品牌默认）' : '浅色',
               trailing: Switch(value: mode == ThemeMode.dark, onChanged: (_) => ref.read(themeModeProvider.notifier).toggle()),
               onTap: () => ref.read(themeModeProvider.notifier).toggle(),
+            ),
+            P4Tile(
+              icon: Icons.cleaning_services_outlined,
+              title: '清理本地缓存',
+              subtitle: '清理本机临时下载与图片缓存（不影响服务器项目与已生成内容）',
+              onTap: _clearLocalCache,
             ),
           ]),
           const SizedBox(height: 8),

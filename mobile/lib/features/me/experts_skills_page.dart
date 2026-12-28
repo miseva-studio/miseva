@@ -216,20 +216,25 @@ class _ExpertsPageState extends ConsumerState<ExpertsPage> {
                     ]),
                     if (asStr(e['descr']).isNotEmpty) Padding(padding: const EdgeInsets.only(top: 3), child: Text(asStr(e['descr']), style: const TextStyle(fontSize: 11.5, color: AppColors.muted, height: 1.45), maxLines: 3, overflow: TextOverflow.ellipsis)),
                     const SizedBox(height: 6),
-                    Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-                      TextButton(
-                        onPressed: () async {
-                          await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ExpertSkillsPage(eid: id, name: asStr(e['name']))));
-                          _load();
-                        },
-                        child: const Text('管理技能'),
-                      ),
-                      TextButton(onPressed: () => _export(e), child: const Text('导出')),
-                      if (perms.isOwner) ...[
-                        TextButton(onPressed: _busy ? null : () => _edit(existing: e), child: const Text('编辑')),
-                        TextButton(onPressed: _busy ? null : () => _delete(e), style: TextButton.styleFrom(foregroundColor: AppColors.danger), child: const Text('删除')),
+                    Wrap(
+                      alignment: WrapAlignment.end,
+                      spacing: 4,
+                      runSpacing: 4,
+                      children: [
+                        TextButton(
+                          onPressed: () async {
+                            await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ExpertSkillsPage(eid: id, name: asStr(e['name']))));
+                            _load();
+                          },
+                          child: const Text('管理技能'),
+                        ),
+                        TextButton(onPressed: () => _export(e), child: const Text('导出')),
+                        if (perms.isOwner) ...[
+                          TextButton(onPressed: _busy ? null : () => _edit(existing: e), child: const Text('编辑')),
+                          TextButton(onPressed: _busy ? null : () => _delete(e), style: TextButton.styleFrom(foregroundColor: AppColors.danger), child: const Text('删除')),
+                        ],
                       ],
-                    ]),
+                    ),
                   ]),
                 );
               }),

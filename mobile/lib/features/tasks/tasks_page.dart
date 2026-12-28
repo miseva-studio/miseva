@@ -9,6 +9,7 @@ import '../../app/app_state.dart';
 import '../../app/theme.dart';
 import '../../core/models/models.dart';
 import '../../core/network/api_client.dart';
+import '../../core/network/events_channel.dart';
 import '../shared/widgets.dart';
 
 class TasksPage extends ConsumerStatefulWidget {
@@ -27,8 +28,10 @@ class _TasksPageState extends ConsumerState<TasksPage> with SingleTickerProvider
   String _filter = 'all';
   String _busy = '';
   StreamSubscription<dynamic>? _sse;
+  EventsChannel? _ch;
   Timer? _timer;
   Timer? _debounce;
+  Timer? _reconnect;
 
   // 审片队列
   List<Map<String, dynamic>> _rq = [];
@@ -57,18 +60,25 @@ class _TasksPageState extends ConsumerState<TasksPage> with SingleTickerProvider
   void dispose() {
     _tc.dispose();
     _sse?.cancel();
+    _ch?.release();
+    _ch = null;
     _timer?.cancel();
     _debounce?.cancel();
+    _reconnect?.cancel();
     super.dispose();
   }
 
   void _connectSse() {
-    final api = ref.read(apiProvider);
-    if (api == null) return;
+    if (!mounted) return;
+    final ch = ref.read(eventsChannelProvider);
+    if (ch == null) return;
+    _reconnect?.cancel();
     try {
       _sse?.cancel();
     } catch (_) {}
-    _sse = api.eventsStream().listen((ev) {
+    _ch?.release();
+    _ch = ch;
+    _sse = ch.subscribe().listen((ev) {
       final e = ev as dynamic;
       if (e.event == 'state') {
         _debounce?.cancel();
@@ -78,15 +88,17 @@ class _TasksPageState extends ConsumerState<TasksPage> with SingleTickerProvider
         });
       }
     }, onError: (_) {
-      _sse = null;
-      Timer(const Duration(seconds: 8), () {
-        if (mounted) _connectSse();
-      });
+      _scheduleSseReconnect();
     }, onDone: () {
-      _sse = null;
-      Timer(const Duration(seconds: 8), () {
-        if (mounted) _connectSse();
-      });
+      _scheduleSseReconnect();
+    });
+  }
+
+  void _scheduleSseReconnect() {
+    if (!mounted) return;
+    _reconnect?.cancel();
+    _reconnect = Timer(const Duration(seconds: 8), () {
+      if (mounted) _connectSse();
     });
   }
 

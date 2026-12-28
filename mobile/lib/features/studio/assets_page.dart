@@ -420,7 +420,13 @@ class _AssetsBrowserPageState extends ConsumerState<AssetsBrowserPage> {
                           child: const Icon(Icons.play_circle_fill_rounded, color: AppColors.accent, size: 42),
                         )
                       else
-                        AuthImage(url: media?.asset(a.id) ?? '', headers: headers),
+                        AuthImage(
+                          url: media?.asset(a.id) ?? '',
+                          headers: headers,
+                          memCacheWidth: 480,
+                          cacheKey: authImageCacheKey(media?.origin ?? '', media?.asset(a.id) ?? ''),
+                          tapToRetry: true,
+                        ),
                       if (a.isVideo)
                         Positioned(
                           right: 6,

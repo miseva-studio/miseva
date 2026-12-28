@@ -269,6 +269,7 @@ _OWNER_ONLY = [
     (("POST", "PATCH", "PUT", "DELETE"), re.compile(r"^/api/settings(?:/|$)")),
     (("POST", "PATCH", "PUT", "DELETE"), re.compile(r"^/api/providers(?:/|$)")),
     (("POST",), re.compile(r"^/api/dispatch/rules$")),
+    (("POST",), re.compile(r"^/api/dispatch/fix$")),
     (("POST",), re.compile(r"^/api/tasks/clear$")),
     (("GET",), re.compile(r"^/api/backup/download/")),
     (("POST", "PATCH", "PUT", "DELETE"), re.compile(r"^/api/backup/(?:settings|run|restore)$")),

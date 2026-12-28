@@ -57,7 +57,12 @@ class _SpacePageState extends ConsumerState<SpacePage> {
 
   Future<void> _previewClean() async {
     final api = ref.read(apiProvider);
+    final perms = ref.read(permissionsProvider);
     if (api == null) return;
+    if (!perms.isOwner) {
+      p4Toast(context, '仅机主可执行空间清理（当前角色：${perms.label}）');
+      return;
+    }
     setState(() => _scanning = true);
     try {
       final r = await api.p4SpaceScan(); // 只读预演：扫描可清理项（不删除任何文件）
@@ -160,6 +165,7 @@ class _SpacePageState extends ConsumerState<SpacePage> {
 
   @override
   Widget build(BuildContext context) {
+    final perms = ref.watch(permissionsProvider);
     final st = _status ?? const <String, dynamic>{};
     final disk = asMap(st['disk']);
     final tops = asMapList(st['tops']);
@@ -178,6 +184,7 @@ class _SpacePageState extends ConsumerState<SpacePage> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 40),
           children: [
+            if (!perms.isOwner) const Padding(padding: EdgeInsets.only(bottom: 8), child: P4Banner('当前角色只读：空间清理（删除孤儿文件 / 缩略图缓存）仅机主可执行；扫描预览只读')),
             if (_err.isNotEmpty) P4ErrorBox(_err, onRetry: _load),
             if (_loading)
               const Padding(padding: EdgeInsets.symmetric(vertical: 30), child: Center(child: CircularProgressIndicator(strokeWidth: 2.2)))
@@ -232,9 +239,9 @@ class _SpacePageState extends ConsumerState<SpacePage> {
                 ),
                 const SizedBox(height: 10),
                 FilledButton.icon(
-                  onPressed: (_scanning || _cleaning) ? null : _previewClean,
+                  onPressed: (perms.isOwner && !(_scanning || _cleaning)) ? _previewClean : null,
                   icon: (_scanning || _cleaning) ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.cleaning_services_outlined, size: 18),
-                  label: Text(_scanning ? '正在扫描…' : '扫描可清理文件'),
+                  label: Text(!perms.isOwner ? '仅机主可清理' : (_scanning ? '正在扫描…' : '扫描可清理文件')),
                 ),
               ]),
             ],

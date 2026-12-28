@@ -8,6 +8,7 @@ import '../../app/app_state.dart';
 import '../../app/theme.dart';
 import '../../core/models/models.dart';
 import '../../core/network/api_client.dart';
+import '../../core/network/events_channel.dart';
 import '../shared/widgets.dart';
 
 class HomePage extends ConsumerStatefulWidget {
@@ -22,6 +23,7 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
   String _err = '';
   bool _loading = true;
   StreamSubscription<dynamic>? _sse;
+  EventsChannel? _ch;
   Timer? _debounce;
   Timer? _bgTimer;
   Timer? _reconnect;
@@ -41,6 +43,8 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
     _disposed = true;
     WidgetsBinding.instance.removeObserver(this);
     _sse?.cancel();
+    _ch?.release();
+    _ch = null;
     _debounce?.cancel();
     _bgTimer?.cancel();
     _reconnect?.cancel();
@@ -67,19 +71,23 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
   }
 
   void _connectSse() {
-    if (_disposed || _paused) return;
-    final api = ref.read(apiProvider);
-    if (api == null) return;
+    if (_disposed || _paused || !mounted) return;
+    final ch = ref.read(eventsChannelProvider);
+    if (ch == null) return;
     _reconnect?.cancel();
     try {
       _sse?.cancel();
     } catch (_) {}
-    _sse = api.eventsStream().listen(
+    _ch?.release();
+    _ch = ch;
+    _sse = ch.subscribe().listen(
       (ev) {
         final e = ev as dynamic;
         if (e.event == 'state') {
           _debounce?.cancel();
-          _debounce = Timer(const Duration(milliseconds: 300), _load);
+          _debounce = Timer(const Duration(milliseconds: 300), () {
+            if (mounted && !_disposed) _load();
+          });
         }
       },
       onError: (_) => _scheduleReconnect(),
@@ -131,7 +139,13 @@ class _HomePageState extends ConsumerState<HomePage> with WidgetsBindingObserver
               child: const Text('M', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: Colors.white)),
             ),
             const SizedBox(width: 8),
-            Text((_data?.instanceName ?? session?.instanceName ?? '觅映')),
+            Expanded(
+              child: Text(
+                (_data?.instanceName ?? session?.instanceName ?? '觅映'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
           ],
         ),
         actions: [
@@ -271,23 +285,31 @@ class _StatusCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                decoration: BoxDecoration(color: (d.comfyOnline ? AppColors.ok : AppColors.danger).withValues(alpha: 0.18), borderRadius: BorderRadius.circular(999)),
-                child: Row(children: [
-                  Container(width: 7, height: 7, decoration: BoxDecoration(color: d.comfyOnline ? AppColors.ok : AppColors.danger, shape: BoxShape.circle)),
-                  const SizedBox(width: 5),
-                  Text(d.comfyOnline ? 'ComfyUI 在线' : 'ComfyUI 离线', style: TextStyle(fontSize: 11.5, color: d.comfyOnline ? AppColors.ok : AppColors.danger, fontWeight: FontWeight.w700)),
-                ]),
-              ),
-              const SizedBox(width: 8),
-              if (d.dispatchPaused)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(color: AppColors.warn.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(999)),
-                  child: const Text('调度已暂停', style: TextStyle(fontSize: 11.5, color: AppColors.warn, fontWeight: FontWeight.w700)),
+              Expanded(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                      decoration: BoxDecoration(color: (d.comfyOnline ? AppColors.ok : AppColors.danger).withValues(alpha: 0.18), borderRadius: BorderRadius.circular(999)),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Container(width: 7, height: 7, decoration: BoxDecoration(color: d.comfyOnline ? AppColors.ok : AppColors.danger, shape: BoxShape.circle)),
+                        const SizedBox(width: 5),
+                        Text(d.comfyOnline ? 'ComfyUI 在线' : 'ComfyUI 离线', style: TextStyle(fontSize: 11.5, color: d.comfyOnline ? AppColors.ok : AppColors.danger, fontWeight: FontWeight.w700)),
+                      ]),
+                    ),
+                    if (d.dispatchPaused)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(color: AppColors.warn.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(999)),
+                        child: const Text('调度已暂停', style: TextStyle(fontSize: 11.5, color: AppColors.warn, fontWeight: FontWeight.w700)),
+                      ),
+                  ],
                 ),
-              const Spacer(),
+              ),
+              const SizedBox(width: 6),
               Text(d.version.isEmpty ? '' : 'v${d.version}', style: const TextStyle(fontSize: 11, color: AppColors.muted)),
             ],
           ),
@@ -341,14 +363,18 @@ class _QuickGrid extends StatelessWidget {
       (icon: Icons.movie_creation_rounded, label: '视频工坊', onTap: () => context.go('/studio/video'), color: AppColors.ok),
       (icon: Icons.person_rounded, label: '我的设备', onTap: () => context.go('/me'), color: AppColors.muted),
     ];
-    return GridView.count(
-      crossAxisCount: 4,
+    return GridView.builder(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
-      mainAxisSpacing: 10,
-      crossAxisSpacing: 10,
-      childAspectRatio: 0.92,
-      children: items.map((it) {
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 4,
+        mainAxisSpacing: 10,
+        crossAxisSpacing: 10,
+        mainAxisExtent: 96,
+      ),
+      itemCount: items.length,
+      itemBuilder: (context, index) {
+        final it = items[index];
         return Material(
           color: AppColors.card,
           borderRadius: BorderRadius.circular(AppColors.radiusNormal),
@@ -374,7 +400,7 @@ class _QuickGrid extends StatelessWidget {
             ),
           ),
         );
-      }).toList(),
+      },
     );
   }
 }

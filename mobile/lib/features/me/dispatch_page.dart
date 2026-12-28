@@ -514,10 +514,13 @@ class _DispatchPageState extends ConsumerState<DispatchPage> {
       padding: const EdgeInsets.all(11),
       decoration: cardDecoration(),
       child: Row(children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-          decoration: BoxDecoration(color: (running ? AppColors.accent : AppColors.warn).withValues(alpha: 0.16), borderRadius: BorderRadius.circular(6)),
-          child: Text(asStr(t['type'], '任务'), style: TextStyle(fontSize: 11, color: running ? AppColors.accent : AppColors.warn, fontWeight: FontWeight.w700)),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 92),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+            decoration: BoxDecoration(color: (running ? AppColors.accent : AppColors.warn).withValues(alpha: 0.16), borderRadius: BorderRadius.circular(6)),
+            child: Text(asStr(t['type'], '任务'), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: running ? AppColors.accent : AppColors.warn, fontWeight: FontWeight.w700)),
+          ),
         ),
         const SizedBox(width: 9),
         Expanded(

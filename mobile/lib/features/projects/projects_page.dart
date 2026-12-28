@@ -155,17 +155,23 @@ class _ProjectsPageState extends ConsumerState<ProjectsPage> {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(
               children: [
-                for (final f in const [('all', '全部'), ('drama', '短剧'), ('mv', 'MV')])
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(f.$2),
-                      selected: _filter == f.$1,
-                      onSelected: (_) => setState(() => _filter = f.$1),
-                      selectedColor: AppColors.primary.withValues(alpha: 0.35),
-                    ),
+                Expanded(
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      for (final f in const [('all', '全部'), ('drama', '短剧'), ('mv', 'MV')])
+                        ChoiceChip(
+                          label: Text(f.$2),
+                          selected: _filter == f.$1,
+                          onSelected: (_) => setState(() => _filter = f.$1),
+                          selectedColor: AppColors.primary.withValues(alpha: 0.35),
+                        ),
+                    ],
                   ),
-                const Spacer(),
+                ),
+                const SizedBox(width: 6),
                 Text('${_items.length} 个项目', style: const TextStyle(fontSize: 11.5, color: AppColors.muted)),
               ],
             ),
@@ -229,7 +235,13 @@ class _ProjectsPageState extends ConsumerState<ProjectsPage> {
                                                   width: 72,
                                                   height: 72,
                                                   child: coverUrl.isNotEmpty
-                                                      ? AuthImage(url: coverUrl, headers: media?.headers ?? const {})
+                                                      ? AuthImage(
+                                                          url: coverUrl,
+                                                          headers: media?.headers ?? const {},
+                                                          memCacheWidth: 240,
+                                                          cacheKey: authImageCacheKey(media?.origin ?? '', coverUrl),
+                                                          tapToRetry: true,
+                                                        )
                                                       : Container(
                                                           decoration: const BoxDecoration(gradient: AppColors.brandGradient),
                                                           child: Icon(p.kind == 'mv' ? Icons.music_note_rounded : Icons.movie_filter_rounded, color: Colors.white),

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/media/media_url.dart';
 import '../core/models/models.dart';
 import '../core/network/api_client.dart';
+import '../core/network/events_channel.dart';
 import '../core/permissions/permissions.dart';
 import '../core/storage/session_store.dart';
 
@@ -62,6 +63,9 @@ class AppState {
 class AppController extends Notifier<AppState> {
   Timer? _hb;
   int _failCount = 0;
+
+  /// 并发 401 去重：首页/详情页并发多个请求同时 401 时，清理与跳转只执行一次
+  bool _handlingUnauthorized = false;
 
   SessionStore get _store => ref.read(sessionStoreProvider);
 
@@ -139,10 +143,13 @@ class AppController extends Notifier<AppState> {
     if (state.notice != null) state = state.copyWith(clearNotice: true);
   }
 
-  /// API 层统一回调：401 清 Token 跳回配对页；402 触发预算弹窗
+  /// API 层统一回调：401 清 Token 跳回配对页（幂等，并发只处理一次）；402 触发预算弹窗
   void handleAuth(int status, String detail) {
     if (status == 401) {
-      _kick('登录已失效：$detail');
+      if (_handlingUnauthorized) return;
+      if (state.session == null) return;
+      _handlingUnauthorized = true;
+      _kick('登录已失效：$detail').whenComplete(() => _handlingUnauthorized = false);
     } else if (status == 402) {
       state = state.copyWith(paymentTick: state.paymentTick + 1);
     }
@@ -153,6 +160,7 @@ class AppController extends Notifier<AppState> {
     if (s == null) return;
     _hb?.cancel();
     await _store.removeSession(s.origin);
+    if (state.session?.origin != s.origin) return;
     state = AppState(session: null, booting: false, notice: reason.isNotEmpty ? reason : '登录已失效，请重新扫码配对');
   }
 
@@ -215,4 +223,14 @@ final mediaProvider = Provider<MediaUrlResolver?>((ref) {
 final permissionsProvider = Provider<Permissions>((ref) {
   final s = ref.watch(appControllerProvider.select((v) => v.session));
   return Permissions(s?.role ?? Permissions.viewer, s?.scopes ?? const {});
+});
+
+/// 当前实例共享的 `/api/events` 事件通道（同一实例只保留一条活跃底层订阅）。
+/// 切换实例 / 退出登录时旧通道自动 dispose 关闭。
+final eventsChannelProvider = Provider<EventsChannel?>((ref) {
+  final s = ref.watch(appControllerProvider.select((v) => v.session));
+  if (s == null) return null;
+  final ch = EventsChannel(ApiClient(origin: s.origin, token: s.token));
+  ref.onDispose(ch.dispose);
+  return ch;
 });

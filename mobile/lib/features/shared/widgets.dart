@@ -6,6 +6,12 @@ import 'package:video_player/video_player.dart';
 
 import '../../app/theme.dart';
 
+/// 图片缓存 key：带实例标识，避免不同实例相同相对路径命中旧实例的内存/磁盘缓存（串图）。
+String authImageCacheKey(String instanceKey, String url) {
+  final k = instanceKey.trim().isEmpty ? 'default' : instanceKey.trim();
+  return '$k|$url';
+}
+
 /// 带鉴权 Header 的网络图片（漏带 Header 在 strict 模式会黑屏）
 class AuthImage extends StatelessWidget {
   final String url;
@@ -15,25 +21,48 @@ class AuthImage extends StatelessWidget {
   final double? height;
   final double radius;
 
-  const AuthImage({super.key, required this.url, this.headers = const {}, this.fit = BoxFit.cover, this.width, this.height, this.radius = 0});
+  /// 列表/卡片缩略图解码宽度上限（px，按 逻辑尺寸 × devicePixelRatio 向上取整）；null 表示按原图解码（全屏大图用）。
+  final int? memCacheWidth;
+
+  /// 自定义缓存 key（建议带实例标识，见 [authImageCacheKey]）；null 时由 CachedNetworkImage 按 URL 生成。
+  final String? cacheKey;
+
+  /// 加载失败时是否可点击重试（重新拉取）。
+  final bool tapToRetry;
+
+  const AuthImage({
+    super.key,
+    required this.url,
+    this.headers = const {},
+    this.fit = BoxFit.cover,
+    this.width,
+    this.height,
+    this.radius = 0,
+    this.memCacheWidth,
+    this.cacheKey,
+    this.tapToRetry = false,
+  });
+
+  int? get _decodeWidth {
+    final w = memCacheWidth;
+    if (w == null || w <= 0) return null;
+    return w;
+  }
 
   @override
   Widget build(BuildContext context) {
     final child = url.trim().isEmpty
         ? _placeholder()
-        : CachedNetworkImage(
-            imageUrl: url,
-            httpHeaders: headers,
+        : _RetryableImage(
+            url: url,
+            headers: headers,
             fit: fit,
             width: width,
             height: height,
-            fadeInDuration: const Duration(milliseconds: 120),
-            placeholder: (_, __) => _placeholder(),
-            errorWidget: (_, __, ___) => Container(
-              color: AppColors.cardAlt,
-              alignment: Alignment.center,
-              child: const Icon(Icons.broken_image_outlined, color: AppColors.muted, size: 26),
-            ),
+            memCacheWidth: _decodeWidth,
+            cacheKey: cacheKey,
+            tapToRetry: tapToRetry,
+            placeholder: _placeholder,
           );
     if (radius > 0) {
       return ClipRRect(borderRadius: BorderRadius.circular(radius), child: child);
@@ -48,6 +77,103 @@ class AuthImage extends StatelessWidget {
         alignment: Alignment.center,
         child: const Icon(Icons.image_outlined, color: AppColors.muted, size: 26),
       );
+}
+
+class _RetryableImage extends StatefulWidget {
+  final String url;
+  final Map<String, String> headers;
+  final BoxFit fit;
+  final double? width;
+  final double? height;
+  final int? memCacheWidth;
+  final String? cacheKey;
+  final bool tapToRetry;
+  final Widget Function() placeholder;
+
+  const _RetryableImage({
+    required this.url,
+    required this.headers,
+    required this.fit,
+    required this.width,
+    required this.height,
+    required this.memCacheWidth,
+    required this.cacheKey,
+    required this.tapToRetry,
+    required this.placeholder,
+  });
+
+  @override
+  State<_RetryableImage> createState() => _RetryableImageState();
+}
+
+class _RetryableImageState extends State<_RetryableImage> {
+  bool _failed = false;
+  int _attempt = 0;
+
+  @override
+  void didUpdateWidget(covariant _RetryableImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.url != widget.url || oldWidget.cacheKey != widget.cacheKey) {
+      _failed = false;
+      _attempt = 0;
+    }
+  }
+
+  Future<void> _retry() async {
+    if (!widget.tapToRetry || _failed == false) return;
+    // 只清理本次缓存 key（含重试序号）后重拉，不无限自动重试，不刷爆日志
+    final key = _resolvedKey;
+    try {
+      await CachedNetworkImage.evictFromCache(key);
+    } catch (_) {}
+    if (mounted) {
+      setState(() {
+        _failed = false;
+        _attempt++;
+      });
+    }
+  }
+
+  String get _resolvedKey => widget.cacheKey == null || widget.cacheKey!.isEmpty
+      ? (widget.memCacheWidth == null ? widget.url : '${widget.url}#w${widget.memCacheWidth}')
+      : (widget.memCacheWidth == null ? widget.cacheKey! : '${widget.cacheKey!}#w${widget.memCacheWidth}');
+
+  @override
+  Widget build(BuildContext context) {
+    final url = _attempt > 0 ? '${widget.url}' : widget.url;
+    final img = CachedNetworkImage(
+      imageUrl: url,
+      cacheKey: _attempt > 0 ? '${_resolvedKey}#r$_attempt' : _resolvedKey,
+      httpHeaders: widget.headers,
+      fit: widget.fit,
+      width: widget.width,
+      height: widget.height,
+      memCacheWidth: widget.memCacheWidth,
+      maxWidthDiskCache: widget.memCacheWidth,
+      fadeInDuration: const Duration(milliseconds: 120),
+      placeholder: (_, __) => widget.placeholder(),
+      errorWidget: (_, __, ___) {
+        if (!_failed) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && !_failed) setState(() => _failed = true);
+          });
+        }
+        final box = Container(
+          width: widget.width,
+          height: widget.height,
+          color: AppColors.cardAlt,
+          alignment: Alignment.center,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.broken_image_outlined, color: AppColors.muted, size: 26),
+            if (widget.tapToRetry) const Text('点击重试', style: TextStyle(fontSize: 10.5, color: AppColors.muted)),
+          ]),
+        );
+        if (!widget.tapToRetry) return box;
+        return GestureDetector(behavior: HitTestBehavior.opaque, onTap: _retry, child: box);
+      },
+    );
+    return img;
+  }
 }
 
 /// 原生视频播放器：暂停 / 拖动进度条 / 全屏横屏 / 静音，支持 httpHeaders 与 HTTP Range 拖动
@@ -76,6 +202,7 @@ class VideoCard extends StatefulWidget {
 class _VideoCardState extends State<VideoCard> {
   VideoPlayerController? _ctrl;
   bool _init = false;
+  bool _disposed = false;
   String _err = '';
   bool _muted = false;
 
@@ -88,29 +215,69 @@ class _VideoCardState extends State<VideoCard> {
   Future<void> _open() async {
     final url = widget.url.trim();
     if (url.isEmpty) return;
+    VideoPlayerController? c;
     try {
-      final c = VideoPlayerController.networkUrl(Uri.parse(url), httpHeaders: widget.headers);
+      c = VideoPlayerController.networkUrl(Uri.parse(url), httpHeaders: widget.headers);
+      if (_disposed) {
+        // 初始化前页面已销毁：直接释放，不保留后台解码的播放器
+        await c.dispose();
+        return;
+      }
       _ctrl = c;
       await c.initialize();
+      // 异步初始化期间页面可能已销毁：必须立即 dispose 刚建好的 controller（防止泄漏）
+      if (!mounted || _disposed) {
+        try {
+          await c.dispose();
+        } catch (_) {}
+        if (_ctrl == c) _ctrl = null;
+        return;
+      }
       await c.setLooping(false);
+      if (!mounted || _disposed) {
+        try {
+          await c.dispose();
+        } catch (_) {}
+        if (_ctrl == c) _ctrl = null;
+        return;
+      }
       if (widget.autoPlay) await c.play();
-      if (mounted) {
+      if (mounted && !_disposed) {
         setState(() => _init = true);
         c.addListener(_tick);
       }
     } catch (e) {
-      if (mounted) setState(() => _err = '视频加载失败');
+      if (!mounted || _disposed) {
+        try {
+          await c?.dispose();
+        } catch (_) {}
+        return;
+      }
+      setState(() => _err = '视频加载失败');
     }
   }
 
   void _tick() {
-    if (mounted) setState(() {});
+    if (mounted && !_disposed) setState(() {});
   }
 
   @override
   void dispose() {
-    _ctrl?.removeListener(_tick);
-    _ctrl?.dispose();
+    _disposed = true;
+    final c = _ctrl;
+    _ctrl = null;
+    if (c != null) {
+      try {
+        c.removeListener(_tick);
+      } catch (_) {}
+      // 先 pause 再 dispose，避免后台仍解码/出声
+      try {
+        if (c.value.isPlaying) c.pause();
+      } catch (_) {}
+      try {
+        c.dispose();
+      } catch (_) {}
+    }
     super.dispose();
   }
 

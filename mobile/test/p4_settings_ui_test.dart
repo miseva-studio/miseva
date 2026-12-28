@@ -191,7 +191,10 @@ void main() {
   testWidgets('空间清理：预演清单 → 未确认不发清理请求；确认后才调用一次', (tester) async {
     final fake = _FakeSpaceApi();
     await tester.pumpWidget(ProviderScope(
-      overrides: [apiProvider.overrideWithValue(fake)],
+      overrides: [
+        apiProvider.overrideWithValue(fake),
+        permissionsProvider.overrideWithValue(const Permissions(Permissions.owner)),
+      ],
       child: const MaterialApp(home: SpacePage()),
     ));
     await tester.pumpAndSettle();

@@ -57,16 +57,19 @@ class P4Card extends StatelessWidget {
       width: double.infinity,
       padding: padding,
       decoration: cardDecoration(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (title != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 6, bottom: 4),
-              child: Text(title!, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.text)),
-            ),
-          ...children,
-        ],
+      child: Material(
+        color: Colors.transparent,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (title != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6, bottom: 4),
+                child: Text(title!, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.text)),
+              ),
+            ...children,
+          ],
+        ),
       ),
     );
   }
@@ -176,7 +179,7 @@ class P4Banner extends StatelessWidget {
   final String text;
   final Color color;
   final IconData icon;
-  P4Banner(this.text, {super.key, this.color = AppColors.warn, this.icon = Icons.warning_amber_rounded});
+  const P4Banner(this.text, {super.key, this.color = AppColors.warn, this.icon = Icons.warning_amber_rounded});
 
   @override
   Widget build(BuildContext context) => Container(
