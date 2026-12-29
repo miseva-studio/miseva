@@ -379,3 +379,44 @@ body.light .fx-bcard.hero .pill,
 body.light .fx-bcard.hero .tag-pill,
 .fx-bcard.hero .pill { color: #fff !important; background: rgba(255,255,255,.22) !important; }
 body.light .fx-bcard.hero .fx-chip, .fx-bcard.hero .fx-chip { color: #ffffff !important; background: rgba(108,124,255,0.22) !important; }
+
+
+/* ==========================================================================
+   定稿版：电影海报巨幕 + 3D 立体书占位（移除方案切换与经典原版）
+   字体防变形：hover 不做任何作用于卡片/文字/封面的位移、缩放、旋转、变色
+   ========================================================================== */
+.fx-cine-card, .fx-cine-card:hover {
+  transform: none !important;
+  transition: border-color .25s ease, box-shadow .25s ease !important;
+}
+.fx-cine-card:hover .fx-cine-cover { transform: none !important; }
+.fx-cine-new, .fx-cine-new:hover { transform: none !important; }
+.fx-cine-enter, .fx-cine-card:hover .fx-cine-enter {
+  color: #ffffff !important;
+  background: linear-gradient(135deg, rgba(108,124,255,0.85), rgba(168,85,247,0.85)) !important;
+  border-color: transparent !important;
+  box-shadow: 0 4px 14px rgba(108,124,255,0.25) !important;
+  transition: box-shadow .25s ease !important;
+}
+
+.fx-3d-bookbox { position: relative; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; perspective: 800px; }
+.fx-3d-book {
+  position: relative; width: 88px; height: 122px; transform-style: preserve-3d;
+  transform: perspective(800px) rotateY(-19deg) rotateX(4deg);
+}
+.fx-3d-spine { position: absolute; inset: 0; border-radius: 5px 8px 8px 5px; background: linear-gradient(90deg, #1e2752, #4353a6); transform: translateZ(-10px) translateX(5px); }
+.fx-3d-pages { position: absolute; inset: 2px 0 2px 0; border-radius: 3px 6px 6px 3px; background: repeating-linear-gradient(90deg, #d9dfef 0 1px, #f2f5fc 1px 2px); transform: translateZ(-5px) translateX(6px); box-shadow: 0 10px 20px rgba(0,0,0,0.35); }
+.fx-3d-face {
+  position: absolute; inset: 0; border-radius: 5px 8px 8px 5px; overflow: hidden;
+  background: linear-gradient(155deg, #465ec4 0%, #273782 58%, #1c2966 100%);
+  transform: translateZ(5px); box-shadow: 0 12px 24px rgba(0,0,0,0.42), inset 0 0 0 1px rgba(255,255,255,0.1);
+}
+.fx-3d-face::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 10px; z-index: 2; background: linear-gradient(90deg, rgba(0,0,0,0.38), rgba(255,255,255,0.12) 55%, transparent); pointer-events: none; }
+.fx-3d-nocover { width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 8px; padding: 10px 8px 8px 15px; text-align: center; color: #fff; }
+.fx-3d-nocover .fx-vbook-frame { display: flex; align-items: center; justify-content: center; padding: 6px 6px; border: 1px solid rgba(255,255,255,0.26); border-radius: 3px; background: rgba(12,20,52,0.22); font-style: normal; }
+.fx-3d-nocover .fx-vchars { gap: 1px; }
+.fx-3d-nocover .fx-vchars span { font-size: 12px; line-height: 1.2; }
+.fx-3d-nocover > span { font-size: 6px; letter-spacing: 1.5px; opacity: .55; color: #fff; }
+.fx-3d-sheen { position: absolute; inset: 0; z-index: 3; background: linear-gradient(115deg, transparent 30%, rgba(255,255,255,0.32) 48%, transparent 62%); transform: translateX(-130%); transition: transform .75s ease; pointer-events: none; }
+.fx-cine-card:hover .fx-3d-sheen { transform: translateX(130%); }
+.fx-3d-kind { position: absolute; top: 8px; left: -6px; z-index: 6; font-size: 9px; font-weight: 800; color: #fff; background: linear-gradient(135deg, #6c7cff, #a855f7); padding: 2px 7px; border-radius: 5px 6px 6px 0; box-shadow: 0 4px 10px rgba(0,0,0,0.3); transform: translateZ(15px); }

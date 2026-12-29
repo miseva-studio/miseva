@@ -1,41 +1,250 @@
-import React, { useState } from 'react'
-import ClassicFeed from './HomeFeedClassic.jsx'
-import HomeFeedPro, { LAYOUT_OPTIONS } from './HomeFeedPro.jsx'
+import React, { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { FEED_TABS } from '../homeConstants.js'
+import { post, patch, del } from '../api.js'
+import { uiTypeConfirm } from '../ui.js'
 import '../homeFeedPro.css'
 
-const STORAGE_KEY = 'aistudio_home_feed_layout'
-
-export default function HomeFeed(P) {
-  const [layout, setLayout] = useState(() => {
-    try { return localStorage.getItem(STORAGE_KEY) || 'cinema' } catch (e) { return 'cinema' }
+function readCover(file) {
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader()
+    fr.onerror = () => reject(new Error('读取图片失败'))
+    fr.onload = () => {
+      const img = new Image()
+      img.onerror = () => reject(new Error('图片解析失败'))
+      img.onload = () => {
+        const max = 1200
+        let w = img.width, h = img.height
+        if (Math.max(w, h) > max) { const k = max / Math.max(w, h); w = Math.round(w * k); h = Math.round(h * k) }
+        const cv = document.createElement('canvas')
+        cv.width = w; cv.height = h
+        cv.getContext('2d').drawImage(img, 0, 0, w, h)
+        resolve(cv.toDataURL('image/jpeg', 0.9))
+      }
+      img.src = fr.result
+    }
+    fr.readAsDataURL(file)
   })
-  const change = (v) => {
-    setLayout(v)
-    try { localStorage.setItem(STORAGE_KEY, v) } catch (e) {}
+}
+
+/* 右上角更多菜单（Portal 到 body，fixed 定位不被卡片圆角裁切；接口逻辑与原版一致） */
+function CardMenu({ p, menuId, setMenuId, onPickCover, onTogglePin, onClearCover, onDelete }) {
+  const open = menuId === p.id
+  const [pos, setPos] = useState({ top: 0, left: 0 })
+  const btnRef = useRef(null)
+  const openMenu = (e) => {
+    e.stopPropagation()
+    if (open) { setMenuId(''); return }
+    const r = e.currentTarget.getBoundingClientRect()
+    setPos({ top: Math.min(r.bottom + 6, window.innerHeight - 185), left: Math.min(r.right - 152, window.innerWidth - 164) })
+    setMenuId(p.id)
   }
   return (
     <>
-      {layout === 'classic' ? (
-        <div className="fx-classic-wrap">
-          <FeedSwitchBadge layout={layout} onChange={change} />
-          <ClassicFeed {...P} />
-        </div>
-      ) : (
-        <HomeFeedPro layout={layout} onLayoutChange={change} {...P} />
+      <button type="button" ref={btnRef} className={'fx-menu-btn fx-menu-btn-ui' + (open ? ' on' : '')} title="更多操作" onClick={openMenu}>⋯</button>
+      {open && createPortal(
+        <div className="fx-menu" style={{ top: pos.top, left: pos.left }} onClick={e => e.stopPropagation()} onMouseDown={e => e.stopPropagation()}>
+          <button type="button" className="fx-mi" onClick={e => { e.stopPropagation(); onTogglePin(p) }}>{p.pinned ? '取消置顶' : '置顶项目'}</button>
+          <button type="button" className="fx-mi" onClick={e => { e.stopPropagation(); onPickCover(e, p) }}>{p.cover ? '修改封面' : '上传封面'}</button>
+          {p.cover && <button type="button" className="fx-mi danger" onClick={e => { e.stopPropagation(); onClearCover(p) }}>删除封面</button>}
+          <button type="button" className="fx-mi danger" onClick={e => { e.stopPropagation(); onDelete(p) }}>{p.kind === 'novel' ? '删除小说' : '删除剧本'}</button>
+        </div>, document.body
       )}
     </>
   )
 }
 
-function FeedSwitchBadge({ onChange }) {
+function MetaPills({ p }) {
+  const items = []
+  if (p.scripts) items.push(<span key="s"><b>{p.scripts}</b> 集</span>)
+  if (p.shots) items.push(<span key="j"><b>{p.shots}</b> 镜头</span>)
+  if (p.assets) items.push(<span key="a"><b>{p.assets}</b> 素材</span>)
+  if (!items.length) items.push(<span key="empty">待创作</span>)
+  return <div className="fx-meta-pills">{items}</div>
+}
+
+function VerticalTitle({ name }) {
+  const raw = String(name || '未命名项目').split(/[（(]/)[0].trim() || '未命名项目'
+  const chars = raw.slice(0, 8).split('')
+  return <div className="fx-vchars">{chars.map((ch, i) => <span key={i}>{ch}</span>)}</div>
+}
+
+export default function HomeFeed(P) {
+  const { filtered, q, setQ, setTab, tab, projects = [], pid, setProject, now, openWizard } = P
+  const [busy, setBusy] = useState('')
+  const [menuId, setMenuId] = useState('')
+  const upRef = useRef(null)
+  const upPid = useRef('')
+
+  useEffect(() => {
+    if (!menuId) return
+    const h = (e) => { if (!(e.target.closest && e.target.closest('.fx-menu, .fx-menu-btn-ui'))) setMenuId('') }
+    document.addEventListener('mousedown', h)
+    return () => document.removeEventListener('mousedown', h)
+  }, [menuId])
+
+  const isProj = tab === 'projects'
+  const kw = q.trim().toLowerCase()
+  const projList = isProj ? projects.filter(p => !kw || (p.name || '').toLowerCase().includes(kw)) : []
+  const list = isProj ? projList : filtered
+
+  const sumField = (f) => projects.reduce((acc, p) => acc + (Number(p[f]) || 0), 0)
+
+  const pickCover = (e, p) => {
+    e.stopPropagation()
+    setMenuId('')
+    upPid.current = p.id
+    upRef.current?.click()
+  }
+  const onCoverFile = async (e) => {
+    const f = (e.target.files || [])[0]
+    e.target.value = ''
+    if (!f || !upPid.current) return
+    setBusy(upPid.current)
+    try {
+      const data = await readCover(f)
+      const r = await post('/api/uploads/image', { data, name: f.name || 'cover.jpg' })
+      if (r && r.url) {
+        await patch('/api/projects/' + encodeURIComponent(upPid.current), { cover: r.url })
+        now && now()
+      }
+    } catch (err) {}
+    setBusy('')
+  }
+  const togglePin = async (p) => {
+    setMenuId('')
+    try { await patch('/api/projects/' + encodeURIComponent(p.id), { pinned: p.pinned ? 0 : 1 }); now && now() } catch (err) {}
+  }
+  const clearCover = async (p) => {
+    setMenuId('')
+    try { await patch('/api/projects/' + encodeURIComponent(p.id), { cover: '' }); now && now() } catch (err) {}
+  }
+  const openProject = (p) => {
+    if (setProject) setProject(p.id)
+    location.hash = '#/project?mod=script'
+  }
+  const delProject = async (p) => {
+    setMenuId('')
+    const label = p.kind === 'novel' ? '删除小说' : '删除剧本'
+    const pname = p.name || '未命名项目'
+    const ok = await uiTypeConfirm(`确定彻底${label}「${pname}」吗？关联项目库（文档 / 文件夹 / 历史版本）、剧本 / 分镜 / 素材文件 / 画布 / 任务，以及该项目和关联项目库的全部会话记录与消息将一并删除，不可恢复。`, pname, label)
+    if (!ok) return
+    try {
+      const r = await del(`/api/projects/${encodeURIComponent(p.id)}?confirm_name=${encodeURIComponent(pname)}`)
+      const killed = (r && r.deleted_kb_ids) || []
+      try {
+        const curKb = localStorage.getItem('aistudio_chat_kb') || ''
+        if (curKb && killed.includes(curKb)) localStorage.removeItem('aistudio_chat_kb')
+      } catch (e) {}
+      if (pid === p.id && setProject) setProject('')
+      now && now()
+    } catch (err) { alert('删除失败：' + (err.message || err)) }
+  }
+
+  const renderMediaGrid = () => (
+    <div className="fx-media-grid">
+      {filtered.map(a => (
+        <div className="fx-media-card" key={a.id} onClick={() => window.open(a.url, '_blank')}>
+          <div className="fx-media-art">
+            {(a.kind || 'image') === 'image' && <img src={a.url} loading="lazy" alt="" />}
+            {a.kind === 'video' && <video src={a.url} muted preload="metadata" />}
+            {a.kind === 'audio' && <div className="fx-media-audio">♪</div>}
+          </div>
+          <div className="fx-media-cap"><span>{a.prompt || a.name || '作品'}</span><i>↗</i></div>
+        </div>
+      ))}
+      {!filtered.length && (
+        <div className="fx-empty">
+          <div className="fx-empty-ic">✦</div>
+          <div className="fx-empty-t">还没有作品</div>
+          <div className="fx-empty-s">在上方输入框写下第一句提示词，点发送按钮生成</div>
+        </div>
+      )}
+    </div>
+  )
+
+
   return (
-    <div className="fx-classic-bar">
-      <span>当前为经典原版样式</span>
-      <div className="fx-classic-btns">
-        {LAYOUT_OPTIONS.filter(o => o.key !== 'classic').map(o => (
-          <button type="button" key={o.key} onClick={() => onChange(o.key)}>{o.short}</button>
-        ))}
+    <div className="fx-root fx-cinema">
+      <input ref={upRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={onCoverFile} />
+      <div className="fx-toolbar">
+        <div className="fx-tabs">
+          {FEED_TABS.map(([k, label]) => (
+            <button type="button" key={k} className={'fx-tab' + (tab === k ? ' active' : '')} onClick={() => setTab(k)}>{label}</button>
+          ))}
+        </div>
+        <div className="fx-tools-r">
+          <div className="fx-search-wrap">
+            <span className="fx-search-ic">⌕</span>
+            <input className="fx-search" placeholder={isProj ? '搜索项目名称…' : '搜索作品 / 提示词…'} value={q} onChange={e => setQ(e.target.value)} />
+          </div>
+        </div>
       </div>
+
+      <div className="fx-section-bar">
+        <div className="fx-sec-title"><i />{isProj ? '最近项目' : '最近作品'}<span className="fx-count">{list.length}</span></div>
+        <div className="fx-sec-hint">悬停查看光影 · 点击右上角 ⋯ 管理封面与置顶</div>
+      </div>
+
+      {isProj ? (
+        <div className="fx-cinema-grid">
+          {projList.map(p => (
+            <div className="fx-cine-card" key={p.id} onClick={() => openProject(p)}>
+              {p.cover && <div className="fx-cine-bg" style={{ backgroundImage: `url("${p.cover}")` }} />}
+              <div className="fx-cine-shade" />
+              <div className="fx-cine-top">
+                <div className="fx-cine-badges">
+                  <span className="fx-kind-badge">{p.kind === 'novel' ? '小说 IP' : '剧本项目'}</span>
+                  {p.pinned ? <span className="fx-pin-badge">置顶</span> : null}
+                </div>
+                <CardMenu p={p} menuId={menuId} setMenuId={setMenuId} onPickCover={pickCover} onTogglePin={togglePin} onClearCover={clearCover} onDelete={delProject} />
+              </div>
+              <div className="fx-cine-body">
+                <div className="fx-cine-stage">
+                  {busy === p.id ? (
+                    <div className="fx-cine-cover-ph">上传中…</div>
+                  ) : p.cover ? (
+                    <img className="fx-cine-cover" src={p.cover} alt={p.name || ''} loading="lazy" />
+                  ) : (
+                    <div className="fx-3d-bookbox">
+                      <div className="fx-3d-book">
+                        <div className="fx-3d-spine" />
+                        <div className="fx-3d-pages" />
+                        <div className="fx-3d-face">
+                          <div className="fx-3d-nocover">
+                            <i className="fx-vbook-frame"><VerticalTitle name={p.name} /></i>
+                            <span>MISEVA</span>
+                          </div>
+                          <div className="fx-3d-sheen" />
+                        </div>
+                        <span className="fx-3d-kind">{p.kind === 'novel' ? '小说' : '剧本'}</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+                <div className="fx-cine-info">
+                  <div className="fx-cine-name" title={p.name}>{p.name || '未命名项目'}</div>
+                  <MetaPills p={p} />
+                  <span className="fx-cine-enter">进入项目 <b>→</b></span>
+                </div>
+              </div>
+            </div>
+          ))}
+          {openWizard && !kw && (
+            <div className="fx-cine-new" onClick={openWizard} title="新建项目">
+              <div className="fx-new-inner cinema">
+                <div className="fx-new-orbit"><i /><b>＋</b></div>
+                <div className="fx-new-title">新建项目</div>
+                <div className="fx-new-sub">上传原文 · AI 编剧 · 整曲 MV · 续卷交接</div>
+                <div className="fx-new-pills"><span>原文</span><span>编剧</span><span>MV</span></div>
+              </div>
+            </div>
+          )}
+          {!projList.length && (
+            <div className="fx-empty wide"><div className="fx-empty-t">{kw ? '没有匹配的项目' : '还没有项目'}</div><div className="fx-empty-s">换个关键词试试，或点击下方新建项目</div></div>
+          )}
+        </div>
+      ) : renderMediaGrid()}
     </div>
   )
 }
