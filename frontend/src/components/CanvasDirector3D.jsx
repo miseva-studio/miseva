@@ -1783,7 +1783,7 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
   const [tlCharId, setTlCharId] = useState('')
   const tlData = d3GetTl(sc)
   const activeMoveSeg = tlData.camMoves.find(m => playT >= m.start && playT < m.end)
-  const tlTrackCharId = (tlCharId && curObjs.some(o => o.id === tlCharId && o.kind === 'character')) ? tlCharId : (selObj && selObj.kind === 'character' ? selObj.id : (curObjs.find(o => o.kind === 'character') || {}).id || '')
+  const tlTrackCharId = (tlCharId && curObjs.some(o => o.id === tlCharId && o.kind === 'character')) ? tlCharId : ((sel && sel.kind === 'object' && curObjs.some(o => o.id === sel.id && o.kind === 'character')) ? sel.id : (curObjs.find(o => o.kind === 'character') || {}).id || '')
   const tlTrackChar = curObjs.find(o => o.id === tlTrackCharId)
   const exitTlToFreeCam = (nextView) => {
     tlLiveRef.current = { ...tlLiveRef.current, playing: false, preview: false, camPreview: false }
