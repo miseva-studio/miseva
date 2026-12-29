@@ -43,7 +43,7 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
   const [mediaDraft, setMediaDraft] = useState({ music: { mode: 'follow', enabled: false, prompt: '', assetId: '' }, ambience: { mode: 'follow', enabled: false, prompt: '', assetId: '' } })
   const [projDraft, setProjDraft] = useState({ music: { enabled: false, prompt: '', assetId: '' }, ambience: { enabled: false, prompt: '', assetId: '' } })
   const [audioWfs, setAudioWfs] = useState({ music: [], ambience: [] })
-  const [wfSel, setWfSel] = useState({ music: '', ambience: '' })
+  const [wfSel, setWfSel] = useState(() => { try { return { music: localStorage.getItem('aistudio_audio_wf_music') || '', ambience: localStorage.getItem('aistudio_audio_wf_amb') || '' } } catch (e) { return { music: '', ambience: '' } } })
   const [ttsWfs, setTtsWfs] = useState([])
   const [ttsWf, setTtsWf] = useState('')
   const [genBusy, setGenBusy] = useState('')
@@ -167,13 +167,14 @@ export default function PostWorkbench({ pid, cur, shots = [], assets = [], pad2,
       const m = (r && r.music) || (r && r.workflows) || []
       const a = (r && r.ambience) || (r && r.workflows) || []
       setAudioWfs({ music: m, ambience: a })
-      setWfSel(s => ({ music: s.music || ((m[0] && m[0].id) || ''), ambience: s.ambience || ((a[0] && a[0].id) || '') }))
+      setWfSel(s => ({ music: (s.music && m.some(w => w.id === s.music)) ? s.music : ((m[0] && m[0].id) || ''), ambience: (s.ambience && a.some(w => w.id === s.ambience)) ? s.ambience : ((a[0] && a[0].id) || '') }))
     }).catch(() => {})
     get('/api/post/tts-workflows').then(r => {
       const list = (r && r.workflows) || []
       setTtsWfs(list)
       const pref = list.find(w => w.runnable && !/emo/i.test(w.id || '')) || list.find(w => w.runnable) || list[0]
-      setTtsWf(prev => prev || ((pref && pref.id) || ''))
+      const savedTts = (() => { try { return localStorage.getItem('aistudio_audio_wf_tts') || '' } catch (e) { return '' } })()
+      setTtsWf(prev => prev || (list.some(w => w.id === savedTts) ? savedTts : '') || ((pref && pref.id) || ''))
     }).catch(() => {})
     get('/api/post/subtitle/fonts').then(r => {
       setSubPresets((r && r.presets) || [])

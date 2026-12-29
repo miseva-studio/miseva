@@ -33,6 +33,8 @@ export const PRESETS = [
   { key: 'siliconflow-image', name: '硅基流动 · 图片生成', base_url: 'https://api.siliconflow.cn/v1', kind: 'image', model: 'Qwen/Qwen-Image', models: ['Qwen/Qwen-Image', 'black-forest-labs/FLUX.1-schnell', 'Kwai-Kolors/Kolors'], hint: '硅基流动 OpenAI 兼容图片接口：Qwen-Image、FLUX.1-schnell、Kolors 等；模型名以「拉取可用模型」为准。' },
   { key: 'zhipu-image', name: '智谱 · CogView', base_url: 'https://open.bigmodel.cn/api/paas/v4', kind: 'image', model: 'cogview-4-250304', models: ['cogview-4-250304', 'cogview-4-flash-250304'], hint: '智谱 CogView 4 图片生成接口（/images/generations）；模型名以控制台 / 拉取列表为准。' },
   { key: 'openai-asr', name: 'OpenAI 兼容 · 语音转文字（Whisper）', base_url: 'https://api.openai.com/v1', kind: 'audio', model: 'whisper-1', models: ['whisper-1', 'gpt-4o-transcribe', 'whisper-large-v3'], hint: '语音转文字接口（POST /audio/transcriptions，OpenAI 兼容）：用于后期工作台的「语音转写字幕（ASR）」。保存后自动作为 ASR 接口；也可用硅基流动等兼容端点（模型如 FunAudioLLM/SenseVoiceSmall / whisper-1）。' },
+  { key: 'siliconflow-asr', name: '硅基流动 · 语音转文字（SenseVoice）', base_url: 'https://api.siliconflow.cn/v1', kind: 'audio', model: 'FunAudioLLM/SenseVoiceSmall', models: ['FunAudioLLM/SenseVoiceSmall', 'TeleAI/TeleSpeechASR'], hint: '国内直连 · OpenAI 兼容 /audio/transcriptions 接口：SenseVoiceSmall 转写快、中文效果好，适合后期字幕批量转写；API Key 在硅基流动控制台创建。' },
+  { key: 'custom-audio', name: '自定义音频转写接口', base_url: '', kind: 'audio', model: 'whisper-1', hint: '任意 OpenAI 兼容 /audio/transcriptions 端点（自建 Whisper / FunASR 网关等）：填接口地址、API Key 和模型名后保存。' },
   { key: 'custom-image', name: '自定义图片接口', base_url: '', kind: 'image', hint: '其他 OpenAI 兼容图片接口（即梦 / 可灵 / 海螺中转、自建网关等）：填接口地址、Key 和模型后保存。' },
   { key: 'custom', name: '自定义', base_url: '' },
 ]
@@ -53,7 +55,7 @@ export const PURPOSES = [
 ]
 
 export default function ProviderManager({ providers, reloadProviders, settings, reloadSettings, mode = 'llm' }) {
-  const [form, setForm] = useState(EMPTY_FORM)
+  const [form, setForm] = useState(() => ({ ...EMPTY_FORM, kind: mode === 'audio' ? 'audio' : 'llm' }))
   const [fetched, setFetched] = useState([])
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState('')
@@ -72,8 +74,9 @@ export default function ProviderManager({ providers, reloadProviders, settings, 
         out.push({ key: 'saved-' + p.id, name: p.name, base_url: p.base_url, kind: p.kind || 'llm', saved: p })
       }
     }
-    const want = mode === 'video' ? 'video' : mode === 'image' ? 'image' : 'llm'
-    return out.slice().sort((a, b) => ((a.kind || 'llm') === want ? 0 : 1) - ((b.kind || 'llm') === want ? 0 : 1))
+    const want = mode === 'video' ? 'video' : mode === 'image' ? 'image' : mode === 'audio' ? 'audio' : 'llm'
+    const base = mode === 'audio' ? out.filter(r => (r.kind || 'llm') === 'audio') : out
+    return base.slice().sort((a, b) => ((a.kind || 'llm') === want ? 0 : 1) - ((b.kind || 'llm') === want ? 0 : 1))
   }, [providers, mode])
 
   const curPreset = PRESETS.find(p => (p.kind || 'llm') === (form.kind || 'llm') && (((p.base_url && !p.base_url.includes('{')) && p.base_url === form.base_url) || (!isPlaceholder(p.key) && p.name === (form.name || '').trim())))
@@ -105,10 +108,11 @@ export default function ProviderManager({ providers, reloadProviders, settings, 
       if (makeActive === 'llm') await post('/api/settings/active_llm', { provider_id: pid, model: models[0] || '' })
       if (makeActive === 'image') await post('/api/settings/active_image', { provider_id: pid, model: models[0] || '' })
       if (makeActive === 'video') await post('/api/settings/active_video', { provider_id: pid, model: models[0] || '' })
+      if (makeActive === 'audio') await post('/api/settings/active_asr', { ...((settings && settings.active_asr) || {}), engine: 'api', provider_id: pid, model: models[0] || '' })
       if (makeActive === 'agent') await post('/api/settings/purposes', { ...(settings?.purposes || {}), agent: { provider_id: pid, model: models[0] || '' } })
       await reloadSettings()
       setForm(f => ({ ...f, id: pid, name, models, api_key: '' }))
-      const activeName = makeActive === 'llm' ? '写作' : makeActive === 'agent' ? ' AGENT 模式通用' : makeActive === 'video' ? '视频' : '图片'
+      const activeName = makeActive === 'llm' ? '写作' : makeActive === 'agent' ? ' AGENT 模式通用' : makeActive === 'video' ? '视频' : makeActive === 'audio' ? '语音转写' : '图片'
       const baseMsg = makeActive ? `已保存并设为当前${activeName}接口（${name}${models[0] ? ' · ' + models[0] : ''}）` : '已保存'
       let testText = ''
       if (models.length && (form.kind || 'llm') === 'llm') {
@@ -230,7 +234,7 @@ export default function ProviderManager({ providers, reloadProviders, settings, 
           </div>
           <div className="ac-fld">
             <label>类型</label>
-            <select value={form.kind} onChange={e => setForm({ ...form, kind: e.target.value })} disabled={mode === 'agent'}>
+            <select value={form.kind} onChange={e => setForm({ ...form, kind: e.target.value })} disabled={mode === 'agent' || mode === 'audio'}>
               <option value="llm">对话模型</option>{mode !== 'agent' && <><option value="image">图片模型</option><option value="video">视频模型（含积分接口）</option><option value="audio">音频模型</option></>}
             </select>
           </div>
@@ -240,7 +244,7 @@ export default function ProviderManager({ providers, reloadProviders, settings, 
           </div>
         </div>
         <div className="ac-actions">
-          <button className="btn primary" disabled={busy === 'save'} onClick={() => save(mode === 'image' ? 'image' : mode === 'agent' ? 'agent' : mode === 'video' ? 'video' : 'llm')}>{mode === 'image' ? '保存并设为图片接口' : mode === 'agent' ? '保存并设为 AGENT 接口' : mode === 'video' ? '保存并设为视频接口' : '保存并设为写作接口'}</button>
+          <button className="btn primary" disabled={busy === 'save'} onClick={() => save(mode === 'image' ? 'image' : mode === 'agent' ? 'agent' : mode === 'video' ? 'video' : mode === 'audio' ? 'audio' : 'llm')}>{mode === 'image' ? '保存并设为图片接口' : mode === 'agent' ? '保存并设为 AGENT 接口' : mode === 'video' ? '保存并设为视频接口' : mode === 'audio' ? '保存并设为语音转写接口' : '保存并设为写作接口'}</button>
           <button className="btn" disabled={busy === 'save'} onClick={() => save()}>仅保存</button>
           <button className="btn" disabled={busy === 'key'} onClick={testKey}>{busy === 'key' ? '检测中…' : '检测密钥（免费）'}</button>
           {(form.kind || 'llm') === 'llm' && <button className="btn" disabled={busy === 'real'} onClick={testReal}>{busy === 'real' ? '测试中…' : '真实测试'}</button>}
@@ -248,9 +252,9 @@ export default function ProviderManager({ providers, reloadProviders, settings, 
         </div>
         {msg && <div className="ac-msg">{msg}</div>}
         {curPreset?.hint && <div className="hint" style={{ marginTop: 8 }}>{curPreset.hint}</div>}
-        <div className="hint" style={{ marginTop: 8 }}>选服务商或填写地址，粘贴 API Key 后保存。Base URL 填到 /v1 或 /api/v3 这一级；对话/图片/视频/音频类型要选对；视频接口保存后可在「视频生成」里设为当前云端视频接口。</div>
+        <div className="hint" style={{ marginTop: 8 }}>{mode === 'audio' ? '语音转写接口走 OpenAI 兼容 /audio/transcriptions：保存并设为当前语音转写接口后，立即写入后端 ASR 配置；在本页上方「语音转写字幕（ASR）」或后期工作台直接生效。' : '选服务商或填写地址，粘贴 API Key 后保存。Base URL 填到 /v1 或 /api/v3 这一级；对话/图片/视频/音频类型要选对；视频接口保存后可在「视频生成」里设为当前云端视频接口。'}</div>
 
-        {(() => {
+        {mode !== 'audio' && (() => {
           const bk = settings?.backup_llm || {}
           const saveBk = async (v) => { await post('/api/settings/backup_llm', v); await reloadSettings() }
           const bp = providers.find(x => x.id === bk.provider_id)

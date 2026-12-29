@@ -52,7 +52,7 @@ const PAGE_META = {
   writer: ['03', '写作与分镜', '默认写作接口、按用途单独指定、服务商与密钥'],
   image: ['04', '图片生成与编辑', '本机工作流与热门图片 API：即梦 Seedream 5.5、通义千问图像、GPT-Image 等'],
   video: ['05', '视频生成', '视频工作流可用情况'],
-  audio: ['06', '音频与配乐', '音乐、音效工作流可用情况'],
+  audio: ['06', '音频与配乐', '配音克隆 · 配乐与环境音效 · 语音转写（ASR）· 音乐模型引擎'],
   providers: ['11', '模型服务商与密钥', '所有已保存的 OpenAI 兼容接口'],
   local: ['12', '本机服务与路径', 'ComfyUI 地址、学术加速、引擎控制'],
   app: ['13', '应用与更新', '应用名称、版本、更新清单'],
@@ -136,7 +136,7 @@ export default function ApiConfig({ settings, reloadSettings, project, query }) 
         {sub === 'selfcheck' && <ApiConfigSelfCheck {...{ rulesSel, runSelfCheck, saveRules, selfCheck, setMsg, setSub }} />}
         {sub === 'image' && <ImagePanel {...imageP} />}
         {sub === 'video' && <VideoPanel {...videoP} />}
-        {sub === 'audio' && <ApiConfigAudio {...{ aWfs }} />}
+        {sub === 'audio' && <ApiConfigAudio {...{ aWfs, sys, providers, reloadProviders, reloadSettings, settings, setSub }} />}
         {sub === 'local' && <ApiConfigLocal {...{ loadSys, localUrl, msg, saveSetting, setLocalUrl, settings, sys }} />}
         {sub === 'app' && <ApiConfigApp {...{ app, msg, setUpd, upd }} />}
         {sub === 'budget' && <BudgetPanel />}
