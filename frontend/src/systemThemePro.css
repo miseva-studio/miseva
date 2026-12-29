@@ -1,0 +1,157 @@
+/* 全站视觉统一 + 7 套主题搭配变量联动（画布编辑页 cvs-fixed-theme 自动锁定原配色） */
+
+/* 1. 画布编辑页锁定原配色（覆盖从 html 内联继承的主题变量） */
+body.cvs-fixed-theme {
+  --ac1: #6c7cff; --ac2: #a855f7; --ac-rgb: 108, 124, 255;
+  --ac-grad: linear-gradient(135deg, #6c7cff, #a855f7);
+}
+
+/* 2. 左侧主菜单激活态升级：主题色微光 + 左侧亮条 + 图标着色 */
+body:not(.cvs-fixed-theme) .snav-item { transition: background .16s ease, color .16s ease, border-color .16s ease; position: relative; }
+body:not(.cvs-fixed-theme) .snav-item:hover { background: rgba(var(--ac-rgb), .09); color: #fff; }
+body:not(.cvs-fixed-theme) .snav-item.active {
+  background: linear-gradient(90deg, rgba(var(--ac-rgb), .22), rgba(var(--ac-rgb), .08)) !important;
+  color: #fff !important; font-weight: 700;
+  box-shadow: inset 0 0 0 1px rgba(var(--ac-rgb), .22);
+}
+body:not(.cvs-fixed-theme) .snav-item.active::before {
+  content: ''; position: absolute; left: 0; top: 20%; bottom: 20%; width: 3px; border-radius: 3px;
+  background: linear-gradient(180deg, var(--ac1), var(--ac2)); box-shadow: 0 0 10px rgba(var(--ac-rgb), .6);
+}
+body:not(.cvs-fixed-theme) .snav-item.active .snav-ic { color: var(--ac2); filter: drop-shadow(0 0 6px rgba(var(--ac-rgb),.4)); }
+body.light:not(.cvs-fixed-theme) .snav-item.active { color: var(--ac1) !important; background: rgba(var(--ac-rgb), .12) !important; }
+body.light:not(.cvs-fixed-theme) .snav-item.active .snav-ic { color: var(--ac1); }
+body.light:not(.cvs-fixed-theme) .snav-item:hover { background: rgba(var(--ac-rgb), .06); color: #1d2338; }
+
+/* 3. 左下角全新「主题搭配」选择器 */
+.side-bottom { position: relative; padding-bottom: 8px; }
+.apick-wrap { margin: 0 10px; font-family: inherit; }
+.apick-trigger {
+  width: 100%; height: 48px; border-radius: 13px; display: flex; align-items: center; gap: 9px; padding: 0 11px;
+  background: linear-gradient(135deg, rgba(var(--ac-rgb),.14), rgba(var(--ac-rgb),.05)); border: 1px solid rgba(var(--ac-rgb),.28);
+  color: var(--text); cursor: pointer; font-family: inherit; text-align: left; transition: all .18s ease; box-sizing: border-box;
+}
+.apick-trigger:hover { border-color: rgba(var(--ac-rgb),.6); background: rgba(var(--ac-rgb),.18); }
+.apick-wrap.open .apick-trigger { border-color: rgba(var(--ac-rgb),.7); box-shadow: 0 0 0 3px rgba(var(--ac-rgb),.12); }
+.apick-ic { width: 28px; height: 28px; border-radius: 9px; display: flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0; box-shadow: 0 3px 10px rgba(0,0,0,.25); }
+.apick-tt { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; flex: 1; }
+.apick-tt small { font-size: 10px; color: var(--muted); }
+.apick-tt b { font-size: 12.5px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.apick-dots { display: flex; gap: 3px; flex-shrink: 0; }
+.apick-dots i { width: 6px; height: 6px; border-radius: 50%; display: block; }
+.apick-caret { font-size: 11px; color: var(--muted); flex-shrink: 0; }
+
+.apick-list {
+  margin-bottom: 8px; padding: 9px; border-radius: 15px;
+  background: rgba(17, 21, 36, .97); border: 1px solid rgba(var(--ac-rgb), .32);
+  box-shadow: 0 -8px 32px rgba(0,0,0,.35); animation: apickIn .16s ease-out;
+}
+@keyframes apickIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+.apick-list-head { display: flex; align-items: center; justify-content: space-between; padding: 1px 4px 8px; font-size: 12.5px; font-weight: 800; color: #eef2ff; }
+.apick-list-head em { font-style: normal; font-size: 10.5px; font-weight: 500; color: #8d9bc4; }
+.apick-items { display: flex; flex-direction: column; gap: 4px; }
+.apick-item {
+  display: flex; align-items: center; gap: 9px; width: 100%; padding: 6px 8px; border-radius: 10px;
+  background: transparent; border: 1px solid transparent; cursor: pointer; font-family: inherit; text-align: left; transition: all .14s;
+}
+.apick-item:hover { background: rgba(255,255,255,.05); border-color: rgba(var(--ac-rgb),.25); }
+.apick-item.on { background: rgba(var(--ac-rgb),.14); border-color: rgba(var(--ac-rgb),.5); }
+.apick-sw { width: 28px; height: 28px; border-radius: 9px; flex-shrink: 0; box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 2px 6px rgba(0,0,0,.3); }
+.apick-meta { display: flex; flex-direction: column; flex: 1; min-width: 0; line-height: 1.3; }
+.apick-meta b { font-size: 12.5px; color: #eef2ff; font-weight: 700; }
+.apick-meta small { font-size: 10px; color: #8b98be; }
+.apick-check { width: 18px; height: 18px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800; color: transparent; }
+.apick-check.on { background: linear-gradient(135deg, var(--ac1), var(--ac2)); color: #fff; }
+.apick-foot { margin-top: 7px; padding: 6px 4px 0; border-top: 1px solid rgba(255,255,255,.06); font-size: 10px; color: #7e8bb0; text-align: center; }
+
+body.light .apick-list { background: #ffffff; border-color: rgba(var(--ac-rgb),.3); box-shadow: 0 -6px 24px rgba(20,35,80,.12); }
+body.light .apick-list-head, body.light .apick-meta b { color: #1d2338; }
+body.light .apick-item:hover { background: rgba(var(--ac-rgb),.06); }
+body.light .apick-foot { border-top-color: #edf0f8; color: #7b869e; }
+.sidebar.collapsed .apick-wrap { margin: 0 8px; }
+.sidebar.collapsed .apick-tt, .sidebar.collapsed .apick-dots, .sidebar.collapsed .apick-caret { display: none; }
+.sidebar.collapsed .apick-trigger { justify-content: center; padding: 0; }
+.sidebar.collapsed .apick-list { position: fixed; left: 76px; bottom: 14px; width: 228px; margin: 0; z-index: 1200; }
+
+/* 4. 全局按钮 / 新做外壳元素跟随主题色联动（非画布页） */
+body:not(.cvs-fixed-theme) .btn.primary { background: linear-gradient(135deg, var(--ac1), var(--ac2)) !important; color: #fff !important; border: none !important; box-shadow: 0 4px 14px rgba(var(--ac-rgb), .25); }
+body:not(.cvs-fixed-theme) .btn.primary:hover { filter: brightness(1.08); }
+body:not(.cvs-fixed-theme) .og-tab.active { background: linear-gradient(120deg, var(--ac1), var(--ac2)) !important; box-shadow: 0 4px 16px rgba(var(--ac-rgb), .3) !important; }
+body:not(.cvs-fixed-theme) .ogp-ready-btn.on,
+body:not(.cvs-fixed-theme) .vspro-mode-btn.active,
+body:not(.cvs-fixed-theme) .tpro-tab.active,
+body:not(.cvs-fixed-theme) .imgpro-page .is-gen.btn.primary { background: linear-gradient(120deg, var(--ac1), var(--ac2)) !important; border-color: transparent !important; color: #fff !important; }
+body:not(.cvs-fixed-theme) .imgpro-page .is-toggle button.active { background: linear-gradient(120deg, var(--ac1), var(--ac2)) !important; border-color: transparent; color: #fff; }
+body:not(.cvs-fixed-theme) .ogp-hero { border-color: rgba(var(--ac-rgb), .32); }
+body:not(.cvs-fixed-theme) .sdp-avatar, body:not(.cvs-fixed-theme) .sdp-send-btn { background: linear-gradient(135deg, var(--ac1), var(--ac2)) !important; }
+body:not(.cvs-fixed-theme) .ssp-step-btn.active, body:not(.cvs-fixed-theme) .ssp-subtab.active { border-color: rgba(var(--ac-rgb), .5); }
+
+/* 5. 项目库 / 专家 SKILL：消灭突兀粉红按钮，统一品牌标题与卡片 */
+.kb-page, .sk-page { padding: 18px 22px 40px !important; box-sizing: border-box; }
+.kb-head, .sk-head { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 16px !important; padding-left: 13px; position: relative; }
+.kb-head::before, .sk-head::before { content: ''; position: absolute; left: 0; top: 6px; bottom: 6px; width: 4px; border-radius: 4px; background: linear-gradient(180deg, var(--ac1), var(--ac2)); }
+.kb-head h1, .sk-head h1 { font-size: 24px !important; font-weight: 800 !important; color: var(--text); margin: 0 0 4px !important; letter-spacing: .3px; }
+.kb-head p, .sk-head p { font-size: 12.5px !important; color: var(--muted) !important; margin: 0 !important; }
+.kb-card { border-radius: 16px !important; border: 1px solid rgba(var(--ac-rgb), .18) !important; overflow: hidden; background: var(--panel); }
+.kb-side { border-right-color: rgba(var(--ac-rgb), .12) !important; }
+body:not(.light) .kb-side { background: rgba(13,17,28,.85) !important; }
+body:not(.cvs-fixed-theme) .kb-create, body:not(.cvs-fixed-theme) .kb-btn-pink, body:not(.cvs-fixed-theme) .sk-create:not(.sk-fetch) {
+  background: linear-gradient(135deg, var(--ac1), var(--ac2)) !important; border: none !important; color: #fff !important; border-radius: 10px !important;
+  box-shadow: 0 4px 14px rgba(var(--ac-rgb), .25);
+}
+body:not(.cvs-fixed-theme) .kb-create:hover, body:not(.cvs-fixed-theme) .kb-btn-pink:hover { filter: brightness(1.08); background: linear-gradient(135deg, var(--ac1), var(--ac2)) !important; }
+body:not(.cvs-fixed-theme) .kb-btn-ghost:hover { border-color: rgba(var(--ac-rgb),.55) !important; color: var(--ac1) !important; }
+.kb-base { border-radius: 12px !important; border: 1px solid transparent !important; background: rgba(255,255,255,.025); transition: all .15s; }
+.kb-base:hover { border-color: rgba(var(--ac-rgb), .3) !important; background: rgba(var(--ac-rgb), .06) !important; }
+.kb-base.active { border-color: rgba(var(--ac-rgb), .65) !important; background: rgba(var(--ac-rgb), .13) !important; box-shadow: 0 0 0 1px rgba(var(--ac-rgb),.18); }
+body.light .kb-base { background: #f8faff; border-color: #edf0f8 !important; }
+body.light .kb-base.active { background: rgba(var(--ac-rgb), .08) !important; border-color: rgba(var(--ac-rgb), .55) !important; }
+body:not(.light) .sk-page > div:not(.sk-head) { border-radius: 16px; border-color: rgba(var(--ac-rgb),.16); }
+
+/* 6. 任务中心与素材库：Hero 与内部卡片统一 */
+.usp-tc-page, .usp-lib-page { padding: 16px 22px 40px !important; width: 100%; max-width: none !important; box-sizing: border-box; }
+.usp-hero { padding: 18px 24px !important; margin-bottom: 14px !important; flex-shrink: 0; }
+.usp-hero .ogp-title-lg { font-size: 23px; }
+.usp-lib-page .lib-insight-bar { display: none; }
+.libpro-ins-btn { height: 38px !important; padding: 0 16px !important; font-size: 12.5px !important; }
+.usp-tc-page > .panel, .usp-lib-page > .panel, .usp-tc-page .card, .usp-lib-page .card { border-radius: 16px !important; border-color: rgba(var(--ac-rgb), .18) !important; }
+.tc-page .feed-tab.active, .tc-page .tab-btn.active, .tc-page button.active.tab { background: linear-gradient(135deg, var(--ac1), var(--ac2)) !important; border-color: transparent !important; color: #fff !important; }
+
+/* 7. 智能调度中心（.dp-page）：统一标题、统计卡与主按钮 */
+.dp-page { padding: 18px 22px 40px !important; }
+body:not(.cvs-fixed-theme) .dp-page .dp-head h2, body:not(.cvs-fixed-theme) .dp-head h1 { font-weight: 800; font-size: 23px; color: var(--text); }
+body:not(.cvs-fixed-theme) .dp-page .panel, body:not(.cvs-fixed-theme) .dp-page > div[class*="card"] { border-radius: 16px !important; border-color: rgba(var(--ac-rgb), .16) !important; }
+body:not(.cvs-fixed-theme) .dp-btn.primary, body:not(.cvs-fixed-theme) .dp-page .btn.primary { background: linear-gradient(135deg, var(--ac1), var(--ac2)) !important; border: none !important; border-radius: 10px !important; color: #fff !important; }
+
+/* 8. 服务与接口（.ac-page）：左侧二级导航激活态改主题色 */
+body:not(.cvs-fixed-theme) .ac-nav { border-radius: 16px !important; border-color: rgba(var(--ac-rgb), .16) !important; }
+body:not(.cvs-fixed-theme) .ac-nav-item { border-radius: 10px; transition: all .15s; }
+body:not(.cvs-fixed-theme) .ac-nav-item:hover { background: rgba(var(--ac-rgb), .08); }
+body:not(.cvs-fixed-theme) .ac-nav-item.active {
+  background: linear-gradient(120deg, rgba(var(--ac-rgb), .25), rgba(var(--ac-rgb), .12)) !important;
+  border-color: rgba(var(--ac-rgb), .5) !important; color: #fff !important; font-weight: 700;
+}
+body.light:not(.cvs-fixed-theme) .ac-nav-item.active { color: var(--ac1) !important; background: rgba(var(--ac-rgb), .1) !important; }
+
+/* 9. 觅验助手（.chat-page.jm-chat）：左栏会话与底部输入舱美化 */
+.jm-chat .conv-item, .chat-page .conv-item { border-radius: 10px; transition: background .15s; }
+body:not(.cvs-fixed-theme) .chat-page .conv-item.active { background: rgba(var(--ac-rgb), .15) !important; color: #fff; }
+.jm-composer-wrap textarea { border-radius: 14px !important; }
+body:not(.cvs-fixed-theme) .jm-composer-wrap:focus-within { filter: drop-shadow(0 0 14px rgba(var(--ac-rgb),.15)); }
+body:not(.cvs-fixed-theme) .jm-send, body:not(.cvs-fixed-theme) .chat-send { background: linear-gradient(135deg, var(--ac1), var(--ac2)) !important; }
+
+/* 10. 首页（.home2）：切换胶囊与卡片圆角光晕统一 */
+.home2 .mode-switch .ms-btn.active { background: linear-gradient(135deg, var(--ac1), var(--ac2)) !important; color: #fff !important; box-shadow: 0 4px 16px rgba(var(--ac-rgb), .3); }
+.home2 .mode-switch { border-radius: 999px; padding: 4px; background: rgba(255,255,255,.05); border: 1px solid rgba(var(--ac-rgb),.18); width: fit-content; margin-left: auto; margin-right: auto; }
+.home2 .mode-switch .ms-btn { border-radius: 999px; }
+body:not(.cvs-fixed-theme) .home2 [class*="-card"], body:not(.cvs-fixed-theme) .home2 [class*="-tile"] { transition: border-color .16s ease, transform .16s ease; }
+body:not(.cvs-fixed-theme) .hero-greet { font-weight: 800; letter-spacing: .5px; }
+
+/* 收尾修正 */
+.sk-head { display: block !important; }
+body:not(.cvs-fixed-theme) .kb-base.active, body:not(.light) .kb-base.active {
+  border-color: rgba(var(--ac-rgb), .65) !important;
+  background: rgba(var(--ac-rgb), .12) !important;
+  box-shadow: 0 0 0 2px rgba(var(--ac-rgb), .14) !important;
+}
+body:not(.cvs-fixed-theme) .tc-page .tc-tab.active { background: linear-gradient(135deg, var(--ac1), var(--ac2)) !important; border-color: transparent !important; color: #fff !important; }

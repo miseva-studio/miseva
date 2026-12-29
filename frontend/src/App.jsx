@@ -4,7 +4,9 @@ import { uiConfirm, uiPrompt, uiAlert, toast } from './ui.js'
 import { syncReminders } from './reminders.js'
 import { getTasksCached } from './taskCache.js'
 import { TaskProvider } from './TaskContext.jsx'
-import { ACCENT_THEMES, applyAccentTheme, initAccentTheme } from './theme.js'
+import { applyAccentTheme, initAccentTheme } from './theme.js'
+import AccentPicker from './components/AccentPicker.jsx'
+import './systemThemePro.css'
 import UpdateModal from './UpdateModal.jsx'
 import TaskDrawer from './TaskDrawer.jsx'
 import NewProjectWizard from './components/NewProjectWizard.jsx'
@@ -554,12 +556,7 @@ export default function App() {
           </button>
         </nav>
         <div className="side-sep" />
-        <div className="side-swatches" title="整体配色（仅深色模式）">
-          {ACCENT_THEMES.map((t, i) => (
-            <button key={t.id} className={'sw-dot' + (accent === t.id ? ' on' : '')} style={{ background: t.dot }}
-              title={t.name} aria-label={t.name} onClick={() => setAccent(t.id)}>{i === 0 ? <span className="sw-tx">原</span> : null}</button>
-          ))}
-        </div>
+        <AccentPicker accent={accent} setAccent={setAccent} />
         </div>
       </aside>
       {mobileNav && <div className="side-mask" onClick={() => setMobileNav(false)} />}
