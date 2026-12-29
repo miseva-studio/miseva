@@ -60,6 +60,16 @@ class AppState {
       );
 }
 
+/// 判断错误是否属于「连不上实例」：网络失败/超时（status 0）、AutoDL 隧道失效 404、网关/服务 5xx。
+/// 401 表示实例可达但令牌失效（走登录失效提示），其他 4xx 表示实例可达。
+bool isInstanceUnreachable(Object e) {
+  if (e is! ApiException) return false;
+  final s = e.status;
+  return s == 0 || s == 404 || s >= 500;
+}
+
+const String kReconnectNotice = '连不上已配对的实例（实例可能已重启或地址已变更），请用桌面端「设置 → 手机连接」的新二维码重新扫码连接。';
+
 class AppController extends Notifier<AppState> {
   Timer? _hb;
   int _failCount = 0;
@@ -69,8 +79,20 @@ class AppController extends Notifier<AppState> {
 
   SessionStore get _store => ref.read(sessionStoreProvider);
 
+  /// 创建 API 客户端；[probe] 用于启动探测，使用更短超时避免长时间停在启动页。
+  /// 测试可覆盖此方法注入假客户端。
+  ApiClient createClient(AppSession s, {bool probe = false}) => probe
+      ? ApiClient(
+          origin: s.origin,
+          token: s.token,
+          connectTimeout: const Duration(seconds: 5),
+          receiveTimeout: const Duration(seconds: 8),
+        )
+      : ApiClient(origin: s.origin, token: s.token);
+
   @override
   AppState build() {
+    ref.onDispose(() => _hb?.cancel());
     Future.microtask(_boot);
     return const AppState(booting: true);
   }
@@ -82,9 +104,21 @@ class AppController extends Notifier<AppState> {
       state = const AppState(booting: false);
       return;
     }
-    final api = ApiClient(origin: s.origin, token: s.token);
-    try {
-      final me = await api.authMe();
+    final api = createClient(s, probe: true);
+    Map<String, dynamic>? me;
+    Object? lastErr;
+    // 旧地址连不上时重试一次（间隔 600ms），仍失败则自动回到首次配对的扫码状态
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        me = await api.authMe();
+        break;
+      } catch (e) {
+        lastErr = e;
+        if (!isInstanceUnreachable(e)) break;
+        if (attempt == 0) await Future<void>.delayed(const Duration(milliseconds: 600));
+      }
+    }
+    if (me != null) {
       final s2 = s.copyWith(
         role: asStr(me['role'], s.role),
         deviceName: asStr(me['name'], s.deviceName),
@@ -101,14 +135,19 @@ class AppController extends Notifier<AppState> {
         appUpdateUrl: asStr(me['app_update_url']),
       );
       _scheduleHeartbeat(const Duration(seconds: 15));
-    } catch (e) {
-      if (e is ApiException && e.isUnauthorized) {
-        await _store.removeSession(s.origin);
-        state = AppState(session: null, booting: false, notice: '设备令牌已失效：${e.message}');
-      } else {
-        state = AppState(session: s, booting: false, online: false);
-        _scheduleHeartbeat(const Duration(seconds: 2));
-      }
+      return;
+    }
+    if (lastErr is ApiException && lastErr.isUnauthorized) {
+      await _store.removeSession(s.origin);
+      state = AppState(session: null, booting: false, notice: '设备令牌已失效：${lastErr.message}');
+    } else if (lastErr != null && isInstanceUnreachable(lastErr)) {
+      // 实例重启/换地址：清掉失效会话，路由自动切回配对页（等同首次下载后的扫码连接状态）
+      _failCount = 0;
+      await _store.removeSession(s.origin);
+      state = const AppState(session: null, booting: false, notice: kReconnectNotice);
+    } else {
+      state = AppState(session: s, booting: false, online: false);
+      _scheduleHeartbeat(const Duration(seconds: 2));
     }
   }
 
@@ -164,6 +203,17 @@ class AppController extends Notifier<AppState> {
     state = AppState(session: null, booting: false, notice: reason.isNotEmpty ? reason : '登录已失效，请重新扫码配对');
   }
 
+  /// 连不上实例（非 401）时自动回到配对页：清掉旧会话，等同首次安装后的扫码连接状态。
+  Future<void> _fallbackToPairing() async {
+    final s = state.session;
+    if (s == null) return;
+    _hb?.cancel();
+    _failCount = 0;
+    await _store.removeSession(s.origin);
+    if (state.session?.origin != s.origin) return;
+    state = const AppState(session: null, booting: false, notice: kReconnectNotice);
+  }
+
   void _scheduleHeartbeat(Duration d) {
     _hb?.cancel();
     _hb = Timer(d, _ping);
@@ -177,7 +227,7 @@ class AppController extends Notifier<AppState> {
   Future<void> _ping() async {
     final s = state.session;
     if (s == null) return;
-    final api = ApiClient(origin: s.origin, token: s.token);
+    final api = createClient(s);
     try {
       await api.get('/api/health');
       _failCount = 0;
@@ -191,6 +241,11 @@ class AppController extends Notifier<AppState> {
         return;
       }
       _failCount++;
+      // 运行中连续 3 次连不上（实例关机/重启换地址）也自动回到配对页
+      if (isInstanceUnreachable(e) && _failCount >= 3) {
+        await _fallbackToPairing();
+        return;
+      }
       // 退避 2s → 4s → 8s → 15s 封顶
       const seq = [2, 4, 8, 15];
       final sec = seq[(_failCount - 1).clamp(0, seq.length - 1)];

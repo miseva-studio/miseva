@@ -29,10 +29,17 @@ class ApiClient {
   final Dio _dio;
   final void Function(int status, String detail)? onAuthOrPayment;
 
-  ApiClient({required this.origin, required this.token, Dio? dio, this.onAuthOrPayment}) : _dio = dio ?? Dio() {
+  ApiClient({
+    required this.origin,
+    required this.token,
+    Dio? dio,
+    this.onAuthOrPayment,
+    Duration? connectTimeout,
+    Duration? receiveTimeout,
+  }) : _dio = dio ?? Dio() {
     _dio.options.baseUrl = origin;
-    _dio.options.connectTimeout = const Duration(seconds: 15);
-    _dio.options.receiveTimeout = const Duration(seconds: 30);
+    _dio.options.connectTimeout = connectTimeout ?? const Duration(seconds: 15);
+    _dio.options.receiveTimeout = receiveTimeout ?? const Duration(seconds: 30);
     _dio.options.sendTimeout = const Duration(seconds: 30);
     _dio.options.headers['Accept'] = 'application/json';
     _dio.interceptors.add(InterceptorsWrapper(

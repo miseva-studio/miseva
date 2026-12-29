@@ -165,6 +165,8 @@ class SplashPage extends StatelessWidget {
             const Text('觅映 Miseva', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
             const SizedBox(height: 18),
             const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.2)),
+            const SizedBox(height: 12),
+            const Text('正在连接实例…', style: TextStyle(fontSize: 12, color: AppColors.muted)),
           ],
         ),
       ),
