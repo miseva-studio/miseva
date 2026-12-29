@@ -7,6 +7,7 @@ import '../../app/app_state.dart';
 import '../../app/theme.dart';
 import '../../core/models/models.dart';
 import '../../core/network/api_client.dart';
+import '../shared/reconnect_sheet.dart';
 import 'pairing_uri.dart';
 
 class PairingPage extends ConsumerStatefulWidget {
@@ -296,6 +297,16 @@ class _PairingPageState extends ConsumerState<PairingPage> {
                                     Text('${s.origin}\n角色：${s.role}', style: const TextStyle(fontSize: 11, color: AppColors.muted), maxLines: 2, overflow: TextOverflow.ellipsis),
                                   ],
                                 ),
+                              ),
+                              IconButton(
+                                tooltip: '换地址（保留 Token）',
+                                onPressed: _busy
+                                    ? null
+                                    : () async {
+                                        await showManualReconnectSheet(context, ref, baseSession: s);
+                                        await _loadSessions();
+                                      },
+                                icon: const Icon(Icons.link_rounded, color: AppColors.accent),
                               ),
                               IconButton(
                                 tooltip: '移除',

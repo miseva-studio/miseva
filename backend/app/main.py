@@ -93,8 +93,11 @@ async def _req_log(request: Request, call_next):
         p = request.url.path
         if p.startswith("/assets/"):
             resp.headers.setdefault("Cache-Control", "public, max-age=31536000, immutable")
-        elif p.startswith("/media/"):
+        elif p.startswith("/media/mobile/"):
             resp.headers.setdefault("Cache-Control", "public, max-age=86400")
+        elif p.startswith("/media/"):
+            # 私有媒体（剧本/参考图/成片）禁止公网共享缓存，避免浏览器或 CDN 跨会话泄露
+            resp.headers.setdefault("Cache-Control", "private, max-age=3600")
     except Exception:
         pass
     return resp

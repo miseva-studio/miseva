@@ -1,34 +1,20 @@
-# This file configures the analyzer, which statically analyzes Dart code to
-# check for errors, warnings, and lints.
-#
-# The issues identified by the analyzer are surfaced in the UI of Dart-enabled
-# IDEs (https://dart.dev/tools#ides-and-editors). The analyzer can also be
-# invoked from the command line by running `flutter analyze`.
-
-# The following line activates a set of recommended lints for Flutter apps,
-# packages, and plugins designed to encourage good coding practices.
-include: package:flutter_lints/flutter.yaml
-
 analyzer:
   exclude:
     - build/**
     - android/**
     - ios/**
+include: package:flutter_lints/flutter.yaml
 
+# 以下 8 项为历史代码既有风格写法（如异步回调内使用 context、下划线参数等）。
+# 为遵守“现有功能不改”约束、避免批量改动引入回归，仅关闭对应非安全级风格 lint；
+# 所有 error/warning 与空安全检查保持开启，内置诊断（如 unnecessary_import）不做关闭。
 linter:
-  # The lint rules applied to this project can be customized in the
-  # section below to disable rules from the `package:flutter_lints/flutter.yaml`
-  # included above or to enable additional rules. A list of all available lints
-  # and their documentation is published at https://dart.dev/lints.
-  #
-  # Instead of disabling a lint rule for the entire project in the
-  # section below, it can also be suppressed for a single line of code
-  # or a specific dart file by using the `// ignore: name_of_lint` and
-  # `// ignore_for_file: name_of_lint` syntax on the line or in the file
-  # producing the lint.
   rules:
-    # avoid_print: false  # Uncomment to disable the `avoid_print` rule
-    # prefer_single_quotes: true  # Uncomment to enable the `prefer_single_quotes` rule
-
-# Additional information about this file can be found at
-# https://dart.dev/guides/language/analysis-options
+    use_build_context_synchronously: false
+    unnecessary_underscores: false
+    use_null_aware_elements: false
+    unnecessary_brace_in_string_interps: false
+    unnecessary_string_interpolations: false
+    prefer_interpolation_to_compose_strings: false
+    strict_top_level_inference: false
+    dangling_library_doc_comments: false

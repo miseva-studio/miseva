@@ -261,6 +261,15 @@ export default function MobilePairPanel() {
         <div className="mp-hint">
           用觅映 APP 扫描下方二维码即可配对（一次有效，300 秒过期）；无法扫码时在 APP 里输入 8 位短码。
           二维码地址取当前页面公网入口 <code>{typeof window !== 'undefined' ? window.location.origin : ''}</code>，手机数据只走这个地址。
+          {(() => {
+            try {
+              const h = new URL(window.location.origin).hostname
+              if (h === 'localhost' || h === '127.0.0.1' || /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h)) {
+                return <div className="mp-hint" style={{ color: '#ffd699', marginTop: 4 }}>⚠ 当前浏览器地址是本机/内网地址，手机用流量扫码会连不上；请改用实例的公网 https 链接打开本页后再生成二维码。</div>
+              }
+            } catch (e) {}
+            return null
+          })()}
         </div>
         {err ? <div className="mp-hint" style={{ color: '#ff9aa5', marginTop: 8 }}>{err}</div> : null}
         {needLogin ? (
@@ -334,10 +343,10 @@ export default function MobilePairPanel() {
       <div className="mp-card">
         <h3>当前连接的设备</h3>
         <div className="mp-row" style={{ justifyContent: 'space-between' }}>
-          <div className="mp-hint">当前在线 {active.length} 台（手机退出或关闭 APP 后自动消失）</div>
+          <div className="mp-hint">已绑定 {active.length} 台 · 当前在线 {active.filter(d => d.online !== false).length} 台（离线设备仍保留在此，可随时断开）</div>
           <button className="mp-btn ghost sm" disabled={!!busy || needLogin} onClick={loadDevices}>刷新</button>
         </div>
-        {!active.length ? <div className="mp-empty">当前没有手机连接。点上方「生成配对二维码」，用觅映 APP 扫码后这里会实时显示；手机退出后自动消失。</div> : null}
+        {!active.length ? <div className="mp-empty">还没有已绑定的手机。点上方「生成配对二维码」，用觅映 APP 扫码后设备会保留在此列表。</div> : null}
         <div className="mp-list">
           {active.map(d => (
             <div className="mp-dev" key={d.id}>
@@ -352,7 +361,7 @@ export default function MobilePairPanel() {
               ) : (
                 <>
                   <div>
-                    <div className="nm">{d.name || '未命名设备'} {d.is_current ? <span className="mp-chip" style={{ marginLeft: 6 }}>当前</span> : null}</div>
+                    <div className="nm">{d.name || '未命名设备'} <span className={"mp-chip " + (d.online !== false ? 'ok' : '')} style={{ marginLeft: 6 }}>{d.online !== false ? '在线' : '离线'}</span> {d.is_current ? <span className="mp-chip" style={{ marginLeft: 6 }}>当前</span> : null}</div>
                     <div className="sub">
                       {ROLE_LABEL[d.role] || '机主'} · {PLATFORM_LABEL[d.platform] || d.platform || '—'} · 最近活跃 {fmtTime(d.last_seen_at)}
                       {d.last_ip ? ` · ${d.last_ip}` : ''}
@@ -368,6 +377,8 @@ export default function MobilePairPanel() {
           ))}
         </div>
       </div>
+
+      <DiscoveryCard needLogin={needLogin} rawFetch={rawFetch} />
 
       <SecurityCard mode={mode} needLogin={needLogin} onChanged={(m) => {
         setMode(m)
@@ -424,7 +435,7 @@ function SecurityCard({ mode, needLogin, onChanged }) {
     if (busy) return
     if (target === 'strict') {
       const ok = await uiConfirm(
-        '切换后：所有电脑浏览器首次打开都需要输入管理员口令登录；手机 APP 仍需扫码配对 Token。请确认你记得口令（忘记可在服务器终端运行 python3 scripts/reset_web_password.py 重置）。',
+        '切换后：所有电脑浏览器首次打开都需要输入管理员口令登录；手机 APP 仍需扫码配对 Token。请确认你记得口令（忘记可在服务器终端运行 python3 /root/miseva-studio/scripts/reset_web_password.py 重置）。',
         '确认开启'
       )
       if (!ok) return
@@ -477,6 +488,77 @@ function SecurityCard({ mode, needLogin, onChanged }) {
           <button className="mp-btn ghost sm" disabled={!!busy} onClick={load}>刷新状态</button>
         </div>
       </div>
+    </div>
+  )
+}
+
+/* 自动寻址（阿里云 OSS + 函数计算 FC）：一次配置，实例换公网地址手机免重扫码自动找回 */
+function DiscoveryCard({ needLogin, rawFetch }) {
+  const [st, setSt] = useState(null)
+  const [fcUrl, setFcUrl] = useState('')
+  const [ossUrl, setOssUrl] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [open, setOpen] = useState(false)
+
+  const load = useCallback(async () => {
+    try {
+      const d = await rawFetch('/api/auth/discovery')
+      setSt(d)
+      setFcUrl(d.fc_url || '')
+      setOssUrl(d.oss_base_url || '')
+    } catch (e) {}
+  }, [rawFetch])
+  useEffect(() => { load() }, [load])
+
+  const save = async (doTest) => {
+    if (busy) return
+    setBusy(true)
+    try {
+      const d = await rawFetch('/api/auth/discovery', {
+        method: 'POST',
+        body: JSON.stringify({ fc_url: fcUrl.trim(), oss_base_url: ossUrl.trim(), test: !!doTest }),
+      })
+      setSt(d)
+      const tr = d && d.test_result
+      if (tr) toast(tr.ok ? '寻址上报测试成功！手机首次配对后即可自动跟随实例换地址。' : ('已保存，但上报未成功：' + (tr.message || '未知原因')))
+      else toast(d && d.configured ? '自动寻址配置已保存' : '自动寻址已停用（留空即停用）')
+      await load()
+    } catch (e) {
+      toast('保存失败：' + (e.message || e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="mp-card" style={{ marginTop: 14 }}>
+      <div className="mp-row" style={{ justifyContent: 'space-between' }}>
+        <h3 style={{ margin: 0 }}>自动寻址（换公网地址免重扫码）</h3>
+        <span className="mp-row" style={{ gap: 6 }}>
+          <span className={'mp-chip ' + (st && st.configured ? 'ok' : '')}>{st && st.configured ? '已启用' : '未配置（默认不影响使用）'}</span>
+          <button className="mp-btn ghost sm" onClick={() => setOpen(o => !o)}>{open ? '收起' : '展开配置'}</button>
+        </span>
+      </div>
+      <div className="mp-hint" style={{ marginTop: 6 }}>
+        原理：实例把当前公网地址签名后写到你的阿里云 OSS 静态地址簿，手机首次扫码拿到独立验签钥匙，之后实例关机重启换了地址会自动找回。未配置时完全不影响现有功能。
+      </div>
+      {open ? (
+        <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div className="mp-hint">① FC 函数触发器公网地址（用于安全写入 OSS）</div>
+          <input className="mp-input" style={{ width: '100%' }} value={fcUrl} onChange={e => setFcUrl(e.target.value)} placeholder="https://xxxx.fc.aliyuncs.com/..." />
+          <div className="mp-hint">② OSS Bucket 公网地址（不带结尾斜杠，例如 https://你的桶名.oss-cn-hangzhou.aliyuncs.com）</div>
+          <input className="mp-input" style={{ width: '100%' }} value={ossUrl} onChange={e => setOssUrl(e.target.value)} placeholder="https://你的桶名.oss-cn-hangzhou.aliyuncs.com" />
+          <div className="mp-row">
+            <button className="mp-btn" disabled={busy || needLogin} onClick={() => save(true)}>{busy ? '处理中…' : '保存并测试上报'}</button>
+            <button className="mp-btn ghost sm" disabled={busy || needLogin} onClick={() => save(false)}>仅保存</button>
+            <button className="mp-btn ghost sm" onClick={load}>刷新状态</button>
+          </div>
+          {st && st.oss_json_url ? <div className="mp-hint">本实例地址簿 JSON：<code style={{ wordBreak: 'break-all' }}>{st.oss_json_url}</code></div> : null}
+          {st && st.public_origin ? <div className="mp-hint">探测到的本实例公网地址：<code>{st.public_origin}</code></div> : null}
+          {st && st.last_report_msg ? <div className="mp-hint">最近上报结果：{st.last_report_msg}{st.last_report_ok ? '（成功 ' + fmtTime(st.last_report_ok) + '）' : ''}</div> : null}
+          <div className="mp-hint">提示：新买家首次配对后自动获得寻址参数；已配对的手机在下次心跳（约 1 分钟内）自动获取。若手机一直离线，可在 APP 离线提示条点「换地址」手动粘贴新公网链接（保留原登录 Token）。</div>
+        </div>
+      ) : null}
     </div>
   )
 }

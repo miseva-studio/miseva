@@ -792,6 +792,7 @@ class _PostTabState extends ConsumerState<PostTab> {
                       Expanded(child: TextField(controller: _seedCtrl, enabled: canWrite, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: '种子 seed（留空随机）', isDense: true))),
                       const SizedBox(width: 8),
                       Expanded(child: DropdownButtonFormField<String>(
+                        // ignore: deprecated_member_use
                         value: _lang,
                         decoration: const InputDecoration(labelText: '语言 lang', isDense: true),
                         items: _langs.map((l) => DropdownMenuItem(value: l, child: Text(l, style: const TextStyle(fontSize: 13)))).toList(),

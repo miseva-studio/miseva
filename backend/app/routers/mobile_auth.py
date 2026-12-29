@@ -22,6 +22,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 
 from .. import config as cfg, db
+from .. import discovery as disc
 
 router = APIRouter()
 
@@ -181,14 +182,36 @@ def _rate_ok(bucket: str, ip: str, limit: int, window: int = 60) -> bool:
     return True
 
 
+def _ip_is_private(host: str) -> bool:
+    h = (host or "").strip().strip("[]").lower()
+    if h in ("localhost", "0.0.0.0", "::1", "testclient") or h.startswith("127.") or h.startswith("::ffff:127."):
+        return True
+    return bool(re.match(r"^(10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)", h))
+
+
 def _client_ip(request: Request) -> str:
-    xff = (request.headers.get("x-forwarded-for") or "").strip()
-    if xff:
-        return xff.split(",")[0].strip()[:64]
+    """限流与审计用的客户端 IP。
+
+    仅当直连来源是本机回环或内网代理地址时，才采信反向代理追加的 X-Forwarded-For；
+    公网直连客户端伪造的 XFF 一律忽略，防止绕过登录/配对限流。
+    """
     try:
-        return (request.client.host if request.client else "") or ""
+        direct = ((request.client.host if request.client else "") or "").strip()
     except Exception:
-        return ""
+        direct = ""
+    trusted = direct in ("", "testclient", "localhost", "::1") or _ip_is_private(direct)
+    if trusted:
+        xff = (request.headers.get("x-forwarded-for") or "").strip()
+        if xff:
+            parts = [x.strip() for x in xff.split(",") if x.strip()]
+            for cand in reversed(parts):
+                if not _ip_is_private(cand):
+                    return cand[:64]
+            return parts[0][:64] if parts else direct[:64]
+        real = (request.headers.get("x-real-ip") or "").strip()
+        if real and _ip_is_private(direct):
+            return real[:64]
+    return direct[:64]
 
 
 def _is_loopback(request: Request) -> bool:
@@ -289,11 +312,14 @@ _OWNER_ONLY = [
     (("PATCH", "PUT", "DELETE"), re.compile(r"^/api/skills(?:/|$)")),
     (("POST", "PATCH", "PUT"), re.compile(r"^/api/mobile/app-update$")),
     (("POST", "PATCH", "PUT"), re.compile(r"^/api/auth/security/(?:password|mode)$")),
+    (("POST",), re.compile(r"^/api/auth/discovery$")),
 ]
 
 WEB_COOKIE = "miseva_web_session"
-# “当前连接中”窗口：手机 APP 心跳每 15 秒刷新 last_seen_at，超过 60 秒未活动视为已断开（不显示）
+# 在线展示窗口（60 秒内有请求视为“在线”；离线设备仍保留在列表中，可随时解绑）
 DEVICE_ONLINE_WINDOW = 60
+# 手机设备令牌闲置过期窗口：连续 90 天完全未使用才吊销（活跃用户每 15s 心跳刷新，不受影响）
+TOKEN_IDLE_TTL = 90 * 86400
 WEB_PW_FILE = "web_admin.hash"
 _PW_ITERATIONS = 200_000
 
@@ -304,7 +330,7 @@ _VIEWER_ALLOW = [
     (("POST",), re.compile(r"^/api/mobile/push/register$")),
 ]
 
-_RE_COMPAT_ADMIN = re.compile(r"^/api/auth/(?:devices(?:/.*)?|pair-code|desktop-key)$")
+_RE_COMPAT_ADMIN = re.compile(r"^/api/auth/(?:devices(?:/.*)?|pair-code|desktop-key|discovery)$")
 _RE_DEVICES = re.compile(r"^/api/auth/devices(?:/|$)")
 _RE_SELF_REVOKE = re.compile(r"^/api/auth/devices/([^/]+)/revoke$")
 _WHITELIST = ("/api/health", "/api/auth/pair", "/api/auth/login-web")
@@ -439,6 +465,14 @@ def validate_token(token: str):
         return None
     if not row or int(row.get("revoked_at") or 0) != 0:
         return None
+    try:
+        last_seen = int(row.get("last_seen_at") or 0)
+        if str(row.get("platform") or "") != "web" and last_seen > 0 and (db.now() - last_seen) > TOKEN_IDLE_TTL:
+            # 连续 90 天未活动的手机令牌自动作废，避免遗弃设备长期持有权限
+            db.execute("UPDATE app_devices SET revoked_at=? WHERE id=?", (db.now(), row.get("id")))
+            return None
+    except Exception:
+        pass
     role = str(row.get("role") or "operator")
     if role not in ROLES:
         role = "viewer"
@@ -452,12 +486,35 @@ def validate_token(token: str):
             "platform": row.get("platform") or "", "row": row}
 
 
+def _is_public_media_path(path: str) -> bool:
+    if ".." in (path or "").split("/") or "\\" in (path or ""):
+        return False
+    return (path or "").startswith("/media/mobile/")
+
+
 def _evaluate(request: Request):
     """返回 (status, detail, device)。status=0 表示放行。"""
     method = (request.method or "GET").upper()
     path = request.url.path or ""
-    if method == "OPTIONS" or not path.startswith("/api/"):
+    is_media = path.startswith("/media/")
+    if method == "OPTIONS" or (not path.startswith("/api/") and not is_media):
         return 0, "", None
+    if is_media:
+        # APP 安装包与在线更新清单始终公开（便于换机/未登录下载新版本）
+        if _is_public_media_path(path):
+            return 0, "", None
+        # 私有媒体（剧本画面、参考图、成片等）：strict 下必须持有效 Token（Bearer 或同源会话 Cookie）；
+        # compat 下匿名仍可访问，但携带伪造 Token 时同样拒绝。
+        tok_m, has_tok_m, from_ck_m = _token_from_request(request)
+        dev_m = validate_token(tok_m) if has_tok_m else None
+        if has_tok_m and not dev_m:
+            if from_ck_m and auth_mode() == "compat":
+                dev_m = None
+            else:
+                return 401, "媒体访问令牌无效或已过期", None
+        if auth_mode() == "strict" and dev_m is None:
+            return 401, "请先登录", None
+        return 0, "", dev_m
     token, has_token, from_cookie = _token_from_request(request)
     device = None
     if has_token:
@@ -542,6 +599,10 @@ class MisevaAuthMiddleware:
         if code:
             resp = JSONResponse({"detail": detail}, status_code=code)
             return await resp(scope, receive, send)
+        try:
+            disc.note_origin_from_request(request)
+        except Exception:
+            pass
         if device is not None:
             st = scope.setdefault("state", {})
             st["device"] = device
@@ -585,6 +646,7 @@ def _device_public(row: dict, current_id: str = "") -> dict:
         scopes = db.jload(row.get("scopes_json"), {}) or {}
     except Exception:
         scopes = {}
+    last_seen = int(row.get("last_seen_at") or 0)
     return {
         "id": row.get("id") or "",
         "name": row.get("name") or "",
@@ -593,10 +655,11 @@ def _device_public(row: dict, current_id: str = "") -> dict:
         "scopes": scopes if isinstance(scopes, dict) else {},
         "push_channel": row.get("push_channel") or "",
         "created_at": int(row.get("created_at") or 0),
-        "last_seen_at": int(row.get("last_seen_at") or 0),
+        "last_seen_at": last_seen,
         "last_ip": row.get("last_ip") or "",
         "revoked_at": int(row.get("revoked_at") or 0),
         "is_current": bool(current_id and row.get("id") == current_id),
+        "online": bool(last_seen and (db.now() - last_seen) <= DEVICE_ONLINE_WINDOW),
     }
 
 
@@ -653,17 +716,8 @@ async def pair(request: Request):
     if not row and short_val:
         row = db.one("SELECT * FROM app_pair_codes WHERE short_code_hash=?", (_h(short_val),))
     if not row:
-        # 输错码：对当前最新的未使用记录累加 attempts（达 5 次作废）
-        try:
-            last = db.one("SELECT id, attempts FROM app_pair_codes WHERE used_at=0 AND expires_at>=? ORDER BY created_at DESC, rowid DESC LIMIT 1", (now,))
-            if last:
-                att = int(last.get("attempts") or 0) + 1
-                if att >= 5:
-                    db.execute("UPDATE app_pair_codes SET attempts=?, used_at=? WHERE id=?", (att, now, last["id"]))
-                else:
-                    db.execute("UPDATE app_pair_codes SET attempts=? WHERE id=?", (att, last["id"]))
-        except Exception:
-            pass
+        # 安全修复：猜错码只按来源 IP 限流（上方 _rate_ok("pair", ip, 20)），
+        # 绝不影响他人刚生成的未使用配对码，避免恶意连坐作废配对码造成拒绝服务。
         raise HTTPException(400, "配对码错误或已过期")
     if int(row.get("used_at") or 0) != 0:
         raise HTTPException(400, "配对码已使用，请重新生成")
@@ -756,7 +810,7 @@ def auth_me(request: Request):
             row["last_seen_at"] = now
     except Exception:
         pass
-    return {
+    out = {
         "device_id": dev["id"],
         "name": dev.get("name") or "",
         "role": dev.get("role") or "operator",
@@ -768,6 +822,12 @@ def auth_me(request: Request):
         "min_app_version": min_app_version(),
         "app_update_url": mobile_app_update().get("manifest_url") or "",
     }
+    if dev.get("role") == "owner" or dev.get("platform") == "web":
+        try:
+            out["discovery"] = disc.discovery_for_owner()
+        except Exception:
+            pass
+    return out
 
 
 _LOGIN_FAIL = {}
@@ -898,7 +958,7 @@ async def login_web(request: Request, response: Response):
     ip = _client_ip(request)
     if not _rate_ok("loginweb", ip, 40):
         raise HTTPException(429, "尝试过于频繁，请稍后再试")
-    if _login_fail_count(ip) >= 10:
+    if _login_fail_count(ip) >= 10 or _login_fail_count("__global__") >= 80:
         raise HTTPException(429, "口令错误次数过多，请 1 分钟后再试")
     b = await _json_body(request)
     key = str(b.get("password") or b.get("key") or "").strip()
@@ -914,6 +974,7 @@ async def login_web(request: Request, response: Response):
         ok = False
     if not ok:
         _login_fail_add(ip)
+        _login_fail_add("__global__")
         raise HTTPException(401, "桌面管理口令不正确")
     _login_fail_clear(ip)
     # 同一浏览器重复登录：吊销旧的 web 会话，避免无限增长
@@ -959,7 +1020,11 @@ def auth_desktop_key(request: Request):
     """桌面设置页读取自己的管理口令（仅本机回环 / 同源页面 / 机主 Token）。中间件已做主要拦截，这里再兜底一次。"""
     ensure_tables()
     dev = getattr(request.state, "device", None)
-    if not (dev and dev.get("role") == "owner") and not (
+    has_web_cookie = bool((request.cookies.get(WEB_COOKIE) or "").strip())
+    if dev and dev.get("platform") != "web" and not _is_loopback(request) and not has_web_cookie:
+        # 手机端设备令牌（即使 role=owner）不允许换取永不轮换的桌面管理口令
+        raise HTTPException(403, "手机设备令牌不能读取桌面管理口令，请在电脑浏览器登录后操作")
+    if not (dev and dev.get("role") == "owner" and dev.get("platform") == "web") and not (
         _is_loopback(request) or (_same_origin_referer(request) and _fetch_site_ok(request))
     ):
         raise HTTPException(403, "仅限本机或同源桌面页面访问")
@@ -972,11 +1037,10 @@ def list_devices(request: Request):
     ensure_tables()
     dev = getattr(request.state, "device", None)
     cur_id = (dev or {}).get("id") or ""
-    # 只返回当前在线连接的手机（最近 60 秒内有请求；APP 心跳 15s 刷新 last_seen_at），未连接自动隐藏
-    now = db.now()
+    # 返回全部已绑定且未吊销的手机（带 online 标记），离线设备同样保留以便随时解绑吊销 Token
     rows = db.query(
-        "SELECT * FROM app_devices WHERE revoked_at=0 AND COALESCE(platform,'')<>'web' AND last_seen_at>=? "
-        "ORDER BY last_seen_at DESC", (now - DEVICE_ONLINE_WINDOW,)
+        "SELECT * FROM app_devices WHERE revoked_at=0 AND COALESCE(platform,'')<>'web' "
+        "ORDER BY last_seen_at DESC"
     ) or []
     return {
         "items": [_device_public(r, cur_id) for r in rows],
@@ -1028,3 +1092,41 @@ def revoke_device(did: str, request: Request):
             raise HTTPException(400, "不能吊销最后一个未吊销的机主设备")
     db.execute("DELETE FROM app_devices WHERE id=?", (did,))
     return {"ok": True}
+
+
+
+def _require_discovery_admin(request: Request):
+    dev = getattr(request.state, "device", None)
+    if dev and (dev.get("role") == "owner" or dev.get("platform") == "web"):
+        return dev
+    if _is_loopback(request) or (_same_origin_referer(request) and _fetch_site_ok(request)):
+        return None
+    raise HTTPException(403, "仅限机主或桌面同源页面管理自动寻址")
+
+
+@router.get("/api/auth/discovery")
+def discovery_get(request: Request):
+    _require_discovery_admin(request)
+    return disc.public_status()
+
+
+@router.post("/api/auth/discovery")
+async def discovery_save(request: Request):
+    _require_discovery_admin(request)
+    b = await _json_body(request)
+    try:
+        disc.save_settings(str(b.get("fc_url") or ""), str(b.get("oss_base_url") or ""),
+                           b.get("report_token") if "report_token" in b else None)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    do_test = bool(b.get("test"))
+    out = disc.public_status()
+    if do_test and out.get("configured"):
+        # 若本次请求来自公网入口，顺手记录该公网地址后再测试上报
+        org = disc.origin_from_request(request)
+        if org:
+            st = disc.local_state()
+            st["public_origin"] = org
+            disc._save_local(st)
+        out["test_result"] = disc.report_now(force=True)
+    return out

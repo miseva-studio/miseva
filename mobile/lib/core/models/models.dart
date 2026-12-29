@@ -61,6 +61,8 @@ class AppSession {
   final String deviceName;
   final Map<String, dynamic> scopes;
   final String platform;
+  final String discoveryOssUrl;
+  final String discoveryVerifyKey;
 
   const AppSession({
     required this.origin,
@@ -72,19 +74,26 @@ class AppSession {
     this.deviceName = '',
     this.scopes = const {},
     this.platform = '',
+    this.discoveryOssUrl = '',
+    this.discoveryVerifyKey = '',
   });
 
-  factory AppSession.fromJson(Map<String, dynamic> j) => AppSession(
-        origin: asStr(j['origin']),
-        instanceId: asStr(j['instance_id']),
-        instanceName: asStr(j['instance_name'], '觅映'),
-        token: asStr(j['token'] ?? j['device_token']),
-        deviceId: asStr(j['device_id']),
-        role: asStr(j['role'], 'operator'),
-        deviceName: asStr(j['device_name'] ?? j['name']),
-        scopes: asMap(j['scopes']),
-        platform: asStr(j['platform']),
-      );
+  factory AppSession.fromJson(Map<String, dynamic> j) {
+    final disc = asMap(j['discovery']);
+    return AppSession(
+      origin: asStr(j['origin']),
+      instanceId: asStr(j['instance_id']),
+      instanceName: asStr(j['instance_name'], '觅映'),
+      token: asStr(j['token'] ?? j['device_token']),
+      deviceId: asStr(j['device_id']),
+      role: asStr(j['role'], 'operator'),
+      deviceName: asStr(j['device_name'] ?? j['name']),
+      scopes: asMap(j['scopes']),
+      platform: asStr(j['platform']),
+      discoveryOssUrl: asStr(j['discovery_oss_url'] ?? disc['oss_json_url']),
+      discoveryVerifyKey: asStr(j['discovery_verify_key'] ?? disc['verify_key']),
+    );
+  }
 
   Map<String, dynamic> toJson() => {
         'origin': origin,
@@ -96,6 +105,8 @@ class AppSession {
         'device_name': deviceName,
         'scopes': scopes,
         'platform': platform,
+        'discovery_oss_url': discoveryOssUrl,
+        'discovery_verify_key': discoveryVerifyKey,
       };
 
   AppSession copyWith({
@@ -108,6 +119,8 @@ class AppSession {
     String? deviceName,
     Map<String, dynamic>? scopes,
     String? platform,
+    String? discoveryOssUrl,
+    String? discoveryVerifyKey,
   }) =>
       AppSession(
         origin: origin ?? this.origin,
@@ -119,6 +132,8 @@ class AppSession {
         deviceName: deviceName ?? this.deviceName,
         scopes: scopes ?? this.scopes,
         platform: platform ?? this.platform,
+        discoveryOssUrl: discoveryOssUrl ?? this.discoveryOssUrl,
+        discoveryVerifyKey: discoveryVerifyKey ?? this.discoveryVerifyKey,
       );
 }
 

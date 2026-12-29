@@ -108,7 +108,7 @@ export default function WebAuthGate() {
         >{busy ? '登录中…' : '登录'}</button>
         <div style={{ fontSize: 11, color: '#6f83a8', marginTop: 10, lineHeight: 1.5 }}>
           忘记口令？在服务器终端执行复位脚本：
-          <code style={{ color: '#7ee0ff', marginLeft: 4 }}>python3 scripts/reset_web_password.py</code>（会打印一次性新口令）
+          <code style={{ color: '#7ee0ff', marginLeft: 4 }}>python3 /root/miseva-studio/scripts/reset_web_password.py</code>（会打印一次性新口令）
         </div>
       </form>
     </div>

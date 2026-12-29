@@ -9,6 +9,7 @@ import '../core/app_version.dart' as ver;
 import '../core/models/models.dart';
 import '../core/network/p4_api.dart';
 import '../features/me/about_page.dart' as about;
+import '../features/shared/reconnect_sheet.dart';
 import '../features/me/app_update_service.dart';
 import 'app_state.dart';
 import 'theme.dart';
@@ -120,13 +121,22 @@ class _AppShellState extends ConsumerState<AppShell> {
             Container(
               width: double.infinity,
               color: const Color(0xFF3A2A10),
-              padding: EdgeInsets.only(top: MediaQuery.of(context).padding.top + 4, bottom: 4),
-              child: const Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+              padding: EdgeInsets.only(top: MediaQuery.of(context).padding.top + 4, bottom: 4, left: 10, right: 6),
+              child: Row(
                 children: [
-                  SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 1.6, color: AppColors.warn)),
-                  SizedBox(width: 8),
-                  Text('连接已断开，正在重连…', style: TextStyle(fontSize: 12, color: AppColors.warn)),
+                  const SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 1.6, color: AppColors.warn)),
+                  const SizedBox(width: 8),
+                  const Expanded(child: Text('连接断开，正自动重连（登录已保留）', style: TextStyle(fontSize: 11.5, color: AppColors.warn), maxLines: 1, overflow: TextOverflow.ellipsis)),
+                  TextButton(
+                    onPressed: () => showManualReconnectSheet(context, ref),
+                    style: TextButton.styleFrom(foregroundColor: AppColors.accent, minimumSize: const Size(52, 32), padding: const EdgeInsets.symmetric(horizontal: 6)),
+                    child: const Text('换地址', style: TextStyle(fontSize: 12)),
+                  ),
+                  TextButton(
+                    onPressed: () => ref.read(appControllerProvider.notifier).pingNow(),
+                    style: TextButton.styleFrom(foregroundColor: AppColors.warn, minimumSize: const Size(44, 32), padding: const EdgeInsets.symmetric(horizontal: 6)),
+                    child: const Text('重试', style: TextStyle(fontSize: 12)),
+                  ),
                 ],
               ),
             ),

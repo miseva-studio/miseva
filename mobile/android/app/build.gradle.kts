@@ -45,8 +45,12 @@ android {
 
     buildTypes {
         release {
-            // 有 key.properties 时使用正式 release keystore；没有时本地验证构建临时回退 debug 签名。
-            // 注意：未配置正式 keystore 的 release 包仅用于验证构建，正式分发前必须配置 key.properties。
+            // 安全约束：正式 release 默认禁止静默回退 debug 签名（防止误发 debug 签名包导致覆盖安装冲突）。
+            // 确需本地验证构建时，显式传入 -PallowDebugRelease=true 才允许回退 debug 签名。
+            val allowDebugRelease = project.findProperty("allowDebugRelease")?.toString() == "true"
+            if (!hasReleaseKeystore && !allowDebugRelease) {
+                throw GradleException("缺少正式签名 key.properties，已拒绝打 release 包；本地验证请显式加 -PallowDebugRelease=true")
+            }
             signingConfig = if (hasReleaseKeystore) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
         }
     }

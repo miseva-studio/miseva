@@ -81,14 +81,12 @@ def test_pair_code_first_owner_and_pair(client):
 def test_short_code_pair_and_attempt_lock(client):
     _pair(client, "owner")
     c = _code(client, "operator")
-    for _ in range(4):
+    for _ in range(5):
         r = client.post("/api/auth/pair", json={"short_code": "ZZZZZZZZ", "device_name": "x", "platform": "android"})
         assert r.status_code == 400
-    # 第 5 次输错 → 作废
-    r = client.post("/api/auth/pair", json={"short_code": "ZZZZZZZZ", "device_name": "x", "platform": "android"})
-    assert r.status_code == 400
+    # 安全修复：他人猜错短码绝不连坐作废真实配对码，正确配对码依然可用
     r2 = client.post("/api/auth/pair", json={"pair_code": c["pair_code"], "device_name": "x", "platform": "android"})
-    assert r2.status_code == 400
+    assert r2.status_code == 200
     # 正常短码（小写 + 空格也能识别）
     _pair(client, "owner")
     c2 = _code(client, "viewer")
@@ -261,19 +259,103 @@ def test_devices_list_patch_revoke_rules(client):
     assert client.get("/api/auth/me", headers=ho).status_code == 401
 
 
-def test_devices_list_only_online(client):
-    """只显示当前连接的手机：超过在线窗口未活动的设备不返回（关闭 APP 后自动消失）。"""
+def test_devices_list_includes_offline_with_online_flag(client):
+    """离线设备仍保留在设备列表（online=False）且可正常吊销，避免离线手机无法解绑。"""
     from app import db
     d1, _ = _pair(client, "owner", name="在线机")
     d2, _ = _pair(client, "owner", name="离线机")
     h = _hdr(d1["device_token"])
     db.execute("UPDATE app_devices SET last_seen_at=? WHERE id=?", (db.now() - 3600, d2["device_id"]))
     items = client.get("/api/auth/devices", headers=h).json()["items"]
-    assert [it["id"] for it in items] == [d1["device_id"]]
-    # 未连接设备不显示，但记录仍保留：再次发请求刷新 last_seen 后重新出现
-    client.get("/api/auth/me", headers=_hdr(d2["device_token"]))
+    assert {it["id"] for it in items} == {d1["device_id"], d2["device_id"]}
+    by_id = {it["id"]: it for it in items}
+    assert by_id[d1["device_id"]]["online"] is True
+    assert by_id[d2["device_id"]]["online"] is False
+    # 离线设备可被 owner 吊销解绑
+    rv = client.post("/api/auth/devices/" + d2["device_id"] + "/revoke", headers=h)
+    assert rv.status_code == 200
     items2 = client.get("/api/auth/devices", headers=h).json()["items"]
-    assert {it["id"] for it in items2} == {d1["device_id"], d2["device_id"]}
+    assert [it["id"] for it in items2] == [d1["device_id"]]
+
+
+def test_remote_phone_token_cannot_fetch_desktop_key(client):
+    from fastapi.testclient import TestClient
+    d, _ = _pair(client, "owner", name="手机令牌机")
+    pub = TestClient(client.app, client=("203.0.113.50", 5555))
+    r = pub.get("/api/auth/desktop-key", headers=_hdr(d["device_token"]))
+    assert r.status_code == 403
+    assert "手机" in r.json().get("detail", "")
+
+
+def test_strict_media_requires_token_except_apk(client, monkeypatch):
+    import os
+    from fastapi.testclient import TestClient
+    from app import config as cfg
+    d, _ = _pair(client, "owner", name="媒体机")
+    monkeypatch.setenv("MISEVA_AUTH_MODE", "strict")
+    os.makedirs(cfg.ASSET_DIR, exist_ok=True)
+    secret_p = os.path.join(cfg.ASSET_DIR, "strict_secret_probe.txt")
+    with open(secret_p, "w") as f:
+        f.write("SECRET_MEDIA_CONTENT")
+    mobile_dir = os.path.join(cfg.ASSET_DIR, "mobile")
+    os.makedirs(mobile_dir, exist_ok=True)
+    apk_p = os.path.join(mobile_dir, "probe.apk")
+    with open(apk_p, "wb") as f:
+        f.write(b"APK-DATA")
+    try:
+        pub = TestClient(client.app, client=("203.0.113.60", 5555))
+        r_anon = pub.get("/media/strict_secret_probe.txt")
+        assert r_anon.status_code == 401
+        r_tok = pub.get("/media/strict_secret_probe.txt", headers=_hdr(d["device_token"]))
+        assert r_tok.status_code == 200 and r_tok.text == "SECRET_MEDIA_CONTENT"
+        assert r_tok.headers.get("cache-control", "").startswith("private")
+        # APK 更新通道保持公开可读
+        assert pub.get("/media/mobile/probe.apk").status_code == 200
+        # compat 下私有媒体不拦截
+        monkeypatch.setenv("MISEVA_AUTH_MODE", "compat")
+        assert pub.get("/media/strict_secret_probe.txt").status_code == 200
+    finally:
+        for fp in (secret_p, apk_p):
+            try:
+                os.remove(fp)
+            except Exception:
+                pass
+
+
+def test_forged_xff_cannot_bypass_login_rate_limit(client):
+    from fastapi.testclient import TestClient
+    from app.routers import mobile_auth as ma
+    ma._LOGIN_FAIL.clear()
+    try:
+        st = TestClient(client.app, client=("203.0.113.70", 5555))
+        codes = []
+        for i in range(12):
+            # 直连来源是公网 IP（非可信代理），每次伪造不同 XFF 第一段
+            r = st.post("/api/auth/login-web", json={"password": "wrong-pw-%d" % i},
+                        headers={"X-Forwarded-For": "8.8.8.%d" % (i + 1)})
+            codes.append(r.status_code)
+        assert codes[-1] == 429, codes
+    finally:
+        ma._LOGIN_FAIL.clear()
+
+
+def test_discovery_endpoints_owner_gated_and_persist(client, monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.routers import mobile_auth as ma
+    d, _ = _pair(client, "owner", name="寻址机主")
+    # 未配置时 auth_me discovery.configured=False
+    me = client.get("/api/auth/me", headers=_hdr(d["device_token"])).json()
+    assert me.get("discovery", {}).get("configured") is False
+    # 本机回环可读写配置（跳过实际上报，只测开关与持久化）
+    r = client.post("/api/auth/discovery", json={"fc_url": "", "oss_base_url": "", "test": False})
+    assert r.status_code == 200 and r.json()["configured"] is False
+    # 非本机无凭证访问被拒
+    pub = TestClient(client.app, client=("203.0.113.80", 5555))
+    assert pub.get("/api/auth/discovery").status_code in (401, 403)
+    assert pub.post("/api/auth/discovery", json={"fc_url": "", "oss_base_url": ""}).status_code in (401, 403)
+    # 保存无效 URL 返回 400
+    bad = client.post("/api/auth/discovery", json={"fc_url": "http://evil.invalid", "oss_base_url": "ftp://x"})
+    assert bad.status_code == 400
 
 
 def test_fetch_models_ssrf_never_sends_saved_key_to_attacker(client, monkeypatch):

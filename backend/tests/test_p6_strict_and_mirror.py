@@ -216,7 +216,7 @@ def _make_fake_data(d):
     open(os.path.join(d, "assets", "mobile", "miseva-latest.apk"), "wb").write(b"APK-BYTES")
     open(os.path.join(d, "fonts", "simhei.ttf"), "wb").write(b"FONT")
     open(os.path.join(d, "backups", "old-backup.tgz"), "wb").write(b"BACKUP")
-    for fn, content in (("instance_id", "AUTHOR_INSTANCE"), (".enc_key", "AUTHOR_ENC_KEY"), ("desktop_admin.key", "AUTHOR_DESK_KEY"), ("web_admin.hash", '{"salt":"a","hash":"b"}')):
+    for fn, content in (("instance_id", "AUTHOR_INSTANCE"), (".enc_key", "AUTHOR_ENC_KEY"), ("desktop_admin.key", "AUTHOR_DESK_KEY"), ("web_admin.hash", '{"salt":"a","hash":"b"}'), ("discovery_local.json", '{"secret":"x"}')):
         with open(os.path.join(d, fn), "w") as f:
             f.write(content)
     os.chmod(os.path.join(d, ".enc_key"), 0o600)
@@ -238,6 +238,7 @@ def _make_fake_data(d):
         con.execute("INSERT INTO providers VALUES('p-local','本机写作','llm','http://127.0.0.1:6010/v1','enc:v1:AAAA','[\"qwen3-4b\"]',1,1,'')")
         con.execute("INSERT INTO providers VALUES('p-remote','DeepSeek','llm','https://api.deepseek.com/v1','enc:v1:BBBB','[\"deepseek-chat\"]',1,2,'')")
         con.execute("INSERT INTO settings VALUES('app', ?)", (json.dumps({"name": "觅映", "version": "2.0", "update_manifest": "https://github.com/miseva-studio/miseva/releases/latest/download/update-manifest.json"}),))
+        con.execute("INSERT INTO settings VALUES('mobile_auth_mode', ?)", (json.dumps("strict"),))
         con.execute("INSERT INTO settings VALUES('active_llm', ?)", (json.dumps({"provider_id": "p-remote", "model": "deepseek-chat"}),))
         con.execute("INSERT INTO settings VALUES('active_image', ?)", (json.dumps({"provider_id": "p-local", "model": "qwen3-4b"}),))
         con.execute("INSERT INTO settings VALUES('network', ?)", (json.dumps({"github_proxy": "https://gh-proxy.com/", "api_key": "sk-plain-should-be-cleared", "hf_endpoint": "https://hf-mirror.com"}),))
@@ -306,8 +307,11 @@ def test_clean_copy_sanitizes_secrets_and_keeps_local_provider(tmp_path):
     finally:
         con.close()
     # 敏感文件删除、媒体清空但安装包/字体保留、备份清空
-    for fn in ("instance_id", ".enc_key", "desktop_admin.key", "web_admin.hash"):
+    for fn in ("instance_id", ".enc_key", "desktop_admin.key", "web_admin.hash", "discovery_local.json"):
         assert not (dst / fn).exists(), fn
+    con3 = sqlite3.connect(str(dst / "app.db"))
+    assert json.loads(con3.execute("SELECT value FROM settings WHERE key='mobile_auth_mode'").fetchone()[0]) == "compat"
+    con3.close()
     assert (dst / "assets" / "mobile" / "miseva-latest.apk").is_file()
     assert (dst / "fonts" / "simhei.ttf").is_file()
     assert not (dst / "assets" / "common" / "private.png").exists()
@@ -389,33 +393,77 @@ def test_backup_apply_restore_roundtrip_keeps_all_author_data(tmp_path, monkeypa
     live = tmp_path / "live_data"
     b_root = tmp_path / "backup_root"
     b_root.mkdir()
+    sk_dir = tmp_path / "secure-keys"
+    sk_dir.mkdir()
+    (sk_dir / "miseva-release.jks").write_bytes(b"JKS-KEYSTORE-BYTES")
+    (sk_dir / "key.properties").write_bytes(b"storePassword=topsecret")
+    kp_file = tmp_path / "android" / "key.properties"
+    kp_file.parent.mkdir()
+    kp_file.write_bytes(b"keyAlias=miseva\nstorePassword=topsecret")
+
     _make_fake_data(str(live))
     monkeypatch.setenv("MISEVA_SKIP_QUEUE_CHECK", "1")
     before_dump = _db_dump(str(live / "app.db"))
-    before_files = {fn: open(os.path.join(str(live), fn), "rb").read() for fn in (".enc_key", "instance_id", "desktop_admin.key", "web_admin.hash")}
+    before_files = {fn: open(os.path.join(str(live), fn), "rb").read()
+                    for fn in (".enc_key", "instance_id", "desktop_admin.key", "web_admin.hash", "discovery_local.json")}
     before_media = (live / "assets" / "common" / "private.png").read_bytes()
-    # 未传 --yes 必须拒绝且不改动
+    pw = "StrongBackupPw123"
+
+    # 未传确认标志必须拒绝且不改动
     with pytest.raises(mod.MirrorError):
-        mod.apply_for_image_save(str(live), str(b_root), True, False)
+        mod.apply_for_image_save(str(live), str(b_root), True, False, password=pw, service=mod.NullService())
     assert (live / ".enc_key").is_file() and (live / "instance_id").read_text() == "AUTHOR_INSTANCE"
-    # 正式执行：备份 → 原地净化
-    res = mod.apply_for_image_save(str(live), str(b_root), True, True)
+
+    # 正式执行：强加密备份 → 停服原地净化（清理签名私钥，不留明文备份）
+    res = mod.apply_for_image_save(
+        str(live), str(b_root), True, True, password=pw, service=mod.NullService(),
+        secure_keys_dir=str(sk_dir), key_properties=str(kp_file),
+    )
     bdir = res["backup_dir"]
     assert os.path.isfile(os.path.join(bdir, "manifest.json"))
-    assert os.path.isfile(os.path.join(bdir, "app.db"))
-    assert not (live / ".enc_key").exists() and not (live / "instance_id").exists()
+    assert os.path.isfile(os.path.join(bdir, "backup.tar.gz.enc"))
+    # 备份目录里绝不能出现明文数据库或密钥文件
+    all_bfiles = []
+    for root, _ds, fns in os.walk(bdir):
+        for fn in fns:
+            all_bfiles.append(fn)
+    assert set(all_bfiles) == {"manifest.json", "backup.tar.gz.enc"}, all_bfiles
+    assert os.path.isfile(os.path.join(bdir, "backup.tar.gz.enc")) and os.path.getsize(os.path.join(bdir, "backup.tar.gz.enc")) > 200
+    # live 目录内秘密文件、个人数据、签名私钥全部清除
+    for fn in before_files:
+        assert not os.path.exists(os.path.join(str(live), fn)), fn
+    assert not (sk_dir / "miseva-release.jks").exists() and not (sk_dir / "key.properties").exists()
+    assert not kp_file.exists()
     con = sqlite3.connect(str(live / "app.db"))
     try:
         assert con.execute("SELECT COUNT(*) FROM projects").fetchone()[0] == 0
         assert con.execute("SELECT COUNT(*) FROM app_devices").fetchone()[0] == 0
+        assert json.loads(con.execute("SELECT value FROM settings WHERE key='mobile_auth_mode'").fetchone()[0]) == "compat"
     finally:
         con.close()
-    # 还原
-    out = mod.restore_from(bdir, str(live))
-    assert out["live_dir"] == str(live)
+    # 净化后数据目录里的秘密文件已被彻底删除
+    assert not os.path.exists(os.path.join(str(live), ".enc_key"))
+    assert res["manifest"]["archive_sha256"]
+
+    # 错误密码还原失败，且 live 保持净化状态、无残留临时明文目录
+    with pytest.raises(mod.MirrorError):
+        mod.restore_from(bdir, str(live), password="WrongPassword999", service=mod.NullService(),
+                         secure_keys_dir=str(sk_dir), key_properties=str(kp_file))
+    leftovers_bad = [n for n in os.listdir(str(tmp_path)) if "restore_tmp" in n or "pre_restore_hold" in n]
+    assert leftovers_bad == []
+
+    # 正确密码还原
+    out = mod.restore_from(bdir, str(live), password=pw, service=mod.NullService(),
+                           secure_keys_dir=str(sk_dir), key_properties=str(kp_file))
+    assert out["live_dir"] == str(live) and out["ok"] is True
     after_dump = _db_dump(str(live / "app.db"))
-    assert after_dump == before_dump, "还原后数据库关键表必须与净化前逐行一致"
+    assert after_dump == before_dump, "还原后数据库必须与净化前逐行一致"
     for fn, content in before_files.items():
         assert open(os.path.join(str(live), fn), "rb").read() == content, fn
     assert (live / "assets" / "common" / "private.png").read_bytes() == before_media
+    assert (sk_dir / "miseva-release.jks").read_bytes() == b"JKS-KEYSTORE-BYTES"
+    assert kp_file.read_bytes() == b"keyAlias=miseva\nstorePassword=topsecret"
     assert (os.stat(str(live / ".enc_key")).st_mode & 0o777) == 0o600
+    # 明文兜底 / 临时解压目录必须全部清理干净
+    all_names = os.listdir(str(tmp_path))
+    assert not [n for n in all_names if "restore_tmp" in n or "pre_restore_hold" in n or ".old_" in n or "clean_build" in n], all_names
