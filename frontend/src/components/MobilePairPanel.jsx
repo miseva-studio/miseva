@@ -98,6 +98,13 @@ export default function MobilePairPanel() {
 
   useEffect(() => { boot() }, [boot])
 
+  // 在线设备每 5 秒刷新：手机关闭/退出后自动从列表消失
+  useEffect(() => {
+    if (needLogin) return undefined
+    const t = setInterval(() => { loadDevices() }, 5000)
+    return () => clearInterval(t)
+  }, [needLogin, loadDevices])
+
   // 倒计时
   useEffect(() => {
     if (!codeInfo || paired) return undefined
@@ -152,15 +159,15 @@ export default function MobilePairPanel() {
 
   const revoke = async (d) => {
     if (busy) return
-    const ok = await uiConfirm(`解除与「${d.name || '未命名设备'}」的绑定？\n解绑后该手机将立即退出，需要重新扫码才能使用。`, '解除绑定')
+    const ok = await uiConfirm(`断开与「${d.name || '未命名设备'}」的连接？\n断开后该手机需重新扫码才能继续使用。`, '断开连接')
     if (!ok) return
     setBusy('revoke')
     try {
       await rawFetch(`/api/auth/devices/${encodeURIComponent(d.id)}/revoke`, { method: 'POST', body: '{}' })
-      toast('已解除绑定')
+      toast('已断开连接')
       loadDevices()
     } catch (e) {
-      toast('解绑失败：' + (e.message || e))
+      toast('断开失败：' + (e.message || e))
     } finally {
       setBusy('')
     }
@@ -325,12 +332,12 @@ export default function MobilePairPanel() {
       </div>
 
       <div className="mp-card">
-        <h3>已连接的设备</h3>
+        <h3>当前连接的设备</h3>
         <div className="mp-row" style={{ justifyContent: 'space-between' }}>
-          <div className="mp-hint">共 {active.length} 台在用（解绑后会直接删除记录）</div>
+          <div className="mp-hint">当前在线 {active.length} 台（手机退出或关闭 APP 后自动消失）</div>
           <button className="mp-btn ghost sm" disabled={!!busy || needLogin} onClick={loadDevices}>刷新</button>
         </div>
-        {!active.length ? <div className="mp-empty">还没有手机连接过。点上方「生成配对二维码」，用觅映 APP 扫码即可。</div> : null}
+        {!active.length ? <div className="mp-empty">当前没有手机连接。点上方「生成配对二维码」，用觅映 APP 扫码后这里会实时显示；手机退出后自动消失。</div> : null}
         <div className="mp-list">
           {active.map(d => (
             <div className="mp-dev" key={d.id}>
@@ -353,7 +360,7 @@ export default function MobilePairPanel() {
                   </div>
                   <span className="ops">
                     <button className="mp-btn ghost sm" onClick={() => setEditing({ id: d.id, name: d.name || '' })}>改备注</button>
-                    <button className="mp-btn danger sm" disabled={!!busy} onClick={() => revoke(d)}>解除绑定</button>
+                    <button className="mp-btn danger sm" disabled={!!busy} onClick={() => revoke(d)}>断开连接</button>
                   </span>
                 </>
               )}

@@ -261,6 +261,21 @@ def test_devices_list_patch_revoke_rules(client):
     assert client.get("/api/auth/me", headers=ho).status_code == 401
 
 
+def test_devices_list_only_online(client):
+    """只显示当前连接的手机：超过在线窗口未活动的设备不返回（关闭 APP 后自动消失）。"""
+    from app import db
+    d1, _ = _pair(client, "owner", name="在线机")
+    d2, _ = _pair(client, "owner", name="离线机")
+    h = _hdr(d1["device_token"])
+    db.execute("UPDATE app_devices SET last_seen_at=? WHERE id=?", (db.now() - 3600, d2["device_id"]))
+    items = client.get("/api/auth/devices", headers=h).json()["items"]
+    assert [it["id"] for it in items] == [d1["device_id"]]
+    # 未连接设备不显示，但记录仍保留：再次发请求刷新 last_seen 后重新出现
+    client.get("/api/auth/me", headers=_hdr(d2["device_token"]))
+    items2 = client.get("/api/auth/devices", headers=h).json()["items"]
+    assert {it["id"] for it in items2} == {d1["device_id"], d2["device_id"]}
+
+
 def test_fetch_models_ssrf_never_sends_saved_key_to_attacker(client, monkeypatch):
     """传已有服务商 id + 攻击者 base_url（本地临时 HTTP 监听）时，真实密钥绝不外发。"""
     import http.server

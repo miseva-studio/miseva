@@ -292,6 +292,8 @@ _OWNER_ONLY = [
 ]
 
 WEB_COOKIE = "miseva_web_session"
+# “当前连接中”窗口：手机 APP 心跳每 15 秒刷新 last_seen_at，超过 60 秒未活动视为已断开（不显示）
+DEVICE_ONLINE_WINDOW = 60
 WEB_PW_FILE = "web_admin.hash"
 _PW_ITERATIONS = 200_000
 
@@ -543,6 +545,16 @@ class MisevaAuthMiddleware:
         if device is not None:
             st = scope.setdefault("state", {})
             st["device"] = device
+            # 在线状态：任意带设备 Token 的请求都会刷新 last_seen_at（15s 节流），供“当前连接的手机”实时显示
+            try:
+                row = device.get("row") or {}
+                now = db.now()
+                if now - int(row.get("last_seen_at") or 0) >= 15:
+                    db.execute("UPDATE app_devices SET last_seen_at=?, last_ip=? WHERE id=?",
+                               (now, _client_ip(request), device["id"]))
+                    row["last_seen_at"] = now
+            except Exception:
+                pass
         return await self.app(scope, receive, send)
 
 
@@ -960,7 +972,12 @@ def list_devices(request: Request):
     ensure_tables()
     dev = getattr(request.state, "device", None)
     cur_id = (dev or {}).get("id") or ""
-    rows = db.query("SELECT * FROM app_devices WHERE revoked_at=0 ORDER BY created_at DESC") or []
+    # 只返回当前在线连接的手机（最近 60 秒内有请求；APP 心跳 15s 刷新 last_seen_at），未连接自动隐藏
+    now = db.now()
+    rows = db.query(
+        "SELECT * FROM app_devices WHERE revoked_at=0 AND COALESCE(platform,'')<>'web' AND last_seen_at>=? "
+        "ORDER BY last_seen_at DESC", (now - DEVICE_ONLINE_WINDOW,)
+    ) or []
     return {
         "items": [_device_public(r, cur_id) for r in rows],
         "current_device_id": cur_id,
