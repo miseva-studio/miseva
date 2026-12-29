@@ -386,3 +386,14 @@ body.light .cvs-page .cvs-composer .cvs-tools .cvs-tool.on {
   border-color: rgba(var(--ac-rgb), .38) !important;
   color: var(--ac1) !important;
 }
+
+/* SmartPop fixed 弹层覆盖默认 absolute 偏移（由组件内联 style 精确指定 top/bottom/left/right） */
+.cvs-page .cvs-composer .cvs-pop-wrap > .ct-menu,
+.cvs-page .cvs-composer .cvs-pop-wrap > .sk-panel,
+.cvs-page .cvs-composer .cvs-pop-wrap > .am-menu {
+  margin: 0 !important;
+}
+.cvs-page .cvs-composer .cvs-pop-wrap > .am-menu.am-fixed {
+  width: 290px;
+  min-width: 250px;
+}

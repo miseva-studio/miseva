@@ -1,10 +1,85 @@
-﻿import React, { useEffect, useState } from 'react'
+﻿import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import CanvasNewFx from './CanvasNewFx.jsx'
 import SkillsPanel from './SkillsPanel.jsx'
 import { useAutoGrow } from '../autoGrow.js'
 import { cvOpen, cvNodes } from '../canvasStore.js'
 import '../homeShowcase.css'
 import '../canvasHomeHeroPro.css'
+
+
+/* 画布工具栏通用弹层容器：与首页接口弹窗一致的「鼠标移开延迟隐藏」+ 视口空间自适应上下弹出（fixed 定位防父级裁切） */
+function SmartPop({ id, menu, setMenu, onToggle, btnClass, btnTitle, btnContent, children }) {
+  const wrapRef = useRef(null)
+  const btnRef = useRef(null)
+  const leaveRef = useRef(null)
+  const [pos, setPos] = useState(null)
+  const open = menu === id
+
+  const clearLeave = () => { if (leaveRef.current) { clearTimeout(leaveRef.current); leaveRef.current = null } }
+  const delayClose = () => { clearLeave(); leaveRef.current = setTimeout(() => { setMenu(null); leaveRef.current = null }, 200) }
+  useEffect(() => () => clearLeave(), [])
+
+  useLayoutEffect(() => {
+    if (!open) { setPos(null); return undefined }
+    const compute = () => {
+      const wrap = wrapRef.current, btn = btnRef.current
+      if (!wrap || !btn) return
+      const el = wrap.querySelector(':scope > .ct-menu, :scope > .am-menu')
+      if (!el) return
+      const need = Math.max(el.offsetHeight, el.scrollHeight)
+      const r = btn.getBoundingClientRect()
+      const vh = window.innerHeight, vw = window.innerWidth
+      const gap = 8, pad = 12
+      const below = vh - r.bottom - pad
+      const above = r.top - pad
+      const goUp = below < need && above > below
+      const avail = goUp ? above : below
+      const overflow = need > avail
+      const style = {
+        position: 'fixed',
+        top: goUp ? 'auto' : Math.round(r.bottom + gap) + 'px',
+        bottom: goUp ? Math.round(vh - r.top + gap) + 'px' : 'auto',
+        left: 'auto',
+        right: 'auto',
+        maxHeight: Math.round(Math.max(160, Math.min(need, avail))) + 'px',
+        overflowY: overflow ? 'auto' : 'visible',
+        visibility: 'visible',
+        zIndex: 2200,
+      }
+      if (id === 'model') {
+        style.right = Math.max(pad, Math.round(vw - r.right)) + 'px'
+      } else {
+        const width = el.offsetWidth || 380
+        style.left = Math.max(pad, Math.min(Math.round(r.left), Math.round(vw - width - pad))) + 'px'
+      }
+      setPos(prev => {
+        if (!prev || Object.keys(prev).length !== Object.keys(style).length) return style
+        for (const k of Object.keys(style)) if (prev[k] !== style[k]) return style
+        return prev
+      })
+    }
+    compute()
+    const wrap = wrapRef.current
+    const panelEl = wrap ? wrap.querySelector(':scope > .ct-menu, :scope > .am-menu') : null
+    const ro = new ResizeObserver(compute)
+    if (panelEl) ro.observe(panelEl)
+    const closeOnViewportChange = () => setMenu(null)
+    window.addEventListener('resize', closeOnViewportChange)
+    window.addEventListener('scroll', closeOnViewportChange, true)
+    return () => { ro.disconnect(); window.removeEventListener('resize', closeOnViewportChange); window.removeEventListener('scroll', closeOnViewportChange, true) }
+  }, [open, menu])
+
+  const panel = open
+    ? React.cloneElement(children, { style: { ...(children.props.style || {}), ...(pos || { visibility: 'hidden' }) } })
+    : null
+
+  return (
+    <div ref={wrapRef} className="cvs-pop-wrap" onMouseEnter={clearLeave} onMouseLeave={delayClose}>
+      <button ref={btnRef} type="button" className={btnClass} title={btnTitle} onClick={onToggle}>{btnContent}</button>
+      {panel}
+    </div>
+  )
+}
 
 function FeatIcon({ name }) {
   const p = { width: 21, height: 21, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' }
@@ -102,59 +177,64 @@ export default function CanvasHome(P) {
               </div>
             </div>
             <div className="cvs-tools">
-                <div className="cvs-pop-wrap">
-                  <button className={'cvs-tool' + (menu === 'skill' ? ' on' : '')} onClick={() => { const next = menu === 'skill' ? null : 'skill'; setMenu(next); if (next) loadCanvasSkills && loadCanvasSkills() }}>✂ 技能</button>
-                  {menu === 'skill' && (
-                    <SkillsPanel
-                      insert={insertText}
-                      nav={(v) => { location.hash = '#/' + v }}
-                      setPop={(v) => setMenu(v)}
-                      setSkillQ={setSkillQ}
-                      shownSkills={shownSkills}
-                      skillQ={skillQ}
-                      loadExpertSkills={loadCanvasSkills}
-                      skillsBusy={skillsBusy}
-                      skillsErr={skillsErr}
-                    />
-                  )}
-                </div>
-                <div className="cvs-pop-wrap">
-                  <button className={'cvs-tool' + (menu === 'at' ? ' on' : '')} onClick={() => setMenu(menu === 'at' ? null : 'at')}>@ 主体</button>
-                  {menu === 'at' && (
-                    <div className="ct-menu at-panel" onMouseDown={e => e.stopPropagation()}>
-                      <div className="at-tabs">
-                        {['全部', '角色', '场景', '道具', '产品', '风格', '其他'].map(c => (
-                          <button key={c} className={'at-tab' + (atCat === c ? ' active' : '')} onClick={() => setAtCat(c)}>{c}</button>
-                        ))}
-                      </div>
-                      <div className="at-list">
-                        {atItems.length ? atItems.map((it) => (
-                          <div key={it.id} className="at-item" onClick={() => insertText('@' + it.name + ' ')}>
-                            <span className="at-thumb">{it.thumb ? <img src={it.thumb} /> : (it.ic || '🖼')}</span>
-                            <span className="at-name">{it.name}</span>
-                            <span className="at-cat">{it.cat}</span>
-                          </div>
-                        )) : <div className="agent-pop-empty">这个分类下还没有主体</div>}
-                      </div>
-                      <div className="at-create" onClick={createSubject}><span className="at-plus">＋</span> 创建主体</div>
+                <SmartPop id="skill" menu={menu} setMenu={setMenu}
+                  btnClass={'cvs-tool' + (menu === 'skill' ? ' on' : '')}
+                  onToggle={() => { const next = menu === 'skill' ? null : 'skill'; setMenu(next); if (next) loadCanvasSkills && loadCanvasSkills() }}
+                  btnContent="✂ 技能">
+                  <SkillsPanel
+                    insert={insertText}
+                    nav={(v) => { location.hash = '#/' + v }}
+                    setPop={(v) => setMenu(v)}
+                    setSkillQ={setSkillQ}
+                    shownSkills={shownSkills}
+                    skillQ={skillQ}
+                    loadExpertSkills={loadCanvasSkills}
+                    skillsBusy={skillsBusy}
+                    skillsErr={skillsErr}
+                  />
+                </SmartPop>
+                <SmartPop id="at" menu={menu} setMenu={setMenu}
+                  btnClass={'cvs-tool' + (menu === 'at' ? ' on' : '')}
+                  onToggle={() => setMenu(menu === 'at' ? null : 'at')}
+                  btnContent="@ 主体">
+                  <div className="ct-menu at-panel" onMouseDown={e => e.stopPropagation()}>
+                    <div className="at-tabs">
+                      {['全部', '角色', '场景', '道具', '产品', '风格', '其他'].map(c => (
+                        <button key={c} className={'at-tab' + (atCat === c ? ' active' : '')} onClick={() => setAtCat(c)}>{c}</button>
+                      ))}
                     </div>
-                  )}
-                </div>
-                <div className="cvs-tools-right">
-                  <div className="cvs-pop-wrap">
-                    <button className="cvs-model" onClick={() => setMenu(menu === 'model' ? null : 'model')} title="Agent 统一调用「接口配置 → AGENT 模式通用接口」（仅支持 API 模型）">
-                      <span className="cvs-model-dot" /> {curAgent ? curAgent.model : '未配置 AGENT 接口'} <span className="ct-caret">▾</span>
-                    </button>
-                    {menu === 'model' && (
-                      <div className="cvs-menu right">
-                        <div className="cvs-menu-t">AGENT 模式通用接口（仅 API）</div>
-                        {curAgent ? (
-                          <div className="cvs-mi active">{curAgent.model} · {curAgent.provider_name}<span>✓</span></div>
-                        ) : <div className="cvs-mi dim">未设置 AGENT 模式通用接口</div>}
-                        <div className="cvs-mi" onClick={() => { setMenu(null); location.hash = '#/settings' }}>去接口配置设置 →</div>
-                      </div>
-                    )}
+                    <div className="at-list">
+                      {atItems.length ? atItems.map((it) => (
+                        <div key={it.id} className="at-item" onClick={() => insertText('@' + it.name + ' ')}>
+                          <span className="at-thumb">{it.thumb ? <img src={it.thumb} /> : (it.ic || '🖼')}</span>
+                          <span className="at-name">{it.name}</span>
+                          <span className="at-cat">{it.cat}</span>
+                        </div>
+                      )) : <div className="agent-pop-empty">这个分类下还没有主体</div>}
+                    </div>
+                    <div className="at-create" onClick={createSubject}><span className="at-plus">＋</span> 创建主体</div>
                   </div>
+                </SmartPop>
+                <div className="cvs-tools-right">
+                  <SmartPop id="model" menu={menu} setMenu={setMenu}
+                    btnClass="cvs-model"
+                    btnTitle="Agent 统一调用「接口配置 → AGENT 模式通用接口」（仅支持 API 模型）"
+                    onToggle={() => setMenu(menu === 'model' ? null : 'model')}
+                    btnContent={<><span className="cvs-model-dot" /> {curAgent ? curAgent.model : '未配置 AGENT 接口'} <span className="ct-caret">▾</span></>}>
+                    <div className="am-menu am-fixed">
+                      <div className="am-title">AGENT 模式通用接口</div>
+                      {curAgent ? (
+                        <div className="am-item active">
+                          <span className="am-item-ic">✧</span>
+                          <span className="am-item-name">{curAgent.model}</span>
+                          <span className="am-item-sub">{curAgent.provider_name}</span>
+                          <span className="am-check">✓</span>
+                        </div>
+                      ) : <div className="am-empty">还没有设置 AGENT 模式通用接口，Agent 模式暂不可用。</div>}
+                      <div className="am-foot">所有 Agent / 助手 / 剧本医生 / 短剧助手统一且只能调用此 API 接口（不能使用本机 / 内网模型）</div>
+                      <button className="btn small primary" style={{ margin: '8px 10px' }} onClick={() => { setMenu(null); location.hash = '#/settings' }}>去接口配置设置 →</button>
+                    </div>
+                  </SmartPop>
                   <button className={'cvs-send ag-send ag-send-round ' + (!text.trim() && !refs.length ? 'is-off' : 'is-ready')} disabled={!text.trim() && !refs.length} onClick={send} title="发送给 Agent"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" className="ag-svg"><path d="M12 19V5"/><path d="M5.5 11.5 12 5l6.5 6.5"/></svg></button>
                 </div>
               </div>
