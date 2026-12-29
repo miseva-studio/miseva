@@ -136,7 +136,7 @@ CREATE TABLE IF NOT EXISTS canvas_snapshots(
 """
 
 DEFAULT_SETTINGS = {
-    "app": {"name": "觅映", "version": "0.1.0", "update_manifest": ""},
+    "app": {"name": "觅映", "version": "1.0", "update_manifest": ""},
     "active_llm": {"provider_id": "", "model": ""},
     "active_image": {"provider_id": "", "model": ""},
     "active_video": {"provider_id": "", "model": ""},
