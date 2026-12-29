@@ -499,32 +499,72 @@ function DiscoveryCard({ needLogin, rawFetch }) {
   const [ossUrl, setOssUrl] = useState('')
   const [busy, setBusy] = useState(false)
   const [open, setOpen] = useState(false)
+  const [testMsg, setTestMsg] = useState(null)
+
+  // 前端兜底超时：即便服务端异常未回包，16 秒内也一定会结束「处理中」状态
+  const callApi = useCallback((opts, ms = 16000) => {
+    let timer
+    const t = new Promise((_, rej) => {
+      timer = setTimeout(() => rej(new Error('请求超过 ' + Math.round(ms / 1000) + ' 秒未返回，已自动结束等待（服务未卡死），请检查地址后重试')), ms)
+    })
+    return Promise.race([rawFetch('/api/auth/discovery', opts), t]).finally(() => clearTimeout(timer))
+  }, [rawFetch])
 
   const load = useCallback(async () => {
     try {
-      const d = await rawFetch('/api/auth/discovery')
+      const d = await callApi(undefined, 8000)
       setSt(d)
       setFcUrl(d.fc_url || '')
       setOssUrl(d.oss_base_url || '')
     } catch (e) {}
-  }, [rawFetch])
+  }, [callApi])
   useEffect(() => { load() }, [load])
+
+  const validateInputs = (fc, oss) => {
+    let fcHost = ''
+    let ossHost = ''
+    try { fcHost = new URL(fc).hostname.toLowerCase() } catch (e) { return '① FC 地址格式不正确，请粘贴完整的 https:// 链接' }
+    if (fc && !fc.startsWith('https://') && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?/.test(fc)) return '① FC 地址必须以 https:// 开头'
+    if (fcHost.startsWith('oss-') || fcHost.includes('.oss-cn-')) return '① 填错位置了：这是 OSS 的地址！这里要填「函数计算 FC → 触发器」的 HTTP 公网地址（形如 https://xxxx.cn-hangzhou.fcapp.run），不是阿里云 OSS 的地址'
+    if (oss) {
+      try { ossHost = new URL(oss).hostname.toLowerCase() } catch (e) { return '② OSS 地址格式不正确' }
+      if (/^oss-[a-z0-9-]+(-internal)?\.aliyuncs\.com$/.test(ossHost)) return '② 缺少桶名前缀，请填 https://桶名.oss-cn-hangzhou.aliyuncs.com'
+    }
+    if (fcHost && ossHost && fcHost === ossHost) return '① 和 ② 填成了一样的地址，请检查 ① 是否误填了 OSS 地址'
+    return ''
+  }
 
   const save = async (doTest) => {
     if (busy) return
+    const fc = fcUrl.trim()
+    const oss = ossUrl.trim()
+    const err = validateInputs(fc, oss)
+    if (err) {
+      setTestMsg({ ok: false, text: err })
+      toast(err)
+      return
+    }
     setBusy(true)
+    setTestMsg(null)
     try {
-      const d = await rawFetch('/api/auth/discovery', {
+      const d = await callApi({
         method: 'POST',
-        body: JSON.stringify({ fc_url: fcUrl.trim(), oss_base_url: ossUrl.trim(), test: !!doTest }),
+        body: JSON.stringify({ fc_url: fc, oss_base_url: oss, test: !!doTest }),
       })
       setSt(d)
       const tr = d && d.test_result
-      if (tr) toast(tr.ok ? '寻址上报测试成功！手机首次配对后即可自动跟随实例换地址。' : ('已保存，但上报未成功：' + (tr.message || '未知原因')))
-      else toast(d && d.configured ? '自动寻址配置已保存' : '自动寻址已停用（留空即停用）')
+      if (tr) {
+        setTestMsg({ ok: !!tr.ok, text: tr.ok ? '上报测试成功：OSS 地址簿已写入，手机首次配对后即可自动跟随实例换地址。' : ('已保存，但测试上报未成功：' + (tr.message || '未知原因')) })
+        toast(tr.ok ? '寻址上报测试成功！' : '已保存，但上报未成功（详情见卡片内提示）')
+      } else {
+        setTestMsg({ ok: true, text: d && d.configured ? '配置已保存（尚未测试上报，可点「保存并测试上报」验证一次）。' : '已停用自动寻址（未配置 FC 或 OSS 地址，不影响原有扫码配对）。' })
+        toast(d && d.configured ? '自动寻址配置已保存' : '自动寻址已停用（留空即停用）')
+      }
       await load()
     } catch (e) {
-      toast('保存失败：' + (e.message || e))
+      const msg = (e && e.message) ? e.message : String(e || '未知错误')
+      setTestMsg({ ok: false, text: '操作未完成：' + msg })
+      toast('保存失败：' + msg)
     } finally {
       setBusy(false)
     }
@@ -544,15 +584,23 @@ function DiscoveryCard({ needLogin, rawFetch }) {
       </div>
       {open ? (
         <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <div className="mp-hint">① FC 函数触发器公网地址（用于安全写入 OSS）</div>
-          <input className="mp-input" style={{ width: '100%' }} value={fcUrl} onChange={e => setFcUrl(e.target.value)} placeholder="https://xxxx.fc.aliyuncs.com/..." />
-          <div className="mp-hint">② OSS Bucket 公网地址（不带结尾斜杠，例如 https://你的桶名.oss-cn-hangzhou.aliyuncs.com）</div>
+          <div className="mp-hint">① FC 函数触发器公网地址（从阿里云「函数计算 FC → 函数 → 触发器」复制，形如 https://xxxx.cn-hangzhou.fcapp.run，<b>不要填 OSS 地址</b>）</div>
+          <input className="mp-input" style={{ width: '100%' }} value={fcUrl} onChange={e => setFcUrl(e.target.value)} placeholder="https://xxxx.cn-hangzhou.fcapp.run 或 https://xxxx.fc.aliyuncs.com/..." />
+          <div className="mp-hint">② OSS Bucket 公网地址（带桶名前缀、不带结尾斜杠，例如 https://你的桶名.oss-cn-hangzhou.aliyuncs.com）</div>
           <input className="mp-input" style={{ width: '100%' }} value={ossUrl} onChange={e => setOssUrl(e.target.value)} placeholder="https://你的桶名.oss-cn-hangzhou.aliyuncs.com" />
           <div className="mp-row">
             <button className="mp-btn" disabled={busy || needLogin} onClick={() => save(true)}>{busy ? '处理中…' : '保存并测试上报'}</button>
             <button className="mp-btn ghost sm" disabled={busy || needLogin} onClick={() => save(false)}>仅保存</button>
             <button className="mp-btn ghost sm" onClick={load}>刷新状态</button>
           </div>
+          {testMsg ? (
+            <div style={{
+              padding: '8px 10px', borderRadius: 8, fontSize: 13, lineHeight: 1.6, wordBreak: 'break-all',
+              border: '1px solid ' + (testMsg.ok ? 'rgba(52,211,153,0.4)' : 'rgba(248,113,113,0.5)'),
+              color: testMsg.ok ? '#6ee7b7' : '#fca5a5',
+              background: testMsg.ok ? 'rgba(16,185,129,0.08)' : 'rgba(239,68,68,0.08)',
+            }}>{testMsg.text}</div>
+          ) : null}
           {st && st.oss_json_url ? <div className="mp-hint">本实例地址簿 JSON：<code style={{ wordBreak: 'break-all' }}>{st.oss_json_url}</code></div> : null}
           {st && st.public_origin ? <div className="mp-hint">探测到的本实例公网地址：<code>{st.public_origin}</code></div> : null}
           {st && st.last_report_msg ? <div className="mp-hint">最近上报结果：{st.last_report_msg}{st.last_report_ok ? '（成功 ' + fmtTime(st.last_report_ok) + '）' : ''}</div> : null}

@@ -397,3 +397,58 @@ def test_fetch_models_ssrf_never_sends_saved_key_to_attacker(client, monkeypatch
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_discovery_record_report_no_lock_self_deadlock():
+    import threading
+    import time
+    from app import discovery as d
+    t = threading.Thread(target=lambda: d._record_report(True, "ok", "https://a.example", int(time.time())))
+    t.start()
+    t.join(timeout=3.0)
+    assert not t.is_alive(), "_record_report 发生锁重入死锁"
+
+
+def test_discovery_save_rejects_misplaced_oss_urls(client):
+    r1 = client.post("/api/auth/discovery", json={
+        "fc_url": "https://oss-cn-hangzhou.aliyuncs.com",
+        "oss_base_url": "https://mybucket.oss-cn-hangzhou.aliyuncs.com",
+        "test": False,
+    })
+    assert r1.status_code == 400 and "FC" in r1.text
+    r2 = client.post("/api/auth/discovery", json={
+        "fc_url": "https://abc.cn-hangzhou.fcapp.run",
+        "oss_base_url": "https://oss-cn-hangzhou.aliyuncs.com",
+        "test": False,
+    })
+    assert r2.status_code == 400 and "桶名" in r2.text
+    # 被拒绝后不应把错误配置写进库
+    s = client.get("/api/auth/discovery").json()
+    assert s["fc_url"] == ""
+
+
+def test_discovery_test_report_timeout_keeps_api_responsive(client, monkeypatch):
+    import time
+    from app.routers import mobile_auth as ma
+    from app import discovery as d
+    monkeypatch.setattr(ma, "DISCOVERY_TEST_TIMEOUT", 0.4)
+    def _slow(force=True):
+        time.sleep(3.0)
+        return {"ok": True}
+    monkeypatch.setattr(d, "report_now", _slow)
+    t0 = time.time()
+    r = client.post("/api/auth/discovery", json={
+        "fc_url": "https://abc.cn-hangzhou.fcapp.run",
+        "oss_base_url": "https://mybucket.oss-cn-hangzhou.aliyuncs.com",
+        "test": True,
+    })
+    dt = time.time() - t0
+    assert r.status_code == 200
+    tr = r.json().get("test_result") or {}
+    assert tr.get("ok") is False and "未响应" in tr.get("message", "")
+    assert dt < 2.0, "测试上报超时后应快速返回，不能拖住接口"
+    t1 = time.time()
+    h = client.get("/api/health")
+    assert h.status_code == 200 and (time.time() - t1) < 1.0
+    # 清理测试写入的配置
+    client.post("/api/auth/discovery", json={"fc_url": "", "oss_base_url": "", "test": False})

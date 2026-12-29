@@ -7,6 +7,7 @@
   需要本机回环、同源桌面页面或桌面管理口令 / 机主 Token。
 - `strict`：除白名单（/api/health、/api/auth/pair、/api/auth/login-web）外必须带有效 Token。
 """
+import asyncio
 import hashlib
 import hmac
 import json
@@ -20,6 +21,7 @@ from urllib.parse import urlparse
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
 
 from .. import config as cfg, db
 from .. import discovery as disc
@@ -28,6 +30,7 @@ router = APIRouter()
 
 ROLES = ("owner", "operator", "viewer")
 PAIR_TTL = 300
+DISCOVERY_TEST_TIMEOUT = 12.0
 SHORT_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 MOBILE_SCHEMA = """
@@ -1128,5 +1131,16 @@ async def discovery_save(request: Request):
             st = disc.local_state()
             st["public_origin"] = org
             disc._save_local(st)
-        out["test_result"] = disc.report_now(force=True)
+        try:
+            # 放到线程池执行，不阻塞 asyncio 事件循环；12 秒硬超时保证界面与全站 API 始终可用
+            out["test_result"] = await asyncio.wait_for(
+                run_in_threadpool(disc.report_now, True),
+                timeout=DISCOVERY_TEST_TIMEOUT,
+            )
+        except asyncio.TimeoutError:
+            out["test_result"] = {
+                "ok": False,
+                "message": "上报超过 %d 秒未响应，已自动取消等待（服务未卡死）。请确认①填的是 FC 触发器公网地址，而不是 OSS 地址。" % int(DISCOVERY_TEST_TIMEOUT),
+                "origin": "",
+            }
     return out

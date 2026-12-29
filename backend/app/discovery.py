@@ -32,8 +32,9 @@ VERIFY_DOMAIN = b"miseva-ep-verify-v1"
 OBJECT_KEY_RE = re.compile(r"^endpoints/[A-Za-z0-9_-]{16,64}\.json$")
 REPORT_INTERVAL_SEC = 6 * 3600
 
-_lock = threading.Lock()
+_lock = threading.RLock()
 _report_inflight = False
+_report_inflight_at = 0.0
 _last_mem_origin = ""
 _last_attempt_ts = 0.0
 
@@ -62,7 +63,7 @@ def local_state() -> dict:
             "last_origin": "",
         }
         os.makedirs(os.path.dirname(p), exist_ok=True)
-        tmp = p + ".tmp.%d" % os.getpid()
+        tmp = p + ".tmp.%d.%d" % (os.getpid(), threading.get_ident())
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(st, f)
         try:
@@ -75,7 +76,7 @@ def local_state() -> dict:
 
 def _save_local(st: dict) -> None:
     p = _local_path()
-    tmp = p + ".tmp.%d" % os.getpid()
+    tmp = p + ".tmp.%d.%d" % (os.getpid(), threading.get_ident())
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(st, f)
     try:
@@ -153,6 +154,18 @@ def save_settings(fc_url: str, oss_base_url: str, report_token: str = None) -> d
         raise ValueError("FC 上报地址必须以 https:// 开头（本机联调可用 http://127.0.0.1）")
     if oss_base_url and not _valid_public_https_url(oss_base_url, allow_local_http=True):
         raise ValueError("OSS 地址必须以 https:// 开头（本机联调可用 http://127.0.0.1）")
+    fc_host = ""
+    oss_host = ""
+    if fc_url:
+        m = re.match(r"^https?://([^/:?#]+)", fc_url, re.I)
+        fc_host = m.group(1).lower() if m else ""
+    if oss_base_url:
+        m = re.match(r"^https?://([^/:?#]+)", oss_base_url, re.I)
+        oss_host = m.group(1).lower() if m else ""
+    if fc_host and (fc_host.startswith("oss-") or ".oss-cn-" in fc_host or (oss_host and fc_host == oss_host)):
+        raise ValueError("① 填成了 OSS 的地址，不是函数计算 FC 触发器地址！请去阿里云「函数计算 FC → 函数 → 触发器」复制 HTTP 触发器的公网地址（形如 https://xxx.cn-hangzhou.fcapp.run）")
+    if oss_host and re.match(r"^oss-[a-z0-9-]+(-internal)?\.aliyuncs\.com$", oss_host):
+        raise ValueError("② OSS 地址缺少桶名前缀：请填 https://你的桶名.oss-cn-地域.aliyuncs.com，不能只填纯地域 Endpoint")
     out = {
         "fc_url": fc_url,
         "oss_base_url": oss_base_url,
@@ -218,11 +231,13 @@ def _http_post_json(url: str, payload: dict, headers: dict = None, timeout: floa
 
 def report_now(force: bool = True) -> dict:
     """立即向 FC 上报一次当前公网地址，并把结果写入本地状态。返回 {ok, message, origin}。"""
-    global _report_inflight
+    global _report_inflight, _report_inflight_at
     with _lock:
-        if _report_inflight:
-            return {"ok": False, "message": "已有上报任务正在进行，请稍候", "origin": ""}
+        now_in = time.time()
+        if _report_inflight and (now_in - _report_inflight_at) < 40.0:
+            return {"ok": False, "message": "已有上报任务正在进行，请稍候（最多 40 秒自动释放）", "origin": ""}
         _report_inflight = True
+        _report_inflight_at = now_in
     try:
         s = settings()
         if not s["fc_url"] or not s["oss_base_url"]:
@@ -256,9 +271,10 @@ def report_now(force: bool = True) -> dict:
 
 
 def _record_report(ok: bool, msg: str, origin: str, ok_ts: int) -> None:
+    # 注意：不要在持有 _lock 时调用同样会加 _lock 的 local_state()（非重入锁会自我死锁）
+    st = local_state()
     with _lock:
         try:
-            st = local_state()
             st["last_report_msg"] = str(msg or "")[:300]
             st["last_origin"] = origin
             if ok:
