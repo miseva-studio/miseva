@@ -112,7 +112,7 @@ def test_02_api_contract_and_create(client, monkeypatch):
     assert st3["shots"][0]["prompt"].startswith("A cinematic shot 1")
     assert st3["shots"][0]["zh"] == "画面构想1"
     # 确认没新建表且原 shots 表结构没变
-    cols = [row[1] for row in db.query("PRAGMA table_info(shots)") or []]
+    cols = [(row["name"] if isinstance(row, dict) else row[1]) for row in db.query("PRAGMA table_info(shots)") or []]
     assert "prompt" in cols and "params" in cols and "slots" in cols
 
 

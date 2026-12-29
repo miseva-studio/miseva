@@ -344,6 +344,20 @@ export default function MV({ pid, project, setProject, ensureProject, now }) {
     }
   }
 
+  const mvFromMusicDoneRef = useRef(false)
+  useEffect(() => {
+    if (mvFromMusicDoneRef.current) return
+    let target = ''
+    try { target = localStorage.getItem('music_to_mv_asset_id') || '' } catch (e) {}
+    if (!target || !audios.length) return
+    if (!audios.some(a => a.id === target)) return
+    mvFromMusicDoneRef.current = true
+    try { localStorage.removeItem('music_to_mv_asset_id') } catch (e) {}
+    selectAudio(target, false)
+    toast('已从音乐工作室载入歌曲，可点击分析歌曲与节奏开始分镜')
+    setTimeout(() => { try { window.scrollTo({ top: 0, behavior: 'smooth' }) } catch (e) {} }, 120)
+  }, [audios])
+
   const analyzeMusic = async (id = assetId, tlen = targetLen, m = segMode) => {
     if (!id) { toast('请先选择或上传一首歌曲'); return }
     setBusy('analyze')

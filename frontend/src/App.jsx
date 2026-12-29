@@ -29,6 +29,7 @@ const Skills = lazy(() => import('./pages/Skills.jsx'))
 const Workflows = lazy(() => import('./pages/Workflows.jsx'))
 const Tools = lazy(() => import('./pages/Tools.jsx'))
 const MV = lazy(() => import('./pages/MV.jsx'))
+const MusicStudio = lazy(() => import('./pages/MusicStudio.jsx'))
 import './navGroups.css'
 
 function useRoute() {
@@ -55,7 +56,8 @@ const ONLINE_TABS = [
   { key: 'workflows', label: '工作流库', icon: '🧬', badge: <span className="badge hot">影视</span> },
   { key: 'images', label: '图片工坊', icon: '🖼' },
   { key: 'video', label: '视频工坊', icon: '▶' },
-  { key: 'mv', label: 'MV 工作室', icon: '🎵', badge: <span className="badge new">NEW</span> },
+  { key: 'mv', label: 'MV 工作室', icon: '🎬', badge: <span className="badge new">NEW</span> },
+  { key: 'music', label: '音乐工作室', icon: '🎼', badge: <span className="badge new">NEW</span> },
   { key: 'tools', label: 'AI 工具', icon: '🧰', badge: <span className="badge hot">HOT</span> },
 ]
 const ONLINE_VIEWS = ONLINE_TABS.map(x => x.key)
@@ -665,6 +667,7 @@ export default function App() {
                   {view === 'images' && <Images {...ctx} />}
                   {view === 'video' && <Video {...ctx} />}
                   {view === 'mv' && <MV {...ctx} />}
+                  {view === 'music' && <MusicStudio {...ctx} />}
                   {view === 'tools' && <Tools {...ctx} />}
                 </div>
               </div>
