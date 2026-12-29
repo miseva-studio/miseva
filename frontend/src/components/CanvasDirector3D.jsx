@@ -85,141 +85,201 @@ function rotHumanWorld(b, wx, wy, wz, deg) {
 /* 真人骨骼 6 种动作实时程序驱动：每帧先恢复 rest 姿态再叠加世界轴增量旋转，永不漂移 */
 const _curlQ = typeof THREE !== 'undefined' ? new THREE.Quaternion() : null
 const _xAxisV = typeof THREE !== 'undefined' ? new THREE.Vector3(1, 0, 0) : null
-function curlHumanFingers(bn, grip, spreadAmt) {
-  // grip 0 = 自然放松微曲, 1 = 紧握拳；局部 -X 轴旋转为向手心内扣（左右手一致）
+const _zAxisV = typeof THREE !== 'undefined' ? new THREE.Vector3(0, 0, 1) : null
+function charLocalPos(o, inner) {
+  return inner.worldToLocal(o.getWorldPosition(new THREE.Vector3()))
+}
+/* 在角色自身局部空间（inner 坐标系）对骨骼做世界轴式左乘旋转：人物转身多少度动作方向都不会跑偏 */
+function rotHumanChar(b, wx, wy, wz, deg, inner) {
+  if (!b || !deg || !inner) return
+  inner.updateWorldMatrix(true, false)
+  b.parent.updateWorldMatrix(true, false)
+  const iq = inner.getWorldQuaternion(new THREE.Quaternion())
+  const qChar = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(wx, wy, wz).normalize(), deg * Math.PI / 180)
+  const qWorld = iq.clone().multiply(qChar).multiply(iq.clone().invert())
+  const pq = b.parent.getWorldQuaternion(new THREE.Quaternion())
+  b.quaternion.premultiply(pq.clone().invert().multiply(qWorld).multiply(pq))
+}
+/* 让 refStart->refEnd 骨骼连线方向精确对齐角色局部目标向量 */
+function aimHumanSeg(bJoint, refStart, refEnd, tx, ty, tz, inner) {
+  if (!bJoint || !refStart || !refEnd || !inner) return
+  bJoint.updateWorldMatrix(true, true)
+  const cur = charLocalPos(refEnd, inner).sub(charLocalPos(refStart, inner)).normalize()
+  const tgt = new THREE.Vector3(tx, ty, tz).normalize()
+  if (cur.lengthSq() < 1e-6 || tgt.lengthSq() < 1e-6) return
+  const qChar = new THREE.Quaternion().setFromUnitVectors(cur, tgt)
+  const iq = inner.getWorldQuaternion(new THREE.Quaternion())
+  const qWorld = iq.clone().multiply(qChar).multiply(iq.clone().invert())
+  bJoint.parent.updateWorldMatrix(true, false)
+  const pq = bJoint.parent.getWorldQuaternion(new THREE.Quaternion())
+  bJoint.quaternion.premultiply(pq.clone().invert().multiply(qWorld).multiply(pq))
+}
+/* 手指内卷：局部 -X 负角为向手心内卷（已用指尖到掌心距离缩短验证），配局部 Z 微内收并拢，不张开不勾爪 */
+function curlHumanFingersNatural(bn, grip, adductOn) {
+  // grip 0=自然放松微曲, 1=紧握拳
+  const curlDegs = (f) => {
+    if (f === 1) return [12 + grip * 38, 15 + grip * 32, 8 + grip * 22]
+    return [14 + grip * 52, 19 + grip * 56, 10 + grip * 30]
+  }
   for (let f = 1; f <= 5; f++) {
-    for (let sideIdx = 0; sideIdx < 2; sideIdx++) {
-      const side = sideIdx === 0 ? 'L' : 'R'
+    for (const side of ['L', 'R']) {
+      const degs = curlDegs(f)
       for (let seg = 1; seg <= 3; seg++) {
         const b = bn['finger' + f + '-' + seg + '.' + side] || bn['finger' + f + '-' + seg + side]
         if (!b) continue
-        const base = f === 1 ? 18 : (20 + (spreadAmt || 0))
-        const d1 = base + grip * (f === 1 ? 38 : 48)
-        const d2 = base + 4 + grip * (f === 1 ? 28 : 50)
-        const d3 = base * 0.6 + grip * 26
-        const deg = seg === 1 ? d1 : (seg === 2 ? d2 : d3)
-        b.quaternion.multiply(_curlQ.setFromAxisAngle(_xAxisV, -deg * Math.PI / 180))
+        const deg = degs[seg - 1]
+        if (deg) b.quaternion.multiply(_curlQ.setFromAxisAngle(_xAxisV, -deg * Math.PI / 180))
+      }
+      // 四指微并拢（小角度内收），拇指不参与内收保持自然张开
+      if (adductOn && f !== 1 && f !== 3) {
+        const b1 = bn['finger' + f + '-1.' + side]
+        if (b1) {
+          const sgn = side === 'L' ? 1 : -1
+          const dirZ = (f === 2 ? sgn : -sgn) * (f === 5 ? 4.5 : 3.0)
+          b1.quaternion.multiply(_curlQ.setFromAxisAngle(_zAxisV, dirZ * Math.PI / 180))
+        }
       }
     }
   }
 }
-function calibrateHumanArms(bn, grip, spreadAmt) {
-  // 模型 rest 为「前臂前抬 44°、手腕前伸、五指张开」，先校准为自然垂落身侧的标准姿态
-  for (const side of ['L', 'R']) {
-    const sgn = side === 'L' ? 1 : -1
-    rotHumanWorld(bn['upperarm01.' + side], 0, 0, 1, sgn * 10)
-    rotHumanWorld(bn['lowerarm01.' + side], 1, 0, 0, 36)
-    rotHumanWorld(bn['wrist.' + side], 1, 0, 0, 36)
+function aimNaturalArm(rig, side, palmTarget, upperTarget, lowerTarget, handTarget, rollDeg, grip) {
+  const bn = rig.byName, inner = rig.innerRoot
+  const sgn = side === 'L' ? 1 : -1
+  const ub = bn['upperarm01.' + side], lb = bn['lowerarm01.' + side], wb = bn['wrist.' + side]
+  if (!ub || !lb || !wb || !inner) return
+  aimHumanSeg(ub, ub, lb, upperTarget[0], upperTarget[1], upperTarget[2], inner)
+  aimHumanSeg(lb, lb, wb, lowerTarget[0], lowerTarget[1], lowerTarget[2], inner)
+  if (handTarget) aimHumanSeg(wb, wb, bn['finger3-1.' + side] || wb, handTarget[0], handTarget[1], handTarget[2], inner)
+  // 绕前臂骨轴转手腕调整掌心朝向（rollDeg 直接给固定已标定值或动态值）
+  inner.updateWorldMatrix(true, true)
+  const el = charLocalPos(lb, inner), wr = charLocalPos(wb, inner)
+  const fa = wr.clone().sub(el).normalize()
+  if (rollDeg) {
+    const qChar = new THREE.Quaternion().setFromAxisAngle(fa, rollDeg * Math.PI / 180)
+    const iq = inner.getWorldQuaternion(new THREE.Quaternion())
+    const qWorld = iq.clone().multiply(qChar).multiply(iq.clone().invert())
+    wb.parent.updateWorldMatrix(true, false)
+    const pq = wb.parent.getWorldQuaternion(new THREE.Quaternion())
+    wb.quaternion.premultiply(pq.clone().invert().multiply(qWorld).multiply(pq))
   }
-  curlHumanFingers(bn, grip, spreadAmt)
 }
 function animateHumanRig(rig, anim, t) {
-  if (!rig || !rig.restList) return
+  if (!rig || !rig.restList || !rig.innerRoot) return
   for (let i = 0; i < rig.restList.length; i++) {
     const [b, q, p] = rig.restList[i]
     b.quaternion.copy(q)
     b.position.copy(p)
   }
-  if (rig.innerRoot) rig.innerRoot.position.y = rig.baseInnerY
+  rig.innerRoot.position.y = rig.baseInnerY
   const bn = rig.byName
+  const inner = rig.innerRoot
   const rootB = rig.rootBone
   const tt = t + (rig.seed || 0)
-  const R = (name, wx, wy, wz, deg) => { const b = bn[name]; if (b) rotHumanWorld(b, wx, wy, wz, deg) }
+  // 角色局部轴旋转助手（转身后动作依然朝人物自己的正前方）
+  const R = (name, wx, wy, wz, deg) => { const b = bn[name]; if (b) rotHumanChar(b, wx, wy, wz, deg, inner) }
+  const lerp3 = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]
+  // 标准自然垂臂（腕在髋侧约0.225m，掌心朝大腿内侧，手指自然微曲朝下）
+  const NAT_UPPER_L = [0.09, -1, -0.02], NAT_LOWER_L = [0.05, -1, 0.08], NAT_HAND = [0.02, -1, 0.05]
 
   if (anim === 'idle') {
-    const s = Math.sin(tt * 1.15)
-    calibrateHumanArms(bn, 0.16, 0)
-    if (rootB) rootB.position.y += Math.sin(tt * 2.3) * 0.0035
-    R('spine02', 1, 0, 0, 1.2 + Math.sin(tt * 2.3) * 1.2)
-    R('head', 0, 1, 0, Math.sin(tt * 0.65) * 5.5)
-    R('neck01', 0, 1, 0, Math.sin(tt * 0.5 + 1) * 2.5)
-    R('spine01', 0, 0, 1, s * 1.2)
-    R('upperarm01L', 1, 0, 0, Math.sin(tt * 1.7) * 1.8)
-    R('upperarm01R', 1, 0, 0, -Math.sin(tt * 1.7) * 1.8)
+    aimNaturalArm(rig, 'L', null, NAT_UPPER_L, NAT_LOWER_L, NAT_HAND, 20, 0)
+    aimNaturalArm(rig, 'R', null, [-NAT_UPPER_L[0], NAT_UPPER_L[1], NAT_UPPER_L[2]], [-NAT_LOWER_L[0], NAT_LOWER_L[1], NAT_LOWER_L[2]], [-NAT_HAND[0], NAT_HAND[1], NAT_HAND[2]], -20, 0)
+    curlHumanFingersNatural(bn, 0.05, true)
+    if (rootB) rootB.position.y += Math.sin(tt * 2.3) * 0.003
+    R('spine02', 1, 0, 0, 1.0 + Math.sin(tt * 2.3) * 0.8)
+    R('head', 0, 1, 0, Math.sin(tt * 0.65) * 5)
+    R('neck01', 0, 1, 0, Math.sin(tt * 0.5 + 1) * 2)
+    R('spine01', 0, 0, 1, Math.sin(tt * 1.15) * 1.0)
+    R('upperarm01L', 1, 0, 0, Math.sin(tt * 1.5) * 1.5)
+    R('upperarm01R', 1, 0, 0, -Math.sin(tt * 1.5) * 1.5)
   } else if (anim === 'walk') {
-    calibrateHumanArms(bn, 0.12, 0)
+    aimNaturalArm(rig, 'L', null, NAT_UPPER_L, NAT_LOWER_L, NAT_HAND, 20, 0)
+    aimNaturalArm(rig, 'R', null, [-NAT_UPPER_L[0], NAT_UPPER_L[1], NAT_UPPER_L[2]], [-NAT_LOWER_L[0], NAT_LOWER_L[1], NAT_LOWER_L[2]], [-NAT_HAND[0], NAT_HAND[1], NAT_HAND[2]], -20, 0)
+    curlHumanFingersNatural(bn, 0.08, true)
     const w = t * 4.8 + (rig.seed || 0)
     const s = Math.sin(w), c = Math.cos(w)
-    if (rootB) rootB.position.y += Math.abs(c) * 0.026 - 0.013
-    R('upperleg01L', 1, 0, 0, -s * 32)
-    R('upperleg01R', 1, 0, 0, s * 32)
-    R('lowerleg01L', 1, 0, 0, Math.max(0, c) * 40 + 5)
-    R('lowerleg01R', 1, 0, 0, Math.max(0, -c) * 40 + 5)
-    R('upperarm01L', 1, 0, 0, -s * 24)
-    R('upperarm01R', 1, 0, 0, s * 24)
+    if (rootB) rootB.position.y += Math.abs(c) * 0.024 - 0.012
+    R('upperleg01L', 1, 0, 0, -s * 30)
+    R('upperleg01R', 1, 0, 0, s * 30)
+    R('lowerleg01L', 1, 0, 0, Math.max(0, c) * 38 + 5)
+    R('lowerleg01R', 1, 0, 0, Math.max(0, -c) * 38 + 5)
+    R('upperarm01L', 1, 0, 0, -s * 23)
+    R('upperarm01R', 1, 0, 0, s * 23)
     R('lowerarm01L', 1, 0, 0, -12 - Math.max(0, -s) * 14)
     R('lowerarm01R', 1, 0, 0, -12 - Math.max(0, s) * 14)
-    R('spine02', 0, 1, 0, -s * 3.5)
+    R('spine02', 0, 1, 0, -s * 3)
     R('spine01', 1, 0, 0, 3)
   } else if (anim === 'run') {
-    calibrateHumanArms(bn, 0.8, 0)
+    const runUpperL = [0.14, -1, 0.05], runLowerL = [0.02, -0.35, 0.92]
+    aimNaturalArm(rig, 'L', null, runUpperL, runLowerL, [0, -0.15, 1], 15, 0.8)
+    aimNaturalArm(rig, 'R', null, [-runUpperL[0], runUpperL[1], runUpperL[2]], [-runLowerL[0], runLowerL[1], runLowerL[2]], [0, -0.15, 1], -15, 0.8)
+    curlHumanFingersNatural(bn, 0.78, true)
     const w = t * 8.8 + (rig.seed || 0)
     const s = Math.sin(w), c = Math.cos(w)
     if (rootB) rootB.position.y += Math.abs(c) * 0.06 - 0.045
     R('spine01', 1, 0, 0, 14)
-    R('upperleg01L', 1, 0, 0, -s * 46 - 8)
-    R('upperleg01R', 1, 0, 0, s * 46 - 8)
-    R('lowerleg01L', 1, 0, 0, Math.max(0, c) * 84 + 14)
-    R('lowerleg01R', 1, 0, 0, Math.max(0, -c) * 84 + 14)
-    R('upperarm01L', 1, 0, 0, -s * 38 - 14)
-    R('upperarm01R', 1, 0, 0, s * 38 - 14)
-    R('lowerarm01L', 1, 0, 0, -66)
-    R('lowerarm01R', 1, 0, 0, -66)
+    R('upperleg01L', 1, 0, 0, -s * 44 - 8)
+    R('upperleg01R', 1, 0, 0, s * 44 - 8)
+    R('lowerleg01L', 1, 0, 0, Math.max(0, c) * 80 + 14)
+    R('lowerleg01R', 1, 0, 0, Math.max(0, -c) * 80 + 14)
+    R('upperarm01L', 1, 0, 0, -s * 32)
+    R('upperarm01R', 1, 0, 0, s * 32)
   } else if (anim === 'wave') {
-    calibrateHumanArms(bn, 0.0, 4)
+    aimNaturalArm(rig, 'L', null, NAT_UPPER_L, NAT_LOWER_L, NAT_HAND, 20, 0)
+    aimNaturalArm(rig, 'R', null, [-0.78, 0.6, 0.12], [-0.42, 0.88, 0.18], [-0.25, 0.95, 0.12], 10, 0)
+    curlHumanFingersNatural(bn, 0.0, false)
     const wv = Math.sin(t * 7.5 + (rig.seed || 0))
-    R('upperarm01R', 0, 0, 1, -108)
-    R('lowerarm01R', 0, 0, 1, -(24 + wv * 20))
-    R('lowerarm01R', 1, 0, 0, -10)
+    R('lowerarm01R', 0, 0, 1, wv * 18)
+    R('wristR', 0, 0, 1, wv * 14)
     R('head', 0, 0, 1, 7)
   } else if (anim === 'arms') {
-    calibrateHumanArms(bn, 0.05, 2)
-    R('upperarm01L', 0, 0, 1, 125)
-    R('upperarm01R', 0, 0, 1, -125)
-    R('lowerarm01L', 0, 0, 1, 14)
-    R('lowerarm01R', 0, 0, 1, -14)
+    aimNaturalArm(rig, 'L', null, [0.55, 0.8, 0.08], [0.32, 0.94, 0.05], [0.2, 0.98, 0.04], 20, 0)
+    aimNaturalArm(rig, 'R', null, [-0.55, 0.8, 0.08], [-0.32, 0.94, 0.05], [-0.2, 0.98, 0.04], -20, 0)
+    curlHumanFingersNatural(bn, 0.04, false)
     R('head', 1, 0, 0, -8)
   } else if (anim === 'sit') {
-    calibrateHumanArms(bn, 0.22, 0)
     if (rootB) { rootB.position.y -= 0.43; rootB.position.z -= 0.02 }
     R('upperleg01L', 1, 0, 0, -86)
     R('upperleg01R', 1, 0, 0, -86)
     R('lowerleg01L', 1, 0, 0, 86)
     R('lowerleg01R', 1, 0, 0, 86)
+    aimNaturalArm(rig, 'L', null, [0.12, -0.92, 0.3], [0.02, -0.38, 0.92], [0, -0.25, 0.96], 35, 0.2)
+    aimNaturalArm(rig, 'R', null, [-0.12, -0.92, 0.3], [-0.02, -0.38, 0.92], [0, -0.25, 0.96], -35, 0.2)
+    curlHumanFingersNatural(bn, 0.18, true)
     R('spine01', 1, 0, 0, 4)
-    R('upperarm01L', 1, 0, 0, -20)
-    R('upperarm01R', 1, 0, 0, -20)
-    R('lowerarm01L', 1, 0, 0, -30)
-    R('lowerarm01R', 1, 0, 0, -30)
     R('head', 0, 1, 0, Math.sin(tt * 0.8) * 4)
   } else if (anim === 'punch') {
-    calibrateHumanArms(bn, 1.0, 0)
     const w = t * 6.8 + (rig.seed || 0)
     const pl = Math.max(0, Math.sin(w)), pr = Math.max(0, -Math.sin(w))
+    // pl/pr 为 0 时收拳护颌（前臂斜向上护住下巴），为 1 时直线冲出（与肩同高冲正前方）
+    const uL = lerp3([0.3, -0.86, 0.38], [0.08, 0.08, 0.99], pl)
+    const lL = lerp3([-0.18, 0.58, 0.78], [-0.05, 0.04, 0.99], pl)
+    const uR = lerp3([-0.3, -0.86, 0.38], [-0.08, 0.08, 0.99], pr)
+    const lR = lerp3([0.18, 0.58, 0.78], [0.05, 0.04, 0.99], pr)
+    aimNaturalArm(rig, 'L', null, uL, lL, lL, 35, 1)
+    aimNaturalArm(rig, 'R', null, uR, lR, lR, -35, 1)
+    curlHumanFingersNatural(bn, 0.98, true)
     R('spine01', 1, 0, 0, 6)
     R('spine02', 0, 1, 0, pl * 14 - pr * 14)
-    R('upperarm01L', 1, 0, 0, -(38 + pl * 48))
-    R('lowerarm01L', 1, 0, 0, (-66 + pl * 68))
-    R('upperarm01R', 1, 0, 0, -(38 + pr * 48))
-    R('lowerarm01R', 1, 0, 0, (-66 + pr * 68))
-    R('upperleg01L', 1, 0, 0, -14); R('upperleg01R', 1, 0, 0, 8)
-    R('lowerleg01L', 1, 0, 0, 16); R('lowerleg01R', 1, 0, 0, 12)
+    R('upperleg01L', 1, 0, 0, -16); R('upperleg01R', 1, 0, 0, 10)
+    R('lowerleg01L', 1, 0, 0, 18); R('lowerleg01R', 1, 0, 0, 14)
     R('head', 1, 0, 0, -4)
   } else if (anim === 'kick') {
-    calibrateHumanArms(bn, 0.65, 0)
+    aimNaturalArm(rig, 'L', null, [0.72, -0.62, 0.18], [0.65, -0.25, 0.72], [0.4, -0.2, 0.88], 15, 0.6)
+    aimNaturalArm(rig, 'R', null, [-0.28, -0.85, 0.38], [0.18, 0.55, 0.78], [0.1, 0.45, 0.88], -25, 0.6)
+    curlHumanFingersNatural(bn, 0.62, true)
     const w = t * 5.2 + (rig.seed || 0)
     const k = Math.max(0, Math.sin(w))
     R('spine01', 1, 0, 0, -6 - k * 9)
-    R('spine02', 0, 1, 0, -k * 14)
+    R('spine02', 0, 1, 0, -k * 12)
     R('upperleg01R', 1, 0, 0, -(12 + k * 100))
     R('lowerleg01R', 1, 0, 0, (1 - k) * 58)
     R('upperleg01L', 1, 0, 0, -6)
-    R('upperarm01L', 0, 0, 1, 36 + k * 10)
-    R('upperarm01R', 1, 0, 0, -24 - k * 20)
-    R('lowerarm01R', 1, 0, 0, -48)
     R('head', 1, 0, 0, 8)
   } else if (anim === 'fly') {
-    calibrateHumanArms(bn, 0.16, 0)
+    aimNaturalArm(rig, 'R', null, [-0.04, 0.18, 0.98], [-0.02, 0.12, 0.99], [0, 0.08, 1], -20, 0.15)
+    aimNaturalArm(rig, 'L', null, [0.52, -0.75, -0.35], [0.58, -0.65, -0.45], [0.45, -0.6, -0.5], 20, 0.2)
+    curlHumanFingersNatural(bn, 0.16, true)
     if (rig.innerRoot) rig.innerRoot.position.y = rig.baseInnerY + 0.78 + Math.sin(tt * 1.7) * 0.11
     R('root', 1, 0, 0, 20)
     R('spine01', 1, 0, 0, 6)
@@ -228,24 +288,22 @@ function animateHumanRig(rig, anim, t) {
     R('upperleg01R', 1, 0, 0, 24)
     R('lowerleg01L', 1, 0, 0, 24)
     R('lowerleg01R', 1, 0, 0, 32)
-    R('upperarm01R', 1, 0, 0, -62)
-    R('lowerarm01R', 1, 0, 0, -4)
-    R('upperarm01L', 0, 0, 1, 34)
-    R('upperarm01L', 1, 0, 0, 16)
   } else if (anim === 'jump') {
-    calibrateHumanArms(bn, 0.28, 0)
     const ph = ((t * 1.25 + (rig.seed || 0)) % 1 + 1) % 1
     const air = Math.sin(ph * Math.PI)
+    aimNaturalArm(rig, 'L', null, [0.32 + air * 0.3, -0.85 + air * 1.65, 0.12], [0.28 + air * 0.22, -0.6 + air * 1.5, 0.2], [0.2, 0.9, 0.2], 20, 0.3)
+    aimNaturalArm(rig, 'R', null, [-(0.32 + air * 0.3), -0.85 + air * 1.65, 0.12], [-(0.28 + air * 0.22), -0.6 + air * 1.5, 0.2], [-0.2, 0.9, 0.2], -20, 0.3)
+    curlHumanFingersNatural(bn, 0.22 + air * 0.2, false)
     if (rig.innerRoot) rig.innerRoot.position.y = rig.baseInnerY + air * 0.9
     R('upperleg01L', 1, 0, 0, -22 - air * 34)
     R('upperleg01R', 1, 0, 0, -22 - air * 34)
     R('lowerleg01L', 1, 0, 0, 18 + air * 64)
     R('lowerleg01R', 1, 0, 0, 18 + air * 64)
-    R('upperarm01L', 0, 0, 1, 30 + air * 105)
-    R('upperarm01R', 0, 0, 1, -(30 + air * 105))
     R('spine01', 1, 0, 0, -air * 8)
   } else {
-    calibrateHumanArms(bn, 0.08, 0)
+    aimNaturalArm(rig, 'L', null, NAT_UPPER_L, NAT_LOWER_L, NAT_HAND, 20, 0)
+    aimNaturalArm(rig, 'R', null, [-NAT_UPPER_L[0], NAT_UPPER_L[1], NAT_UPPER_L[2]], [-NAT_LOWER_L[0], NAT_LOWER_L[1], NAT_LOWER_L[2]], [-NAT_HAND[0], NAT_HAND[1], NAT_HAND[2]], -20, 0)
+    curlHumanFingersNatural(bn, 0.05, true)
   }
 }
 function makeCharacter(color) {
