@@ -199,7 +199,7 @@ export default function CanvasHome(P) {
   }
   return (
     <div className="page cvs-page">
-      <AmbientBg />
+      <AmbientBg fixedVariant="ripple" />
       <div className="cvs-wrap">
         <div className="hero-stage cvs-hero-stage">
           <div className="hero-aurora" aria-hidden="true" />

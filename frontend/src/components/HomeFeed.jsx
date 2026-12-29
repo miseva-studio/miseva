@@ -69,132 +69,6 @@ function VerticalTitle({ name }) {
   return <div className="fx-vchars">{chars.map((ch, i) => <span key={i}>{ch}</span>)}</div>
 }
 
-
-/* ---------------- 非项目 Tab 预览占位（纯前端展示，不写数据库；有真实作品自动替换） ---------------- */
-const PH_SCENES = [
-  { c1: '#1e3a8a', c2: '#38bdf8', sun: '#fde68a', m1: '#1e3a8a', m2: '#172554', title: '山水侠客 · 概念分镜', size: '1920×1080' },
-  { c1: '#4c1d95', c2: '#ec4899', sun: '#fbcfe8', m1: '#3b0764', m2: '#1e1b4b', title: '暮色仙城 · 氛围主视觉', size: '2048×1152' },
-  { c1: '#7c2d12', c2: '#f59e0b', sun: '#fef3c7', m1: '#9a3412', m2: '#431407', title: '大漠孤城 · 史诗广角', size: '1920×1080' },
-  { c1: '#0f766e', c2: '#2dd4bf', sun: '#ecfeff', m1: '#115e59', m2: '#042f2e', title: '青绿竹林 · 光影空镜', size: '1536×864' },
-  { c1: '#312e81', c2: '#818cf8', sun: '#e0e7ff', m1: '#3730a3', m2: '#0f172a', title: '星夜剑冢 · 特效镜头', size: '1920×1080' },
-  { c1: '#581c87', c2: '#c084fc', sun: '#fae8ff', m1: '#6b21a8', m2: '#1e1b4b', title: '霓裳幻境 · 角色海报', size: '1080×1440' },
-  { c1: '#1e293b', c2: '#64748b', sun: '#f8fafc', m1: '#334155', m2: '#0f172a', title: '雪落长街 · 电影质感', size: '1920×1080' },
-  { c1: '#0e7490', c2: '#67e8f9', sun: '#ffffff', m1: '#155e75', m2: '#083344', title: '云海仙山 · 全景俯瞰', size: '1920×1080' },
-]
-const PH_VIDEOS = [
-  { c1: '#1e3a8a', c2: '#38bdf8', dur: '00:05', tag: '打斗分镜', title: '示例 · 长街对决运镜片段 01' },
-  { c1: '#4c1d95', c2: '#ec4899', dur: '00:04', tag: '缓推特写', title: '示例 · 角色回眸眼神特写 02' },
-  { c1: '#7c2d12', c2: '#f59e0b', dur: '00:06', tag: '横移跟拍', title: '示例 · 竹林穿行跟拍镜头 03' },
-  { c1: '#0f766e', c2: '#2dd4bf', dur: '00:05', tag: '环绕运镜', title: '示例 · 围绕主体小幅环绕 04' },
-  { c1: '#312e81', c2: '#818cf8', dur: '00:03', tag: '剑气特效', title: '示例 · 剑气破空特效短镜 05' },
-  { c1: '#1e293b', c2: '#94a3b8', dur: '00:08', tag: '固定对话', title: '示例 · 固定机位对话镜头 06' },
-  { c1: '#0e7490', c2: '#67e8f9', dur: '00:04', tag: '缓拉全景', title: '示例 · 云海仙境缓拉全景 07' },
-  { c1: '#581c87', c2: '#c084fc', dur: '00:05', tag: '动作复刻', title: '示例 · 动作模仿武打片段 08' },
-]
-const PH_AUDIOS = [
-  { title: '示例 · 主题曲古风男声小样', sub: '武侠风 · BPM 92 · 男声独唱', dur: '03:24', c1: '#6c7cff', c2: '#a855f7', active: 14 },
-  { title: '示例 · 客栈打斗紧张配乐', sub: '纯音乐 · 弦乐鼓点 · 紧张推进', dur: '01:48', c1: '#f59e0b', c2: '#ef4444', active: 9 },
-  { title: '示例 · 女主角色配音旁白', sub: '画外音 · 温柔清冷音色 · 第 1 集', dur: '00:32', c1: '#38bdf8', c2: '#818cf8', active: 22 },
-  { title: '示例 · 片尾情绪升华插曲', sub: '钢琴弦乐 · 悲怆大气 · 完整版', dur: '04:05', c1: '#ec4899', c2: '#8b5cf6', active: 18 },
-  { title: '示例 · 动作音效合辑（剑鸣）', sub: '音效包 · 金属出鞘 · 12 段', dur: '00:45', c1: '#14b8a6', c2: '#38bdf8', active: 7 },
-  { title: '示例 · 雨夜氛围环境音', sub: '环境声 · 屋檐雨滴 · 循环底噪', dur: '05:00', c1: '#64748b', c2: '#334155', active: 12 },
-]
-
-function SceneArt({ c1, c2, sun = '#fff', uid }) {
-  return (
-    <svg viewBox="0 0 400 240" preserveAspectRatio="xMidYMid slice" style={{ width: '100%', height: '100%', display: 'block' }}>
-      <defs>
-        <linearGradient id={`sky-${uid}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={c1} />
-          <stop offset="100%" stopColor={c2} />
-        </linearGradient>
-        <radialGradient id={`glow-${uid}`} cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor={sun} stopOpacity="0.85" />
-          <stop offset="100%" stopColor={sun} stopOpacity="0" />
-        </radialGradient>
-      </defs>
-      <rect width="400" height="240" fill={`url(#sky-${uid})`} />
-      <circle cx="272" cy="78" r="74" fill={`url(#glow-${uid})`} />
-      <circle cx="272" cy="78" r="28" fill={sun} opacity="0.92" />
-      <path d="M0 155 L70 102 L135 148 L205 88 L285 152 L345 112 L400 150 L400 240 L0 240 Z" fill={c1} opacity="0.55" />
-      <path d="M0 186 L58 142 L120 176 L186 130 L262 182 L330 148 L400 188 L400 240 L0 240 Z" fill={c1} opacity="0.8" />
-      <path d="M0 212 Q60 186 130 204 T280 198 T400 210 L400 240 L0 240 Z" fill="#0b1020" opacity="0.55" />
-    </svg>
-  )
-}
-
-function WaveBars({ seed = 1 }) {
-  const bars = []
-  for (let i = 0; i < 34; i++) {
-    const h = 8 + Math.abs(Math.sin(i * 1.7 + seed) * Math.cos(i * 0.6)) * 26
-    bars.push(<i key={i} style={{ height: Math.round(h) + 'px' }} />)
-  }
-  return <div className="fx-wave">{bars}</div>
-}
-
-function renderPlaceholders(tab) {
-  if (tab === 'image') {
-    return (
-      <div className="fx-media-grid">
-        {PH_SCENES.map((s, idx) => (
-          <div className="fx-media-card fx-ph-card" key={idx}>
-            <div className="fx-media-art fx-ph-art">
-              <SceneArt c1={s.c1} c2={s.c2} sun={s.sun} uid={`i${idx}`} />
-              <span className="fx-ph-badge">图片占位</span>
-              <span className="fx-ph-size">{s.size}</span>
-            </div>
-            <div className="fx-media-cap"><span>{s.title}</span><i>✦</i></div>
-          </div>
-        ))}
-      </div>
-    )
-  }
-  if (tab === 'video') {
-    return (
-      <div className="fx-media-grid">
-        {PH_VIDEOS.map((v, idx) => (
-          <div className="fx-media-card fx-ph-card" key={idx}>
-            <div className="fx-media-art fx-ph-art">
-              <SceneArt c1={v.c1} c2={v.c2} uid={`v${idx}`} />
-              <div className="fx-ph-vignette" />
-              <span className="fx-ph-badge">视频占位</span>
-              <span className="fx-ph-tag">{v.tag}</span>
-              <div className="fx-ph-play"><span>▶</span></div>
-              <div className="fx-ph-bar"><i style={{ width: `${28 + idx * 9}%` }} /></div>
-              <span className="fx-ph-time">{v.dur}</span>
-            </div>
-            <div className="fx-media-cap"><span>{v.title}</span><i>▶</i></div>
-          </div>
-        ))}
-      </div>
-    )
-  }
-  return (
-    <div className="fx-audio-ph-grid">
-      {PH_AUDIOS.map((a, idx) => (
-        <div className="fx-audio-ph-card" key={idx}>
-          <div className="fx-audio-cover" style={{ background: `linear-gradient(135deg, ${a.c1}, ${a.c2})` }}>
-            <span>♪</span>
-          </div>
-          <div className="fx-audio-main">
-            <div className="fx-audio-top">
-              <div className="fx-audio-title">{a.title}</div>
-              <span className="fx-ph-mini">音频占位</span>
-            </div>
-            <div className="fx-audio-sub">{a.sub}</div>
-            <div className="fx-audio-bottom">
-              <span className="fx-audio-play" style={{ background: `linear-gradient(135deg, ${a.c1}, ${a.c2})` }}>▶</span>
-              <WaveBars seed={idx + 1} />
-              <span className="fx-audio-dur">{a.dur}</span>
-            </div>
-          </div>
-        </div>
-      ))}
-    </div>
-  )
-}
-renderPlaceholders.tab = 'image'
-
 export default function HomeFeed(P) {
   const { filtered, q, setQ, setTab, tab, projects = [], pid, setProject, now, openWizard } = P
   const [busy, setBusy] = useState('')
@@ -267,26 +141,27 @@ export default function HomeFeed(P) {
     } catch (err) { alert('删除失败：' + (err.message || err)) }
   }
 
-  const renderMediaGrid = () => {
-    const hasReal = filtered.length > 0
-    if (hasReal) {
-      return (
-        <div className="fx-media-grid">
-          {filtered.map(a => (
-            <div className="fx-media-card" key={a.id} onClick={() => window.open(a.url, '_blank')}>
-              <div className="fx-media-art">
-                {(a.kind || 'image') === 'image' && <img src={a.url} loading="lazy" alt="" />}
-                {a.kind === 'video' && <video src={a.url} muted preload="metadata" />}
-                {a.kind === 'audio' && <div className="fx-media-audio">♪</div>}
-              </div>
-              <div className="fx-media-cap"><span>{a.prompt || a.name || '作品'}</span><i>↗</i></div>
-            </div>
-          ))}
+  const renderMediaGrid = () => (
+    <div className="fx-media-grid">
+      {filtered.map(a => (
+        <div className="fx-media-card" key={a.id} onClick={() => window.open(a.url, '_blank')}>
+          <div className="fx-media-art">
+            {(a.kind || 'image') === 'image' && <img src={a.url} loading="lazy" alt="" />}
+            {a.kind === 'video' && <video src={a.url} muted preload="metadata" />}
+            {a.kind === 'audio' && <div className="fx-media-audio">♪</div>}
+          </div>
+          <div className="fx-media-cap"><span>{a.prompt || a.name || '作品'}</span><i>↗</i></div>
         </div>
-      )
-    }
-    return renderPlaceholders(tab)
-  }
+      ))}
+      {!filtered.length && (
+        <div className="fx-empty">
+          <div className="fx-empty-ic">✦</div>
+          <div className="fx-empty-t">还没有作品</div>
+          <div className="fx-empty-s">在上方输入框写下第一句提示词，点发送按钮生成</div>
+        </div>
+      )}
+    </div>
+  )
 
   return (
     <div className="fx-root fx-cinema">
@@ -306,8 +181,7 @@ export default function HomeFeed(P) {
       </div>
 
       <div className="fx-section-bar">
-        <div className="fx-sec-title"><i />{isProj ? '最近项目' : '最近作品'}<span className="fx-count">{!isProj && !filtered.length ? '预览' : list.length}</span></div>
-        {!isProj && !filtered.length ? <div className="fx-sec-hint">当前展示预览占位效果 · 生成作品后会自动替换为真实作品</div> : null}
+        <div className="fx-sec-title"><i />{isProj ? '最近项目' : '最近作品'}<span className="fx-count">{list.length}</span></div>
       </div>
 
       {isProj ? (

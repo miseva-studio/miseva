@@ -15,7 +15,7 @@ export default function Home({ pid, project, settings, ensureProject, now, reloa
   }
   return (
     <div className="page home2">
-      <AmbientBg />
+      <AmbientBg fixedVariant="contour" />
       {home.toast && <div className="toast">{home.toast}</div>}
 
       <div className="hero-stage">

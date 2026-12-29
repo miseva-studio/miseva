@@ -180,16 +180,19 @@ function BgSwitcher() {
   )
 }
 
-export default function AmbientBg({ switcher = true }) {
+export default function AmbientBg({ switcher = false, fixedVariant = '' }) {
   const ref = useRef(null)
-  const [variant, setVariant] = useState(getSavedVariant)
+  const locked = VALID_IDS.includes(fixedVariant)
+  const [variant, setVariant] = useState(() => (locked ? fixedVariant : getSavedVariant()))
+  useEffect(() => { if (locked) setVariant(fixedVariant) }, [fixedVariant, locked])
   useEffect(() => {
+    if (locked) return undefined
     const onChange = (e) => { if (e.detail && VALID_IDS.includes(e.detail)) setVariant(e.detail) }
     window.addEventListener(CHANGE_EVT, onChange)
     const onStorage = (e) => { if (e.key === STORE_KEY && e.newValue && VALID_IDS.includes(e.newValue)) setVariant(e.newValue) }
     window.addEventListener('storage', onStorage)
     return () => { window.removeEventListener(CHANGE_EVT, onChange); window.removeEventListener('storage', onStorage) }
-  }, [])
+  }, [locked])
 
   useEffect(() => {
     if (variant === 'none') return undefined
@@ -233,8 +236,8 @@ export default function AmbientBg({ switcher = true }) {
 
   return (
     <>
-      {variant !== 'none' && <canvas ref={ref} className="particle-bg ambient-bg-mono" aria-hidden="true" />}
-      {switcher && <BgSwitcher />}
+      {variant !== 'none' && <canvas ref={ref} data-bg-variant={variant} className="particle-bg ambient-bg-mono" aria-hidden="true" />}
+      {switcher && !locked && <BgSwitcher />}
     </>
   )
 }
