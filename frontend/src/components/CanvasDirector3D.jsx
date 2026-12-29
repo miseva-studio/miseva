@@ -66,6 +66,21 @@ function hashSeed(str) {
 function createHumanRig(root, oid) {
   const byName = {}
   root.traverse(o => { if (o.isBone) { byName[o.name] = o; byName[o.name.replace(/\./g, '')] = o } })
+  // 兼容按 'wrist.L' 带点后缀查询（Three GLTFLoader 清洗了原名中的点）
+  ;['L', 'R'].forEach(sd => {
+    const alias = (short, full) => { if (!byName[full] && byName[short]) byName[full] = byName[short] }
+    alias('upperarm01' + sd, 'upperarm01.' + sd)
+    alias('upperarm02' + sd, 'upperarm02.' + sd)
+    alias('lowerarm01' + sd, 'lowerarm01.' + sd)
+    alias('lowerarm02' + sd, 'lowerarm02.' + sd)
+    alias('wrist' + sd, 'wrist.' + sd)
+    alias('shoulder01' + sd, 'shoulder01.' + sd)
+    alias('upperleg01' + sd, 'upperleg01.' + sd)
+    alias('upperleg02' + sd, 'upperleg02.' + sd)
+    alias('lowerleg01' + sd, 'lowerleg01.' + sd)
+    alias('lowerleg02' + sd, 'lowerleg02.' + sd)
+    for (let f = 1; f <= 5; f++) for (let g = 1; g <= 3; g++) alias('finger' + f + '-' + g + sd, 'finger' + f + '-' + g + '.' + sd)
+  })
   const restList = []
   Object.keys(byName).forEach(n => {
     const b = byName[n]
@@ -305,6 +320,7 @@ function animateHumanRig(rig, anim, t) {
     aimNaturalArm(rig, 'R', null, [-NAT_UPPER_L[0], NAT_UPPER_L[1], NAT_UPPER_L[2]], [-NAT_LOWER_L[0], NAT_LOWER_L[1], NAT_LOWER_L[2]], [-NAT_HAND[0], NAT_HAND[1], NAT_HAND[2]], -20, 0)
     curlHumanFingersNatural(bn, 0.05, true)
   }
+
 }
 function makeCharacter(color) {
   const g = new THREE.Group()
