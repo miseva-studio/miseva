@@ -2,6 +2,7 @@
 import { streamChat, patch } from '../api.js'
 import { useAutoGrow } from '../autoGrow.js'
 import '../doctorTools.css'
+import '../doctorPro.css'
 
 /* 当前步骤中文名 */
 const STEP_LABEL = {
@@ -256,30 +257,64 @@ export default function ScriptDoctor({ pid, script, scriptTitle, scriptContent, 
   /* 当前集标题+正文等上下文由后端按项目/当前集统一注入，预设卡片只发指令即可 */
   const skillText = (k) => k.p
 
+  const SKILL_ICONS = [
+    { match: /诊断|检查|评估|校对|清单/, ic: '🩺', bg: 'rgba(56,189,248,.16)', c: '#7dd3fc' },
+    { match: /润色|优化|提示词/, ic: '✨', bg: 'rgba(167,139,250,.18)', c: '#c4b5fd' },
+    { match: /冲突|钩子/, ic: '⚡', bg: 'rgba(251,191,36,.16)', c: '#fcd34d' },
+    { match: /节奏|调度/, ic: '🎬', bg: 'rgba(244,114,182,.16)', c: '#f9a8d4' },
+    { match: /扩写|补全|补齐/, ic: '📖', bg: 'rgba(52,211,153,.16)', c: '#6ee7b7' },
+    { match: /方案|人设|风格|下一步/, ic: '🧩', bg: 'rgba(129,140,248,.18)', c: '#a5b4fc' },
+  ]
+  const iconFor = (t) => SKILL_ICONS.find(x => x.match.test(t)) || SKILL_ICONS[5]
+
   return (
-    <aside className="scr-agent">
-      <div className="scr-agent-head">
-        <div>
-          <b>剧本医生 · AI 助手 <em className="scr-agent-tool-tag">🧰 工具箱</em></b>
-          <span>{stepLabel} · 第{curEpNo}集 · 只针对当前集（不跨集修改）· 可读写本集段落/分镜/提示词</span>
+    <aside className="scr-agent sdp-root">
+      <div className="scr-agent-head sdp-head">
+        <div className="sdp-head-left">
+          <div className="sdp-avatar">✦</div>
+          <div className="sdp-head-txt">
+            <b>剧本医生 <em className="scr-agent-tool-tag sdp-tool-tag">AI 工具箱</em></b>
+            <span>正在辅助：<b>{stepLabel}</b> · 第 {curEpNo} 集</span>
+          </div>
         </div>
-        {msgs.length > 0 && <button className="sbx-mini" onClick={() => { setMsgs([]); setErr(''); setJump(null); cidRef.current = '' }}>新对话</button>}
+        {msgs.length > 0 && <button type="button" className="sdp-new-btn" onClick={() => { setMsgs([]); setErr(''); setJump(null); cidRef.current = '' }} title="清空当前对话，重新开始">＋ 新对话</button>}
       </div>
-      <div className="scr-agent-body">
+      <div className="sdp-scope-bar">
+        <span className="sdp-scope-dot" />
+        <span>仅处理当前集 · 可读写本集正文 / 段落 / 分镜 / 提示词</span>
+      </div>
+
+      <div className="scr-agent-body sdp-body">
         {!msgs.length && (
-          <div className="scr-doctor-cards">
-            {skills.map(k => (
-              <button key={k.t} className="scr-doctor-card" onClick={() => send(skillText(k))}>
-                <span className="scr-doctor-t">{k.t}</span>
-                <span className="scr-doctor-d">{k.d}</span>
-                <span className="scr-doctor-arrow">→</span>
-              </button>
-            ))}
+          <div className="sdp-welcome">
+            <div className="sdp-welcome-box">
+              <div className="sdp-welcome-tt">✦ 我是你的专属剧本副导演</div>
+              <p className="sdp-welcome-d">点击下方快捷技能一键发起，或直接在下方描述你想调整的地方，支持多轮追问修改。</p>
+            </div>
+            <div className="sdp-sec-label">快捷技能 · {stepLabel}</div>
+            <div className="scr-doctor-cards sdp-cards">
+              {skills.map(k => {
+                const meta = iconFor(k.t)
+                return (
+                  <button type="button" key={k.t} className="scr-doctor-card sdp-card" onClick={() => send(skillText(k))} disabled={sending}>
+                    <span className="sdp-card-ic" style={{ background: meta.bg, color: meta.c }}>{meta.ic}</span>
+                    <span className="sdp-card-txt">
+                      <span className="scr-doctor-t sdp-card-t">{k.t}</span>
+                      <span className="scr-doctor-d sdp-card-d">{k.d}</span>
+                    </span>
+                    <span className="sdp-card-go">→</span>
+                  </button>
+                )
+              })}
+            </div>
           </div>
         )}
         {msgs.map((m, i) => (
-          <div key={i} className={'sbx-msg ' + m.role}>
-            <div className="sbx-msg-role">{m.role === 'user' ? '我' : '剧本医生'}</div>
+          <div key={i} className={'sbx-msg sdp-msg ' + m.role}>
+            <div className="sdp-msg-meta">
+              {m.role === 'assistant' && <span className="sdp-mini-avatar">✦</span>}
+              <span className="sbx-msg-role sdp-msg-role">{m.role === 'user' ? '我' : '剧本医生'}</span>
+            </div>
             {m.role === 'assistant' && (m.tools || []).length > 0 && (
               <div className="scr-tool-steps">
                 {(m.tools || []).map((t, j) => (
@@ -289,22 +324,22 @@ export default function ScriptDoctor({ pid, script, scriptTitle, scriptContent, 
                 ))}
               </div>
             )}
-            <div className="sbx-msg-text">{m.role === 'assistant' ? (liveText(m.content) || (m._stream ? ((m.tools || []).length ? '正在处理…' : '思考中…') : '')) : m.content}</div>
+            <div className="sbx-msg-text sdp-msg-text">{m.role === 'assistant' ? (liveText(m.content) || (m._stream ? ((m.tools || []).length ? '正在处理…' : '思考中…') : '')) : m.content}</div>
             {m.role === 'assistant' && !m._stream && stripOpts(m.content) && (
-              <div className="scr-apply-row">
-                <button onClick={() => onApply && onApply(stripOpts(m.content), 'append', m.sid)}>追加到剧本</button>
-                <button onClick={() => onApply && onApply(stripOpts(m.content), 'replace', m.sid)}>替换为修改稿</button>
-                <span className="scr-apply-hint">写回当前集并自动归档历史版本</span>
+              <div className="scr-apply-row sdp-apply-row">
+                <button type="button" onClick={() => onApply && onApply(stripOpts(m.content), 'append', m.sid)}>＋ 追加到剧本</button>
+                <button type="button" className="sdp-apply-main" onClick={() => onApply && onApply(stripOpts(m.content), 'replace', m.sid)}>✓ 替换为修改稿</button>
+                <span className="scr-apply-hint sdp-apply-hint">写回第 {curEpNo} 集并自动归档历史版本</span>
               </div>
             )}
           </div>
         ))}
-        {note && sending && <div className="scr-apply-hint" style={{ padding: '2px 10px' }}>{note}</div>}
-        {err && <div className="sbx-as-err">{err}</div>}
+        {note && sending && <div className="scr-apply-hint sdp-status-line">{note}</div>}
+        {err && <div className="sbx-as-err sdp-err">{err}</div>}
         {jump && jump.idx >= 0 && (
           <div className="scr-jump-tip">
             <span>跳转到第 {jump.n} 集后即可修改</span>
-            <button onClick={() => { const t = (list || [])[jump.idx]; setErr(''); setJump(null); if (t && open) open(t) }}>前往第 {jump.n} 集 →</button>
+            <button type="button" onClick={() => { const t = (list || [])[jump.idx]; setErr(''); setJump(null); if (t && open) open(t) }}>前往第 {jump.n} 集 →</button>
           </div>
         )}
         {jump && jump.idx < 0 && (
@@ -312,17 +347,30 @@ export default function ScriptDoctor({ pid, script, scriptTitle, scriptContent, 
         )}
         <div ref={endRef} />
       </div>
-      <div className="sbx-as-wrap">
-        <div className="scr-web-row">
-          <button type="button" className={'scr-web-chip' + (webSearch ? ' on' : '')}
-            onClick={() => { const v = !webSearch; setWebSearch(v); try { localStorage.setItem('aistudio_doctor_web', v ? '1' : '0') } catch (e) {} }}
-            title={webSearch ? '联网搜索已开启：需要最新资料时查询公开网页（只发搜索关键词）' : '开启后助手可联网搜索公开网页（必应结果），默认关闭'}
-          >{webSearch ? '🌐 联网已开' : '🌐 联网'}</button>
-          <span className="scr-web-hint">{sending ? '助手处理中：完成后可继续多轮追问' : (webSearch ? '会查公开网页并标注来源' : '工具：可查/改本集段落·分镜·提示词·审核')}</span>
-        </div>
-        <div className="sbx-as-input">
-          <textarea ref={taRef} value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }} placeholder={'当前：' + stepLabel + ' · 第' + curEpNo + '集。例如：把第 3 场改得更紧张，或让反派动机更充分…'} />
-          <button className="sbx-as-send" disabled={sending || !input.trim()} onClick={() => send()}>{sending ? '…' : '↑'}</button>
+
+      <div className="sbx-as-wrap sdp-composer-wrap">
+        <div className={'sdp-composer' + (sending ? ' busy' : '')}>
+          <textarea
+            ref={taRef}
+            value={input}
+            rows={3}
+            onChange={e => setInput(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }}
+            placeholder={'当前：' + stepLabel + ' · 第' + curEpNo + '集\n例如：把第 3 场改得更紧张，或让反派动机更充分…'}
+          />
+          <div className="sdp-composer-bar">
+            <div className="sdp-composer-left">
+              <button type="button" className={'scr-web-chip sdp-web-chip' + (webSearch ? ' on' : '')}
+                onClick={() => { const v = !webSearch; setWebSearch(v); try { localStorage.setItem('aistudio_doctor_web', v ? '1' : '0') } catch (e) {} }}
+                title={webSearch ? '联网搜索已开启：需要最新资料时查询公开网页（只发搜索关键词）' : '开启后助手可联网搜索公开网页（必应结果），默认关闭'}
+              >{webSearch ? '🌐 联网已开' : '🌐 联网'}</button>
+              <span className="sdp-kbd-hint">{sending ? '生成中，请稍候…' : 'Enter 发送 · Shift+Enter 换行'}</span>
+            </div>
+            <button type="button" className="sbx-as-send sdp-send-btn" disabled={sending || !input.trim()} onClick={() => send()} title="发送给剧本医生">
+              <span className="sdp-send-tt">{sending ? '处理中' : '发送'}</span>
+              <span className="sdp-send-ic">{sending ? '…' : '↑'}</span>
+            </button>
+          </div>
         </div>
       </div>
     </aside>

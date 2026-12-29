@@ -178,7 +178,7 @@ export default function Scripts({ pid, now, query, projects, project, setProject
           )}
         </div>
         {!fs && (
-          <button type="button" className={'ssp-btn ssp-btn-sm ssp-doc-toggle' + (docOff ? ' off' : '')} onClick={() => setDocOff(v => !v)} title={docOff ? '展开右侧剧本医生面板' : '收起右侧剧本医生面板，让主工作区横向多出 320px（草稿状态不丢失）'}>
+          <button type="button" className={'ssp-btn ssp-btn-sm ssp-doc-toggle' + (docOff ? ' off' : '')} onClick={() => setDocOff(v => !v)} title={docOff ? '展开右侧剧本医生面板' : '收起右侧剧本医生面板，让主工作区横向多出 368px（草稿状态不丢失）'}>
             {docOff ? '⇤ 展开助手' : '收起助手 ⇥'}
           </button>
         )}
