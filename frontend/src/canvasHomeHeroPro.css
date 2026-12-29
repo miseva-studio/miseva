@@ -500,3 +500,8 @@ body.light .bg-switcher-item.on { background: rgba(var(--ac-rgb), .1); color: #1
   transition-property: color, background-color !important;
   transition-duration: .15s !important;
 }
+
+/* 画布输入框自动撑高与手动拉高：解除 flex-basis:0% 对 height 的覆盖 */
+.cvs-composer-wrap .cvs-composer.open .cvs-input-row textarea {
+  flex: 0 0 auto !important;
+}

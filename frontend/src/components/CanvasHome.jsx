@@ -127,23 +127,38 @@ export default function CanvasHome(P) {
     const el = taRef.current
     if (!el) return
     if (!expanded) { el.style.removeProperty('height'); el.style.removeProperty('min-height'); el.style.removeProperty('max-height'); return }
-    if (manualH) {
-      el.style.setProperty('height', manualH + 'px', 'important')
-      el.style.removeProperty('min-height')
-      el.style.setProperty('max-height', manualH + 'px', 'important')
-      el.style.overflowY = 'auto'
-      return
+    const calcMaxH = () => {
+      const cs = window.getComputedStyle(el)
+      let lh = parseFloat(cs.lineHeight)
+      if (!lh || Number.isNaN(lh)) lh = 26
+      const pad = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0)
+      const linesCap = Math.ceil(lh * 15 + pad)
+      const foot = document.querySelector('footer.footer')
+      const vh = window.innerHeight
+      const safeBottom = foot ? Math.min(vh, foot.getBoundingClientRect().top) : vh
+      const avail = Math.floor(safeBottom - el.getBoundingClientRect().top - 92)
+      return Math.max(120, Math.min(linesCap, avail))
     }
-    const cs = window.getComputedStyle(el)
-    let lh = parseFloat(cs.lineHeight)
-    if (!lh || Number.isNaN(lh)) lh = 26
-    const pad = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0)
-    const maxH = Math.ceil(lh * 15 + pad)
-    const sh = el.scrollHeight
-    const target = Math.max(150, Math.min(sh, maxH))
-    el.style.setProperty('height', target + 'px', 'important')
-    el.style.setProperty('max-height', maxH + 'px', 'important')
-    el.style.overflowY = sh > target + 2 ? 'auto' : 'hidden'
+    const applyH = () => {
+      const maxH = calcMaxH()
+      if (manualH) {
+        const h = Math.min(maxH, Math.max(120, manualH))
+        el.style.setProperty('height', h + 'px', 'important')
+        el.style.setProperty('max-height', maxH + 'px', 'important')
+        el.style.overflowY = el.scrollHeight > h + 2 ? 'auto' : 'hidden'
+        return
+      }
+      const sh = el.scrollHeight
+      const target = Math.min(maxH, Math.max(150, sh))
+      el.style.setProperty('height', target + 'px', 'important')
+      el.style.setProperty('max-height', maxH + 'px', 'important')
+      el.style.overflowY = sh > target + 2 ? 'auto' : 'hidden'
+    }
+    applyH()
+    const ro = new ResizeObserver(() => applyH())
+    ro.observe(el)
+    window.addEventListener('resize', applyH)
+    return () => { ro.disconnect(); window.removeEventListener('resize', applyH) }
   }, [text, expanded, manualH])
   useEffect(() => () => {
     if (dragRef.current) {
@@ -157,7 +172,9 @@ export default function CanvasHome(P) {
     if (taRef.current) taRef.current.classList.add('is-dragging')
     const startY = e.clientY
     const startH = taRef.current.getBoundingClientRect().height
-    const maxH = Math.round(window.innerHeight * 0.6)
+    const foot = document.querySelector('footer.footer')
+    const safeBottom = foot ? Math.min(window.innerHeight, foot.getBoundingClientRect().top) : window.innerHeight
+    const maxH = Math.max(120, Math.floor(safeBottom - taRef.current.getBoundingClientRect().top - 92))
     const move = (ev) => {
       const nh = Math.max(110, Math.min(maxH, Math.round(startH + ev.clientY - startY)))
       setManualH(nh)
