@@ -16,12 +16,36 @@ export default function Images({ pid, settings, ensureProject, now }) {
   }, [modelOpen])
   const goCfg = () => { setModelOpen(false); location.hash = '#/settings?tab=image' }
 
+  const rootRef = useRef(null)
+  const scrollToSel = (sel) => {
+    const el = rootRef.current && rootRef.current.querySelector(sel)
+    if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }
+
   return (
-    <div className="page img-studio">
+    <div className="page img-studio ogp-page imgpro-page" ref={rootRef}>
       {toast && <div className="toast">{toast}</div>}
 
+      <section className="ogp-hero imgpro-hero">
+        <div className="ogp-hero-left">
+          <div className="ogp-eyebrow">🖼️ AI IMAGE STUDIO · 多模型图像生成工作台</div>
+          <h1 className="ogp-title-lg">图片工坊</h1>
+          <p className="ogp-sub">文生图、图生图与参考图一致性创作，本地显卡免费推理与云端 API 随心切换。</p>
+          <div className="ogp-pills">
+            <button type="button" className="ogp-pill clickable" onClick={() => scrollToSel('.is-top')}>① 选通道与模型</button>
+            <button type="button" className="ogp-pill clickable" onClick={() => scrollToSel('.is-slots')}>② 参考图与提示词</button>
+            <button type="button" className="ogp-pill clickable" onClick={() => scrollToSel('.is-footer')}>③ 生成并挑片</button>
+          </div>
+        </div>
+        <div className="ogp-hero-right imgpro-model-badge-wrap">
+          <div className="imgpro-cur-label">当前出图引擎</div>
+          <div className="imgpro-cur-model">{activeModel}</div>
+          <div className={'imgpro-cur-tag ' + (mode === 'local' ? 'local' : 'api')}>{mode === 'local' ? '● 本地显卡 · 免费' : '☁ 云端 API · 按量计费'}</div>
+        </div>
+      </section>
+
       {/* 顶行：通道 + 模型 */}
-      <div className="is-top">
+      <div className="is-top imgpro-top">
         <div className="is-modes">
           <button className={'is-mode' + (mode === 'local' ? ' active' : '')} onClick={() => { setMode('local'); setModelOpen(false) }}>
             <span className="is-mode-ic">▣</span> 本地显卡推理 <em className="is-tag free">免费</em>

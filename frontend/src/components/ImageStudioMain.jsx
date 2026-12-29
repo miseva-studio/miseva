@@ -137,7 +137,7 @@ export default function ImageStudioMain(P) {
       <div className="is-prompt">
         <div className="is-prompt-label">提示词</div>
         <textarea value={prompt} onChange={e => setPrompt(e.target.value)} rows={7}
-          placeholder={isI2i ? '描述想把参考图改成什么：保留哪些主体，改成什么风格 / 场景 / 光线 / 细节…' : '描述画面主体、构图、光线、风格、画质…&#10;例如：超写实真人商业摄影，半身构图，柔和侧光，浅灰色背景，高清细节'} />
+          placeholder={isI2i ? '描述想把参考图改成什么：保留哪些主体，改成什么风格 / 场景 / 光线 / 细节…' : '描述画面主体、构图、光线、风格、画质…\n例如：超写实真人商业摄影，半身构图，柔和侧光，浅灰色背景，高清细节'} />
         {caps.negative && (
           <>
             <div className="is-prompt-label">负面提示词</div>
