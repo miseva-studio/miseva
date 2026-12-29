@@ -1863,14 +1863,14 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
                     <div className="d3x-sec-t" style={{ marginTop: 14 }}><span>角色形象 <em>换人不换站位</em></span></div>
                     <div className="d3x-human-mini-grid">
                       {HUMAN_MODEL_PRESETS.map(p => (
-                        <button key={p.key} className={'d3x-human-mini' + (selObj.modelUrl === p.url ? ' on' : '')} title={p.label + ' · ' + p.sub} onClick={() => patchSel({ modelUrl: p.url, humanKey: p.key })}>
+                        <button key={p.key} className={'d3x-human-mini' + (selObj.modelUrl === p.url ? ' on' : '')} title={p.label + ' · ' + p.sub} onClick={() => patchSel({ modelUrl: p.url, humanKey: p.key, name: p.label })}>
                           <img src={p.thumb} alt={p.label} loading="lazy" />
                           <span>{p.label}</span>
                         </button>
                       ))}
                     </div>
                     <div className="d3x-row" style={{ marginTop: 6, marginBottom: 4 }}>
-                      <button className={'d3x-btn sm' + (!selObj.modelUrl ? ' on' : '')} style={!selObj.modelUrl ? { borderColor: '#7c8cff', color: '#fff' } : {}} onClick={() => patchSel({ modelUrl: '', humanKey: '' })}>几何小人</button>
+                      <button className={'d3x-btn sm' + (!selObj.modelUrl ? ' on' : '')} style={!selObj.modelUrl ? { borderColor: '#7c8cff', color: '#fff' } : {}} onClick={() => patchSel({ modelUrl: '', humanKey: '', name: '几何小人' })}>几何小人</button>
                       {!selObj.modelUrl && <span style={{ fontSize: 11, color: 'rgba(255,255,255,.5)' }}>点上方头像即可升级为真人</span>}
                     </div>
                     <div className="d3x-sec-t" style={{ marginTop: 12 }}><span>动作姿态 <em>{selObj.modelUrl ? '骨骼实时驱动' : '几何动画'}</em></span></div>
