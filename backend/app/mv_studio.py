@@ -1313,14 +1313,15 @@ def _render_impl(pid, body, cb=None):
         rel = os.path.relpath(out_path, ASSET_DIR).replace(os.sep, "/")
         url = "/media/" + rel
         title_base = meta.get("title") or arow.get("name") or "歌曲 MV"
-        nice_name = "%s · MV成片_%s.mp4" % (os.path.splitext(title_base)[0][:28], time.strftime("%H%M%S", time.localtime(ts)))
-        try:
-            os.rename(out_path, os.path.join(out_dir, nice_name))
-            rel = os.path.relpath(os.path.join(out_dir, nice_name), ASSET_DIR).replace(os.sep, "/")
-            url = "/media/" + rel
-            out_path = os.path.join(out_dir, nice_name)
-        except Exception:
-            nice_name = os.path.basename(out_path)
+        pure_fname = "mv_final_%s.mp4" % time.strftime("%Y%m%d_%H%M%S", time.localtime(ts))
+        nice_name = "%s_MV成片_%s" % (os.path.splitext(title_base)[0][:24], time.strftime("%H%M%S", time.localtime(ts)))
+        if not os.path.exists(os.path.join(out_dir, pure_fname)):
+            try:
+                os.rename(out_path, os.path.join(out_dir, pure_fname))
+                rel = os.path.relpath(os.path.join(out_dir, pure_fname), ASSET_DIR).replace(os.sep, "/")
+                url = "/media/" + rel
+            except Exception:
+                pass
         aid = add_asset(pid, "video", nice_name, rel, prompt="MV 工作室精确混音合成", meta={"mv": True, "segments": len(prepared), "duration": real_dur})
         render_info = {
             "url": url, "path": rel, "asset_id": aid, "name": nice_name,
