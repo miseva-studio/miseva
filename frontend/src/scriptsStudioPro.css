@@ -273,3 +273,40 @@ body.light .scr-page.scr-pro .scr-main.panel { background: #fff; }
   .ssp-toprow .ssp-step-tt { font-size: 12px; }
   .ssp-toprow .ssp-step-num { width: 22px; height: 22px; font-size: 11px; }
 }
+
+
+/* ================= 10 个原生功能菜单全部平铺一级菜单（取消第 2 行子菜单） ================= */
+.ssp-toprow { gap: 8px !important; }
+.ssp-mini-brand { padding: 6px 10px !important; flex-shrink: 0; }
+.ssp-mini-brand .ssp-mini-tt { font-size: 12.5px !important; }
+.ssp-toprow .ssp-stepper {
+  flex: 1 1 auto !important; min-width: 0 !important;
+  display: grid !important; grid-template-columns: repeat(10, minmax(0, 1fr)) !important; gap: 5px !important;
+}
+.ssp-toprow .ssp-step-btn {
+  padding: 6px 4px !important; border-radius: 10px !important; gap: 5px !important;
+  justify-content: center !important; min-height: 38px !important; min-width: 0 !important;
+}
+.ssp-toprow .ssp-step-num {
+  width: 20px !important; height: 20px !important; border-radius: 6px !important;
+  font-size: 10.5px !important; flex-shrink: 0 !important;
+}
+.ssp-toprow .ssp-step-tt {
+  font-size: 12px !important; font-weight: 700 !important; white-space: nowrap !important;
+  overflow: hidden !important; text-overflow: ellipsis !important;
+}
+.ssp-toprow-nav .ssp-btn-sm { padding: 6px 9px !important; font-size: 12px !important; white-space: nowrap !important; }
+
+/* 第 2 行只保留纯工具条 + 当前位置说明徽章（无子菜单按钮） */
+.ssp-combo .ssp-toolbar { flex: 1 1 auto !important; min-width: 0 !important; }
+.ssp-combo .ssp-subtabs { flex: 0 1 auto !important; min-width: 0 !important; display: flex; align-items: center; }
+.ssp-combo .ssp-current-only { white-space: nowrap; overflow: hidden; }
+.ssp-combo .ssp-cur-desc { display: inline-block; max-width: 260px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; white-space: nowrap; }
+@media (max-width: 1500px) {
+  .ssp-combo .ssp-cur-desc { display: none !important; }
+}
+@media (max-width: 1280px) {
+  .ssp-toprow .ssp-step-btn { padding: 6px 3px !important; gap: 3px !important; }
+  .ssp-toprow .ssp-step-num { display: none !important; }
+  .ssp-toprow .ssp-step-tt { font-size: 12px !important; }
+}

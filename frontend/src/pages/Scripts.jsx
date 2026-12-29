@@ -10,12 +10,16 @@ const pad2 = (n) => String(n).padStart(2, '0')
 
 /* 仅做外层视觉与步骤归类：10 个原生 tab key 原封不动，切换仍走原生的 setTab */
 const STAGE_GROUPS = [
-  { title: '立项与剧本', sub: '项目概览 · 剧本编辑 · 创作方案', icon: '📝', tabs: ['overview', 'script', 'plan'], tip: '在「剧本」页新建或上传剧本后，可直接点「AI 分集/分析」生成创作方案，右侧剧本医生随时帮你打磨剧情钩子。' },
-  { title: '设定与衔接', sub: '故事圣经档案 · 镜头衔接逻辑', icon: '🧭', tabs: ['bible', 'links'], tip: '先补全「故事档案」里的世界观、人物设定与场景锚点，再检查「镜头衔接」的前后因果与画面连贯性。' },
-  { title: '素材库', sub: '角色 · 场景 · 道具设定卡与参考图', icon: '🖼️', tabs: ['assets'], tip: '在这里集中准备主角定妆图、场景空镜与道具参考图，补齐素材后再进导演台逐镜出图更稳。' },
-  { title: '导演台', sub: '分镜排镜 · 机位构图 · 画面生成', icon: '🎬', tabs: ['director'], tip: '逐镜确认景别、机位、运镜与提示词，一键生成分镜画面并衔接画布精修。' },
-  { title: '分工与后期', sub: '团队协作分工 · 后期剪辑精修', icon: '🎞️', tabs: ['team', 'post'], tip: '单人也可用「后期工作台」做配音、字幕与成片剪辑；多人协作时在「项目分工」派任务追进度。' },
-  { title: '审片与交付', sub: '成片审片质检 · 多格式交付导出', icon: '🚀', tabs: ['deliver'], tip: '交付前建议先审片检查一遍成片质量，确认无误后导出发布包。' },
+  { title: '概览', sub: '本集制作进度 · 剧本字数 · 故事档案汇总', icon: '📊', tabs: ['overview'], tip: '查看当前项目的整体进度、剧本与分镜统计、素材与故事档案概览。' },
+  { title: '剧本', sub: '剧本正文编写 · 上传原文 · AI 编剧', icon: '📝', tabs: ['script'], tip: '直接编写或上传剧本正文，使用 AI 分集/分析生成剧集与分场。' },
+  { title: '创作方案', sub: '题材画风 · 视听美学 · 模型参数设定', icon: '🎨', tabs: ['plan'], tip: '设定作品类型、画幅、视听美学、提示词模型与动作指导风格。' },
+  { title: '故事档案', sub: '世界观 · 人物关系 · 伏笔设定库', icon: '📚', tabs: ['bible'], tip: '补全世界观、人物设定与场景锚点，让后续分镜与画面保持设定一致。' },
+  { title: '镜头衔接', sub: '前后镜头逻辑 · 连贯性门禁检查', icon: '🔗', tabs: ['links'], tip: '检查前后镜头的因果与画面连贯性，确认硬切与衔接关系。' },
+  { title: '素材', sub: '角色 · 场景 · 道具设定卡与参考图', icon: '🖼️', tabs: ['assets'], tip: '集中准备主角定妆图、场景空镜与道具参考图，补齐素材后再进导演台。' },
+  { title: '导演台', sub: '分镜排镜 · 机位构图 · 画面生成', icon: '🎬', tabs: ['director'], tip: '逐镜确认景别、机位、运镜与提示词，生成分镜画面并衔接画布精修。' },
+  { title: '项目分工', sub: '任务分派 · 多人协作进度追踪', icon: '👥', tabs: ['team'], tip: '多人协作时分配任务追踪进度；单人创作可直接进入后期工作台。' },
+  { title: '后期工作台', sub: '配音字幕 · 剪辑精修 · 成片合成', icon: '🎞️', tabs: ['post'], tip: '在这里完成配音、字幕与成片剪辑合成。' },
+  { title: '交付', sub: '成片审片质检 · 多格式导出发布', icon: '🚀', tabs: ['deliver'], tip: '审片检查成片质量，确认无误后导出发布包。' },
 ]
 
 export default function Scripts({ pid, now, query, projects, project, setProject, newProject, openWizard, settings }) {
@@ -105,7 +109,7 @@ export default function Scripts({ pid, now, query, projects, project, setProject
 
   return (
     <div className={'page scr-page scr-pro' + (fs ? ' scr-fs' : '') + (!fs && docOff ? ' ssp-doc-off' : '')}>
-      {/* 紧凑顶部第 1 行：品牌小标（可展开完整横幅） + 5 步导航 + 上一步/下一步 */}
+      {/* 紧凑顶部第 1 行：品牌小标 + 10 个平铺一级菜单（原生 tab 直达） + 上一步/下一步 */}
       <div className="ssp-toprow">
         {!fs && (
           <button type="button" className="ssp-mini-brand" onClick={() => setHeroOpen(v => !v)} title={heroOpen ? '收起完整横幅' : '展开完整横幅与流程介绍'}>
