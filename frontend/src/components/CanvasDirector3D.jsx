@@ -1579,15 +1579,15 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
         mk('prop', 'barrel', -3.8, 2.6, { name: '酒桶 1' }), mk('prop', 'box', -3.0, 3.0, { name: '木箱 1' }), mk('prop', 'barrel', 3.9, 2.4, { name: '酒桶 2' }),
       ]
       shotDefs = [
-        { name: '低机位对峙全景', pose: d3ComputeCameraPose({ objects }, { fov: 38 }, { sizeKey: 'fs', angleKey: 'low', subjectId: oA.id }) },
-        { name: '交锋侧面中景', pose: d3ComputeCameraPose({ objects }, { fov: 36 }, { sizeKey: 'ms', angleKey: 'side', subjectId: oA.id }) },
-        { name: '仰拍压迫感特写', pose: d3ComputeCameraPose({ objects }, { fov: 30 }, { sizeKey: 'mcu', angleKey: 'low', subjectId: oB.id }) },
+        { name: '双人正面低机位对峙', pose: { pos: [0, 1.1, 4.7], target: [0, 1.2, 0], fov: 36 } },
+        { name: '侧面交锋跟拍位', pose: { pos: [4.9, 1.45, 0.5], target: [0, 1.2, 0], fov: 38 } },
+        { name: '高位 3/4 全场机位', pose: { pos: [3.4, 2.9, 4.4], target: [0, 1.15, 0], fov: 38 } },
       ]
       wantStyle = '超写实真人武侠电影，古装侠客劲装，凌厉武打动作带风，电影级胶片质感，真实尘土与火光光影'
       tlInit = { duration: 10, camMoves: [
-        { id: uid('cm'), start: 0, end: 3.5, move: 'push', sizeKey: 'fs', angleKey: 'low', subjectId: '', camId: '' },
-        { id: uid('cm'), start: 3.5, end: 6.5, move: 'orbitR', sizeKey: 'ms', angleKey: 'side', subjectId: '', camId: '' },
-        { id: uid('cm'), start: 6.5, end: 10, move: 'pull', sizeKey: 'ws', angleKey: 'front', subjectId: '', camId: '' },
+        { id: uid('cm'), start: 0, end: 3.5, move: 'push', sizeKey: 'fs', angleKey: 'low', subjectId: '', camId: 'shot0' },
+        { id: uid('cm'), start: 3.5, end: 6.5, move: 'orbitR', sizeKey: 'ms', angleKey: 'side', subjectId: oA.id, camId: 'shot1' },
+        { id: uid('cm'), start: 6.5, end: 10, move: 'pull', sizeKey: 'ws', angleKey: 'front', subjectId: '', camId: 'shot2' },
       ], charTracks: {
         [oA.id]: [
           { id: uid('kf'), time: 0, pos: [-1.4, 0, 0], rotY: 90, anim: 'idle' },
@@ -1621,7 +1621,7 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
       ]
       wantStyle = '超写实真人都市动作片，雨夜街头霓虹反光，紧张追逐戏，电影感运动镜头'
       tlInit = { duration: 12, camMoves: [
-        { id: uid('cm'), start: 0, end: 4, move: 'follow', sizeKey: 'ms', angleKey: 'side', subjectId: oA.id, camId: '' },
+        { id: uid('cm'), start: 0, end: 4, move: 'follow', sizeKey: 'ms', angleKey: 'side', subjectId: oA.id, camId: 'shot0' },
         { id: uid('cm'), start: 4, end: 8, move: 'follow', sizeKey: 'fs', angleKey: 'front', subjectId: oA.id, camId: '' },
         { id: uid('cm'), start: 8, end: 12, move: 'slideR', sizeKey: 'ws', angleKey: 'over', subjectId: oA.id, camId: '' },
       ], charTracks: {
@@ -1644,18 +1644,18 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
       const oA = mk('character', '', -0.8, 0, { name: '御空男主', humanKey: 'm_shirt', rotY: 15, anim: 'fly' })
       const oB = mk('character', '', 1.5, -1.2, { name: '随行女主', humanKey: 'f_white_pony', rotY: -10, anim: 'fly' })
       objects = [oA, oB,
-        mk('prop', 'rock', -5, -4, { name: '浮空奇峰 1', scale: 3.2 }), mk('prop', 'rock', 5.5, -5, { name: '浮空奇峰 2', scale: 3.8 }), mk('prop', 'rock', -2.5, -8, { name: '远山巨石', scale: 4.2 }), mk('prop', 'rock', 3.2, 4.5, { name: '近景山石', scale: 2.2 }),
-        mk('prop', 'pillar', -4.2, -1.5, { name: '通天石柱 1', scale: 2.1 }), mk('prop', 'pillar', 4.6, -2.5, { name: '通天石柱 2', scale: 2.3 }), mk('prop', 'pillar', 0.8, -7.5, { name: '通天石柱 3', scale: 2.6 }),
+        mk('prop', 'rock', -11, -11, { name: '远景奇峰 1', scale: 1.6 }), mk('prop', 'rock', 12, -12, { name: '远景奇峰 2', scale: 1.8 }), mk('prop', 'rock', -13, 4, { name: '左侧远峰', scale: 1.4 }), mk('prop', 'rock', 4, -16, { name: '深处群山', scale: 2.0 }),
+        mk('prop', 'pillar', -6.5, -4.5, { name: '通天石柱 1', scale: 1.6 }), mk('prop', 'pillar', 7.2, -5.5, { name: '通天石柱 2', scale: 1.7 }), mk('prop', 'pillar', 1.5, -9.5, { name: '远处天柱', scale: 1.9 }),
       ]
       shotDefs = [
-        { name: '仰拍飞天起点', pose: d3ComputeCameraPose({ objects }, { fov: 38 }, { sizeKey: 'fs', angleKey: 'low', subjectId: oA.id }) },
-        { name: '侧面飞行跟拍', pose: d3ComputeCameraPose({ objects }, { fov: 36 }, { sizeKey: 'ms', angleKey: 'side', subjectId: oA.id }) },
+        { name: '仰拍飞天起点', pose: { pos: [-1.6, 1.3, 5.2], target: [0.2, 2.2, -0.6], fov: 40 } },
+        { name: '侧面飞行跟拍', pose: { pos: [5.4, 3.6, -1.5], target: [0.5, 3.0, -2.2], fov: 38 } },
       ]
       wantStyle = '超写实真人仙侠大片，白衣古装仙人御空飞行衣袂飘飘，云海霞光与体积光，电影级特效质感'
       tlInit = { duration: 12, camMoves: [
-        { id: uid('cm'), start: 0, end: 4, move: 'rise', sizeKey: 'fs', angleKey: 'low', subjectId: oA.id, camId: '' },
+        { id: uid('cm'), start: 0, end: 4, move: 'rise', sizeKey: 'fs', angleKey: 'front', subjectId: oA.id, camId: 'shot0' },
         { id: uid('cm'), start: 4, end: 8, move: 'orbitR', sizeKey: 'ms', angleKey: 'front', subjectId: oA.id, camId: '' },
-        { id: uid('cm'), start: 8, end: 12, move: 'pull', sizeKey: 'ews', angleKey: 'back34', subjectId: oA.id, camId: '' },
+        { id: uid('cm'), start: 8, end: 12, move: 'pull', sizeKey: 'ews', angleKey: 'back34', subjectId: oA.id, camId: 'shot0' },
       ], charTracks: {
         [oA.id]: [
           { id: uid('kf'), time: 0, pos: [-0.8, 0.4, 0], rotY: 15, anim: 'fly' },
@@ -1673,8 +1673,8 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
     } else if (key === 'innStory') {
       label = '客栈江湖'; env = 'studio'
       extra = { bg: '#1c1410', ground: '#3b2b20', groundOpacity: 92, key: { color: '#ffbe73', intensity: 3.4, az: -42, el: 46, castShadow: true }, fill: { color: '#ffd6a6', intensity: 1.2 }, rim: { color: '#ff8f4d', intensity: 2.2 }, exposure: 1.1 }
-      const oA = mk('character', '', -1.15, -0.25, { name: '楼主', humanKey: 'm_suit', rotY: 180, anim: 'sit' })
-      const oB = mk('character', '', 1.35, 0.95, { name: '访客', humanKey: 'f_wine', rotY: -45, anim: 'idle' })
+      const oA = mk('character', '', -1.15, -0.28, { name: '楼主', humanKey: 'm_suit', rotY: 0, anim: 'sit' })
+      const oB = mk('character', '', 1.25, 0.85, { name: '访客', humanKey: 'f_wine', rotY: -45, anim: 'idle' })
       objects = [oA, oB,
         mk('prop', 'teaTable', 0, 0, { name: '主茶桌' }), mk('prop', 'armchairCn', -1.15, -0.35, { name: '太师椅 1' }), mk('prop', 'armchairCn', 1.15, -0.35, { name: '太师椅 2', rotY: -25 }),
         mk('prop', 'teaTable', -2.9, -1.6, { name: '侧茶桌 1' }), mk('prop', 'teaTable', 2.9, -1.6, { name: '侧茶桌 2' }),
@@ -1683,19 +1683,26 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
         mk('prop', 'lantern', -2.2, -2.6, { name: '古风灯笼 1', scale: 1.3 }), mk('prop', 'lantern', 2.2, -2.6, { name: '古风灯笼 2', scale: 1.3 }),
       ]
       shotDefs = [
-        { name: '客栈主景中景', pose: d3ComputeCameraPose({ objects }, { fov: 34 }, { sizeKey: 'ms', angleKey: 'quarter', subjectId: oB.id }) },
+        { name: '客栈大堂全景', pose: { pos: [0.5, 2.15, 5.5], target: [0, 1.05, -0.45], fov: 38 } },
+        { name: '茶桌侧面双人中景', pose: { pos: [3.3, 1.65, 2.7], target: [0.05, 1.05, 0.1], fov: 36 } },
         { name: '过肩对话近景', pose: d3ComputeCameraPose({ objects }, { fov: 30 }, { sizeKey: 'mcu', angleKey: 'ots', subjectId: oB.id }) },
       ]
       wantStyle = '超写实真人古装武侠剧，古代客栈大堂，木质结构与暖色灯笼光影，电影级室内布光'
       tlInit = { duration: 10, camMoves: [
-        { id: uid('cm'), start: 0, end: 5, move: 'push', sizeKey: 'ms', angleKey: 'quarter', subjectId: oB.id, camId: '' },
-        { id: uid('cm'), start: 5, end: 10, move: 'slideR', sizeKey: 'mcu', angleKey: 'front', subjectId: oB.id, camId: '' },
+        { id: uid('cm'), start: 0, end: 5, move: 'push', sizeKey: 'ms', angleKey: 'quarter', subjectId: '', camId: 'shot0' },
+        { id: uid('cm'), start: 5, end: 10, move: 'slideR', sizeKey: 'mcu', angleKey: 'front', subjectId: '', camId: 'shot1' },
       ], charTracks: {
+        [oA.id]: [
+          { id: uid('kf'), time: 0, pos: [-1.15, 0, -0.28], rotY: 0, anim: 'sit' },
+          { id: uid('kf'), time: 4.5, pos: [-1.05, 0, 0.3], rotY: 20, anim: 'idle' },
+          { id: uid('kf'), time: 6.5, pos: [-1.05, 0, 0.3], rotY: 25, anim: 'arms' },
+          { id: uid('kf'), time: 8.5, pos: [-1.15, 0, -0.28], rotY: 0, anim: 'sit' },
+        ],
         [oB.id]: [
-          { id: uid('kf'), time: 0, pos: [1.35, 0, 0.95], rotY: -45, anim: 'idle' },
-          { id: uid('kf'), time: 3.5, pos: [0.95, 0, 1.05], rotY: -70, anim: 'wave' },
-          { id: uid('kf'), time: 7, pos: [0.95, 0, 1.05], rotY: -75, anim: 'arms' },
-          { id: uid('kf'), time: 9, pos: [0.95, 0, 1.05], rotY: -75, anim: 'idle' },
+          { id: uid('kf'), time: 0, pos: [1.25, 0, 0.85], rotY: -45, anim: 'idle' },
+          { id: uid('kf'), time: 3.5, pos: [1.05, 0, 1.05], rotY: -55, anim: 'wave' },
+          { id: uid('kf'), time: 7, pos: [1.05, 0, 1.05], rotY: -60, anim: 'arms' },
+          { id: uid('kf'), time: 9, pos: [1.15, 0, 1.0], rotY: -45, anim: 'idle' },
         ],
       } }
     } else if (key === 'bambooFight') {
@@ -1706,14 +1713,15 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
       const trees = [[-4.2,-2.5],[-5.0,1.8],[-3.6,4.2],[4.2,-2.8],[5.2,1.5],[3.8,4.4],[-2.8,-5.2],[0.2,-5.8],[3.0,-5.0],[-6.5,-5.5],[6.5,-5.2]]
       objects = [oA, oB, ...trees.map(([x, z], i) => mk('prop', 'tree', x, z, { name: '松树 ' + (i + 1), scale: 1.1 + (i % 3) * 0.18 })), mk('prop', 'rock', -3.2, 2.4, { name: '青石 1' }), mk('prop', 'rock', 3.3, -1.6, { name: '青石 2' })]
       shotDefs = [
-        { name: '林间对峙全景', pose: d3ComputeCameraPose({ objects }, { fov: 36 }, { sizeKey: 'fs', angleKey: 'side', subjectId: oA.id }) },
-        { name: '低角度交锋近景', pose: d3ComputeCameraPose({ objects }, { fov: 32 }, { sizeKey: 'ms', angleKey: 'low', subjectId: oA.id }) },
+        { name: '林间双人对峙全景', pose: { pos: [0, 1.55, 5.4], target: [0, 1.2, 0], fov: 38 } },
+        { name: '侧面交锋低机位', pose: { pos: [4.6, 1.1, 3.4], target: [0, 1.25, 0], fov: 36 } },
+        { name: '斜侧穿林机位', pose: { pos: [-4.4, 2.3, 4.0], target: [0, 1.2, 0], fov: 38 } },
       ]
       wantStyle = '超写实真人武侠动作电影，古装剑客竹林松林对决，阳光穿过树叶的光斑，凌厉轻功身法'
       tlInit = { duration: 12, camMoves: [
-        { id: uid('cm'), start: 0, end: 4, move: 'slideL', sizeKey: 'fs', angleKey: 'side', subjectId: '', camId: '' },
-        { id: uid('cm'), start: 4, end: 8, move: 'push', sizeKey: 'ms', angleKey: 'low', subjectId: oA.id, camId: '' },
-        { id: uid('cm'), start: 8, end: 12, move: 'orbitL', sizeKey: 'fs', angleKey: 'quarter', subjectId: '', camId: '' },
+        { id: uid('cm'), start: 0, end: 4, move: 'slideL', sizeKey: 'fs', angleKey: 'side', subjectId: '', camId: 'shot0' },
+        { id: uid('cm'), start: 4, end: 8, move: 'push', sizeKey: 'ms', angleKey: 'low', subjectId: '', camId: 'shot1' },
+        { id: uid('cm'), start: 8, end: 12, move: 'orbitL', sizeKey: 'fs', angleKey: 'quarter', subjectId: '', camId: 'shot2' },
       ], charTracks: {
         [oA.id]: [
           { id: uid('kf'), time: 0, pos: [-1.6, 0, 0], rotY: 90, anim: 'idle' },
@@ -1742,13 +1750,14 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
         mk('prop', 'lamp', -4.2, 2.4, { name: '天台照明灯', scale: 0.75 }), mk('prop', 'barrier', 3.5, 2.8, { name: '混凝土墩' }),
       ]
       shotDefs = [
-        { name: '城市逆光对峙', pose: d3ComputeCameraPose({ objects }, { fov: 35 }, { sizeKey: 'fs', angleKey: 'back34', subjectId: oA.id }) },
-        { name: '宿命对决近景', pose: d3ComputeCameraPose({ objects }, { fov: 30 }, { sizeKey: 'mcu', angleKey: 'low', subjectId: oA.id }) },
+        { name: '天台双人正面全景', pose: { pos: [0, 1.45, 5.0], target: [0, 1.2, -0.3], fov: 36 } },
+        { name: '斜侧对峙中景', pose: { pos: [-3.4, 1.5, 3.2], target: [0, 1.25, 0], fov: 35 } },
+        { name: '背侧城市夜景机位', pose: { pos: [2.8, 1.8, -2.6], target: [0, 1.2, 0], fov: 36 } },
       ]
       wantStyle = '超写实真人现代动作大片，城市天台夜景，冷暖霓虹逆光轮廓光，紧张宿命对决氛围'
       tlInit = { duration: 10, camMoves: [
-        { id: uid('cm'), start: 0, end: 5, move: 'handheld', sizeKey: 'fs', angleKey: 'back34', subjectId: oA.id, camId: '' },
-        { id: uid('cm'), start: 5, end: 10, move: 'push', sizeKey: 'cu', angleKey: 'front', subjectId: oA.id, camId: '' },
+        { id: uid('cm'), start: 0, end: 5, move: 'handheld', sizeKey: 'fs', angleKey: 'front', subjectId: '', camId: 'shot0' },
+        { id: uid('cm'), start: 5, end: 10, move: 'push', sizeKey: 'mcu', angleKey: 'quarter', subjectId: '', camId: 'shot1' },
       ], charTracks: {
         [oA.id]: [{ id: uid('kf'), time: 0, pos: [-0.95, 0, 0], rotY: 90, anim: 'idle' }, { id: uid('kf'), time: 6, pos: [-0.6, 0, 0], rotY: 80, anim: 'idle' }],
       } }
@@ -1756,7 +1765,8 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
     if (!shotDefs.length) return
     const pr = D3_ENV_PRESETS[env]
     const cameras = shotDefs.map(s => ({ id: uid('c'), name: s.name, ...s.pose }))
-    const next = { ...sc, env, bg: extra.bg || pr.bg, ground: extra.ground || pr.ground, groundOpacity: extra.groundOpacity !== undefined ? extra.groundOpacity : sc.groundOpacity, key: { ...(sc.key || {}), color: extra.key?.color || pr.key, intensity: extra.key?.intensity || pr.keyI, az: extra.key?.az ?? pr.keyAz, el: extra.key?.el ?? pr.keyEl, castShadow: extra.key?.castShadow !== false }, fill: extra.fill || { color: pr.fill, intensity: pr.fillI }, rim: extra.rim || { color: pr.rim, intensity: pr.rimI }, objects, cameras, activeCam: cameras[0].id, ...extra, timeline: tlInit || { duration: 10, camMoves: [], charTracks: {} }, ...(wantStyle ? { stylePrompt: wantStyle } : {}) }
+    const tlResolved = tlInit ? { ...tlInit, camMoves: tlInit.camMoves.map(m => ({ ...m, camId: (typeof m.camId === 'string' && m.camId.indexOf('shot') === 0) ? ((cameras[Number(m.camId.slice(4))] || cameras[0] || {}).id || '') : m.camId })) } : null
+    const next = { ...sc, env, bg: extra.bg || pr.bg, ground: extra.ground || pr.ground, groundOpacity: extra.groundOpacity !== undefined ? extra.groundOpacity : sc.groundOpacity, key: { ...(sc.key || {}), color: extra.key?.color || pr.key, intensity: extra.key?.intensity || pr.keyI, az: extra.key?.az ?? pr.keyAz, el: extra.key?.el ?? pr.keyEl, castShadow: extra.key?.castShadow !== false }, fill: extra.fill || { color: pr.fill, intensity: pr.fillI }, rim: extra.rim || { color: pr.rim, intensity: pr.rimI }, objects, cameras, activeCam: cameras[0].id, ...extra, timeline: tlResolved || { duration: 10, camMoves: [], charTracks: {} }, ...(wantStyle ? { stylePrompt: wantStyle } : {}) }
     // extra 里的 key/fill/rim 已完整给出，确保浅合并后不被 ...extra 中的部分字段覆盖缺失
     next.key = extra.key || next.key; next.fill = extra.fill || next.fill; next.rim = extra.rim || next.rim
     update(next)

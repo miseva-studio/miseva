@@ -144,8 +144,8 @@ export function d3ComputeMovePose(sc, tl, t, computePoseFn, charStates) {
     pos[0] = target[0] + dx * ca - dz * sa
     pos[2] = target[2] + dx * sa + dz * ca
   } else if (seg.move === 'rise') {
-    pos[1] += ps * 2.5
-    target[1] += ps * 0.45
+    pos[1] += ps * 2.4
+    target[1] += ps * 0.9
   } else if (seg.move === 'drop') {
     pos[1] += (1 - ps) * 2.5
   } else if (seg.move === 'follow') {
