@@ -38,6 +38,118 @@ const PROP_GROUPS = [
   ['城市', ['car', 'lamp', 'building', 'fence']],
 ]
 const CHAR_ANIMS = [['idle', '站立'], ['walk', '行走'], ['run', '奔跑'], ['wave', '挥手'], ['arms', '举手'], ['sit', '坐下']]
+
+/* ---------------- CC0 真人带骨骼角色库（MakeHuman 163 骨骼、真实五官皮肤与服装，面朝 +Z、米单位） ---------------- */
+const HUMAN_MODEL_PRESETS = [
+  { key: 'm_suit', label: '西装男主', sub: '沉稳正装 · 男主', gender: 'm', url: '/models/real/m_suit.glb', thumb: '/models/real/thumb_m_suit.png', color: '#6c8cff' },
+  { key: 'f_wine', label: '红衣女主', sub: '长发红衫 · 女主', gender: 'f', url: '/models/real/f_wine.glb', thumb: '/models/real/thumb_f_wine.png', color: '#ff6b7a' },
+  { key: 'm_jacket', label: '夹克男主', sub: '休闲外套 · 硬朗', gender: 'm', url: '/models/real/m_jacket.glb', thumb: '/models/real/thumb_m_jacket.png', color: '#4fd1a5' },
+  { key: 'f_commute', label: '通勤女主', sub: '知性短发 · 半裙', gender: 'f', url: '/models/real/f_commute.glb', thumb: '/models/real/thumb_f_commute.png', color: '#f5b84c' },
+  { key: 'm_shirt', label: '衬衫男主', sub: '条纹衬衫 · 青年', gender: 'm', url: '/models/real/m_shirt.glb', thumb: '/models/real/thumb_m_shirt.png', color: '#b57cff' },
+  { key: 'f_white_pony', label: '马尾女主', sub: '清爽马尾 · 白T', gender: 'f', url: '/models/real/f_white_pony.glb', thumb: '/models/real/thumb_f_white_pony.png', color: '#d9dde8' },
+]
+const HUMAN_FEMALE_PRESETS = HUMAN_MODEL_PRESETS.filter(p => p.gender === 'f')
+const humanPresetByKey = (k) => HUMAN_MODEL_PRESETS.find(p => p.key === k) || null
+const humanPresetByUrl = (u) => HUMAN_MODEL_PRESETS.find(p => p.url === u) || null
+function hashSeed(str) {
+  let h = 0
+  const s = String(str || '')
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0
+  return (h % 628) / 100
+}
+
+function createHumanRig(root, oid) {
+  const byName = {}
+  root.traverse(o => { if (o.isBone) byName[o.name] = o })
+  const restList = []
+  Object.keys(byName).forEach(n => {
+    const b = byName[n]
+    restList.push([b, b.quaternion.clone(), b.position.clone()])
+  })
+  return { byName, restList, rootBone: byName.root || null, seed: hashSeed(oid) }
+}
+
+function rotHumanWorld(b, wx, wy, wz, deg) {
+  if (!b || !deg) return
+  b.parent.updateWorldMatrix(true, false)
+  const pq = b.parent.getWorldQuaternion(new THREE.Quaternion()).invert()
+  const ax = new THREE.Vector3(wx, wy, wz).normalize().applyQuaternion(pq).normalize()
+  b.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(ax, deg * Math.PI / 180))
+}
+
+/* 真人骨骼 6 种动作实时程序驱动：每帧先恢复 rest 姿态再叠加世界轴增量旋转，永不漂移 */
+function animateHumanRig(rig, anim, t) {
+  if (!rig || !rig.restList) return
+  for (let i = 0; i < rig.restList.length; i++) {
+    const [b, q, p] = rig.restList[i]
+    b.quaternion.copy(q)
+    b.position.copy(p)
+  }
+  const bn = rig.byName
+  const rootB = rig.rootBone
+  const tt = t + (rig.seed || 0)
+  const R = (name, wx, wy, wz, deg) => { if (bn[name]) rotHumanWorld(bn[name], wx, wy, wz, deg) }
+
+  if (anim === 'idle') {
+    const s = Math.sin(tt * 1.15)
+    if (rootB) rootB.position.y += Math.sin(tt * 2.3) * 0.0035
+    R('spine02', 1, 0, 0, 1.2 + Math.sin(tt * 2.3) * 1.2)
+    R('head', 0, 1, 0, Math.sin(tt * 0.65) * 5.5)
+    R('neck01', 0, 1, 0, Math.sin(tt * 0.5 + 1) * 2.5)
+    R('spine01', 0, 0, 1, s * 1.2)
+  } else if (anim === 'walk') {
+    const w = t * 4.8 + (rig.seed || 0)
+    const s = Math.sin(w), c = Math.cos(w)
+    if (rootB) rootB.position.y += Math.abs(c) * 0.026 - 0.013
+    R('upperleg01L', 1, 0, 0, -s * 34)
+    R('upperleg01R', 1, 0, 0, s * 34)
+    R('lowerleg01L', 1, 0, 0, Math.max(0, c) * 42 + 6)
+    R('lowerleg01R', 1, 0, 0, Math.max(0, -c) * 42 + 6)
+    R('upperarm01L', 1, 0, 0, -s * 26)
+    R('upperarm01R', 1, 0, 0, s * 26)
+    R('lowerarm01L', 1, 0, 0, -18 - Math.max(0, -s) * 12)
+    R('lowerarm01R', 1, 0, 0, -18 - Math.max(0, s) * 12)
+    R('spine02', 0, 1, 0, -s * 3.5)
+    R('spine01', 1, 0, 0, 3)
+  } else if (anim === 'run') {
+    const w = t * 8.8 + (rig.seed || 0)
+    const s = Math.sin(w), c = Math.cos(w)
+    if (rootB) rootB.position.y += Math.abs(c) * 0.06 - 0.045
+    R('spine01', 1, 0, 0, 14)
+    R('upperleg01L', 1, 0, 0, -s * 48 - 8)
+    R('upperleg01R', 1, 0, 0, s * 48 - 8)
+    R('lowerleg01L', 1, 0, 0, Math.max(0, c) * 86 + 14)
+    R('lowerleg01R', 1, 0, 0, Math.max(0, -c) * 86 + 14)
+    R('upperarm01L', 1, 0, 0, -s * 40 - 8)
+    R('upperarm01R', 1, 0, 0, s * 40 - 8)
+    R('lowerarm01L', 1, 0, 0, -78)
+    R('lowerarm01R', 1, 0, 0, -78)
+  } else if (anim === 'wave') {
+    R('upperarm01R', 0, 0, 1, -112)
+    R('lowerarm01R', 0, 0, 1, -26)
+    R('lowerarm01R', 0, 0, 1, Math.sin(t * 7.5 + (rig.seed || 0)) * 14)
+    R('lowerarm01R', 1, 0, 0, -8)
+    R('head', 0, 0, 1, 7)
+  } else if (anim === 'arms') {
+    R('upperarm01L', 0, 0, 1, 116)
+    R('upperarm01R', 0, 0, 1, -116)
+    R('lowerarm01L', 0, 0, 1, 12)
+    R('lowerarm01R', 0, 0, 1, -12)
+    R('head', 1, 0, 0, -8)
+  } else if (anim === 'sit') {
+    if (rootB) { rootB.position.y -= 0.43; rootB.position.z -= 0.02 }
+    R('upperleg01L', 1, 0, 0, -86)
+    R('upperleg01R', 1, 0, 0, -86)
+    R('lowerleg01L', 1, 0, 0, 86)
+    R('lowerleg01R', 1, 0, 0, 86)
+    R('spine01', 1, 0, 0, 4)
+    R('upperarm01L', 1, 0, 0, -26)
+    R('upperarm01R', 1, 0, 0, -26)
+    R('lowerarm01L', 1, 0, 0, -22)
+    R('lowerarm01R', 1, 0, 0, -22)
+    R('head', 0, 1, 0, Math.sin(tt * 0.8) * 4)
+  }
+}
 const SCENE_TEMPLATES = [['portrait', '影棚人像'], ['rain', '雨夜街头'], ['forest', '森林空地'], ['interior', '室内对话']]
 
 function makeCharacter(color) {
@@ -459,6 +571,7 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
     const loadGltf = (url) => { if (!gltfCache[url]) gltfCache[url] = new Promise((res, rej) => new GLTFLoader().load(url, res, undefined, rej)); return gltfCache[url] }
     const mixers = []
     const charRigs = {}
+    const humanRigs = {}
     let raf = 0
     const drag = { mode: '', lastX: 0, lastY: 0, oid: '', plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit: new THREE.Vector3(), startPos: null, moved: false }
     const ray = new THREE.Raycaster()
@@ -493,6 +606,32 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
       const p0 = o.pos || [0, 0, 0]
       const rotY0 = ((Number(o.rotY) || 0) * Math.PI) / 180
       const k0 = Number(o.scale) || 1
+      const oSig = o.kind + '|' + (o.modelUrl || '') + '|' + (o.model || '')
+      if (o.kind === 'character' && o.modelUrl) {
+        const g = new THREE.Group()
+        g.position.set(Number(p0[0]) || 0, Number(p0[1]) || 0, Number(p0[2]) || 0)
+        g.rotation.y = rotY0; g.scale.set(k0, k0, k0); g.userData.oid = o.id; g.userData.oSig = oSig
+        const phMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(o.color || '#6c8cff'), roughness: .8, transparent: true, opacity: .28 })
+        const ph = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 1.18, 4, 12), phMat)
+        ph.position.y = 0.86; ph.userData.oid = o.id; g.add(ph)
+        const oid = o.id
+        const mUrl = o.modelUrl
+        loadGltf(mUrl).then(gltf => {
+          if (!objGroup.children.includes(g)) return
+          if (ph.parent === g) { g.remove(ph); ph.geometry.dispose(); phMat.dispose() }
+          let root
+          try { root = cloneSkeleton(gltf.scene) } catch (e) { root = gltf.scene.clone(true) }
+          root.traverse(x => {
+            x.userData.oid = oid; x.userData.keepGeo = true
+            if (x.isMesh || x.isSkinnedMesh) { x.castShadow = true; x.receiveShadow = true; x.frustumCulled = false }
+          })
+          g.add(root)
+          g.userData.humanRig = createHumanRig(root, oid)
+          humanRigs[oid] = g.userData.humanRig
+          if (outline && selRef.current && selRef.current.kind === 'object' && selRef.current.id === oid) setOutline(oid)
+        }).catch(() => { phMat.color.set('#a25b5b'); phMat.opacity = .7 })
+        return g
+      }
       if (o.kind === 'model') {
         const g = new THREE.Group()
         g.position.set(Number(p0[0]) || 0, Number(p0[1]) || 0, Number(p0[2]) || 0)
@@ -529,6 +668,7 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
             if (outline && selRef.current && selRef.current.kind === 'object' && selRef.current.id === oid) setOutline(oid)
           }).catch(() => { phMat.color.set('#a25b5b'); phMat.opacity = .85; if (animCb.current) animCb.current(oid, []) })
         } else if (animCb.current) animCb.current(oid, [])
+        g.userData.oSig = oSig
         return g
       }
       const g = o.kind === 'character' ? makeCharacter(o.color) : (o.kind === 'prop' ? makeProp(o.model, o.color) : makeBillboard(o))
@@ -538,6 +678,7 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
       g.userData.oid = o.id
       g.traverse(x => { x.userData.oid = o.id; if (x.isMesh) { x.castShadow = true; x.receiveShadow = true } })
       if (o.kind === 'character' && g.userData.rig) charRigs[o.id] = g.userData.rig
+      g.userData.oSig = oSig
       return g
     }
     const setOutline = (oid) => {
@@ -563,10 +704,42 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
       dirLightPos(fillL, orbit.target, (Number(s.key?.az) || 0) + 135, 24)
       rimL.color.set(s.rim?.color || '#ffffff'); rimL.intensity = Math.max(0, Number(s.rim?.intensity) || 0)
       dirLightPos(rimL, orbit.target, (Number(s.key?.az) || 0) - 150, 30)
-      while (objGroup.children.length) { const c = objGroup.children.pop(); c.traverse(x => { if (x.geometry && !x.userData.keepGeo) x.geometry.dispose && x.geometry.dispose() }) }
-      mixers.length = 0
-      Object.keys(charRigs).forEach(k => delete charRigs[k])
-      ;(s.objects || []).forEach(o => objGroup.children.push(buildObj(o)))
+      // 增量同步对象：同 id 且模型未变的只原地更新位置/旋转/缩放，不重建网格、不重载模型、不中断动作
+      const wantObjs = s.objects || []
+      const oldList = objGroup.children.slice()
+      const oldById = {}
+      oldList.forEach(c => { if (c.userData && c.userData.oid) oldById[c.userData.oid] = c })
+      const keepSet = new Set()
+      const nextList = []
+      const disposeGroupOf = (c) => {
+        const oid = c.userData.oid
+        c.traverse(x => { if (x.geometry && !x.userData.keepGeo) x.geometry.dispose && x.geometry.dispose() })
+        for (let i = mixers.length - 1; i >= 0; i--) if (mixers[i].oid === oid) mixers.splice(i, 1)
+        if (oid) { delete charRigs[oid]; delete humanRigs[oid] }
+        objGroup.remove(c)
+      }
+      wantObjs.forEach(o => {
+        const sig = o.kind + '|' + (o.modelUrl || '') + '|' + (o.model || '')
+        let g = oldById[o.id]
+        if (g && g.userData.oSig === sig) {
+          const k = Number(o.scale) || 1
+          g.position.set(Number(o.pos?.[0]) || 0, Number(o.pos?.[1]) || 0, Number(o.pos?.[2]) || 0)
+          g.rotation.y = ((Number(o.rotY) || 0) * Math.PI) / 180
+          g.scale.set(k, k, k)
+          keepSet.add(g); nextList.push(g)
+        } else {
+          if (g && !keepSet.has(g)) disposeGroupOf(g)
+          const ng = buildObj(o)
+          keepSet.add(ng); nextList.push(ng)
+        }
+      })
+      oldList.forEach(c => { if (!keepSet.has(c)) disposeGroupOf(c) })
+      nextList.forEach(g => { if (g.parent !== objGroup || objGroup.children[objGroup.children.length - 1] !== g) objGroup.add(g) })
+      // 精确对齐 children 顺序（Three.js add 已保证引用与 parent 正确）
+      const aligned = []
+      nextList.forEach(g => { if (!aligned.includes(g)) aligned.push(g) })
+      objGroup.children.length = 0
+      aligned.forEach(g => objGroup.children.push(g))
       const sr = selRef.current
       if (sr && sr.kind === 'object') setOutline(sr.id); else setOutline(null)
     }
@@ -623,6 +796,15 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
           else if (anim === 'wave') { rig.armR.rotation.z = -2.25 + Math.sin(tA * 7.5) * .28 }
           else if (anim === 'arms') { rig.armL.rotation.z = 2.25; rig.armR.rotation.z = -2.25 }
           else if (anim === 'sit') { rig.parts.forEach(p => { p.m.position.y = p.y - .3 }); rig.legL.rotation.x = -1.35; rig.legR.rotation.x = -1.35; rig.armL.rotation.x = -.5; rig.armR.rotation.x = -.5 }
+        })
+      }
+      if (so.length && Object.keys(humanRigs).length) {
+        const byIdH = {}
+        so.forEach(o => { byIdH[o.id] = o })
+        const tH = now / 1000
+        Object.keys(humanRigs).forEach(oid => {
+          const hr = humanRigs[oid]
+          if (hr) animateHumanRig(hr, (byIdH[oid] && byIdH[oid].anim) || 'idle', tH)
         })
       }
       dirLightPos(keyL, orbit.target, Number(scRef.current.key?.az) || 0, Number(scRef.current.key?.el) || 45)
@@ -832,11 +1014,31 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
   const activeCamId = view !== 'director' ? view : (curCams[0] ? curCams[0].id : '')
   const defaultCamPos = () => { const E = engineRef.current; const p = E ? E.directorPose() : { pos: [5, 2.6, 6], target: [0, 1.1, 0] }; return p }
 
+  const addHumanObject = (presetKey, posOverride) => {
+    const p = humanPresetByKey(presetKey) || HUMAN_MODEL_PRESETS[curObjs.filter(x => x.kind === 'character').length % HUMAN_MODEL_PRESETS.length]
+    const n = curObjs.length
+    const cnt = curObjs.filter(x => x.kind === 'character' && (x.humanKey === p.key || x.modelUrl === p.url)).length
+    const pos = posOverride || [Math.round(((n % 5) - 2) * 1.4 * 10) / 10, 0, 0]
+    const o = { id: uid('o'), kind: 'character', model: '', name: cnt > 0 ? p.label + ' ' + (cnt + 1) : p.label, pos, rotY: 0, scale: 1, color: p.color, anim: 'idle', modelUrl: p.url, humanKey: p.key }
+    update(s => ({ ...s, objects: [...(s.objects || []), o] }))
+    setSel({ kind: 'object', id: o.id }); setTab('prop')
+    setStatus('已添加真人角色「' + p.label + '」：真实五官带骨骼，右侧可换动作与形象')
+  }
+  const addHumanPair = () => {
+    const n = curObjs.filter(x => x.kind === 'character').length
+    const bx = Math.round(((n % 4) - 1.5) * 1.8 * 10) / 10
+    const a = { id: uid('o'), kind: 'character', model: '', name: '男主 ' + (n + 1), pos: [bx - 0.55, 0, 0], rotY: 0, scale: 1, color: '#6c8cff', anim: 'idle', modelUrl: HUMAN_MODEL_PRESETS[0].url, humanKey: HUMAN_MODEL_PRESETS[0].key }
+    const b = { id: uid('o'), kind: 'character', model: '', name: '女主 ' + (n + 2), pos: [bx + 0.55, 0, 0], rotY: 0, scale: 1, color: '#ff6b7a', anim: 'idle', modelUrl: HUMAN_MODEL_PRESETS[1].url, humanKey: HUMAN_MODEL_PRESETS[1].key }
+    update(s => ({ ...s, objects: [...(s.objects || []), a, b] }))
+    setSel(null); setTab('obj')
+    setStatus('已添加一对真人男女主（西装男主 + 红衣女主），点选任一角色可换形象与动作')
+  }
   const addObject = (kind, model) => {
     const d = defaultCamPos()
     const n = curObjs.length
+    if (kind === 'character' && model !== 'capsule') { addHumanObject(null); return }
     const propLb = (PROP_MODELS.find(p => p[0] === model) || ['', '道具'])[1]
-    const o = { id: uid('o'), kind, model: model || '', name: kind === 'character' ? '角色 ' + (curObjs.filter(x => x.kind === 'character').length + 1) : (kind === 'billboard' ? '图片 ' + (curObjs.filter(x => x.kind === 'billboard').length + 1) : propLb + ' ' + (curObjs.filter(x => x.kind === 'prop' && x.model === model).length + 1)), pos: [Math.round(((n % 5) - 2) * 1.4 * 10) / 10, 0, 0], rotY: 0, scale: 1, color: kind === 'character' ? '#8f9bb3' : '#9aa4b2' }
+    const o = { id: uid('o'), kind, model: model === 'capsule' ? '' : (model || ''), name: kind === 'character' ? '几何小人 ' + (curObjs.filter(x => x.kind === 'character' && !x.modelUrl).length + 1) : (kind === 'billboard' ? '图片 ' + (curObjs.filter(x => x.kind === 'billboard').length + 1) : propLb + ' ' + (curObjs.filter(x => x.kind === 'prop' && x.model === model).length + 1)), pos: [Math.round(((n % 5) - 2) * 1.4 * 10) / 10, 0, 0], rotY: 0, scale: 1, color: kind === 'character' ? '#8f9bb3' : '#9aa4b2' }
     update(s => ({ ...s, objects: [...(s.objects || []), o] }))
     setSel({ kind: 'object', id: o.id }); setTab('prop')
     setStatus('已添加' + o.name)
@@ -888,18 +1090,19 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
     }
   }
   const applyTemplate = (key) => {
-    const mk = (kind, model, x, z, extra) => { const ex = extra || {}; return { id: uid('o'), kind, model: model || '', name: ex.name || (kind === 'character' ? '角色' : '道具'), pos: [x, 0, z], rotY: 0, scale: 1, color: kind === 'character' ? '#8f9bb3' : '#9aa4b2', ...ex } }
+    let tplCharSeq = 0
+    const mk = (kind, model, x, z, extra) => { const ex = { ...(extra || {}) }; if (kind === 'character' && !ex.modelUrl) { const hp = humanPresetByKey(ex.humanKey) || HUMAN_MODEL_PRESETS[tplCharSeq % HUMAN_MODEL_PRESETS.length]; tplCharSeq++; ex.modelUrl = hp.url; ex.humanKey = hp.key; if (!ex.color || ex.color === '#8f9bb3') ex.color = hp.color } return { id: uid('o'), kind, model: model || '', name: ex.name || (kind === 'character' ? '角色' : '道具'), pos: [x, 0, z], rotY: 0, scale: 1, color: kind === 'character' ? '#8f9bb3' : '#9aa4b2', ...ex } }
     const cam = (name, pos, target, fov) => ({ id: uid('c'), name, pos, target, fov: fov || 35 })
     let env = 'studio', objects = [], cameras = [], extra = {}, label = ''
     if (key === 'portrait') {
       label = '影棚人像'
-      objects = [mk('character', '', 0, 0, { name: '角色 1', anim: 'wave' })]
+      objects = [mk('character', '', 0, 0, { name: '主角', humanKey: 'm_suit', anim: 'wave' })]
       cameras = [cam('机位 1', [3.8, 1.6, 4.6], [0, 1.25, 0], 32), cam('机位 2', [1.7, 1.55, 2.5], [0, 1.45, 0], 24), cam('机位 3', [-5.4, 2.8, 6.4], [0, 1.1, 0], 40)]
     } else if (key === 'rain') {
       label = '雨夜街头'; env = 'night'
       extra = { bg: '#070b16', ground: '#10131c', fill: { color: '#3d4a7a', intensity: 1.2 }, rim: { color: '#ff9d5c', intensity: 2.0 } }
       objects = [
-        mk('character', '', -0.8, 0.4, { name: '角色 1', rotY: 80 }), mk('character', '', 0.8, 0.4, { name: '角色 2', rotY: -80 }),
+        mk('character', '', -0.8, 0.4, { name: '男主', humanKey: 'm_jacket', rotY: 80 }), mk('character', '', 0.8, 0.4, { name: '女主', humanKey: 'f_wine', rotY: -80 }),
         mk('prop', 'lamp', -2.8, -1.4, { name: '路灯 1' }), mk('prop', 'lamp', 2.8, -1.4, { name: '路灯 2' }),
         mk('prop', 'building', -3.6, -4.2, { name: '建筑 1', color: '#2b3242' }), mk('prop', 'building', 0.2, -5.2, { name: '建筑 2', color: '#242a38' }), mk('prop', 'building', 4.0, -4.2, { name: '建筑 3', color: '#2b3242' }),
       ]
@@ -907,7 +1110,7 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
     } else if (key === 'forest') {
       label = '森林空地'; env = 'day'
       objects = [
-        mk('character', '', 0, 0.2, { name: '角色 1', anim: 'walk' }),
+        mk('character', '', 0, 0.2, { name: '主角', humanKey: 'f_white_pony', anim: 'walk' }),
         mk('prop', 'tree', -2.4, -1.2, { name: '树 1', scale: 1.25 }), mk('prop', 'tree', 2.2, -1.6, { name: '树 2', scale: 1.1 }),
         mk('prop', 'tree', -1.4, -3.4, { name: '树 3', scale: 1.4 }), mk('prop', 'tree', 3.4, -3.6, { name: '树 4', scale: 1.3 }),
         mk('prop', 'rock', 1.4, 0.8, { name: '岩石 1' }),
@@ -918,7 +1121,7 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
       extra = { bg: '#241f1c', ground: '#3a2f26', groundOpacity: 70 }
       objects = [
         mk('prop', 'table', 0, 0, { name: '桌子' }),
-        mk('character', '', -1.1, 0.7, { name: '角色 1', rotY: 180, anim: 'sit' }), mk('character', '', 1.1, 0.7, { name: '角色 2', rotY: 180, anim: 'sit' }),
+        mk('character', '', -1.1, 0.7, { name: '男主', humanKey: 'm_suit', rotY: 180, anim: 'sit' }), mk('character', '', 1.1, 0.7, { name: '女主', humanKey: 'f_commute', rotY: 180, anim: 'sit' }),
         mk('prop', 'chair', -1.1, 0.05, { name: '椅子 1' }), mk('prop', 'chair', 1.1, 0.05, { name: '椅子 2' }),
         mk('prop', 'door', 0, -3.6, { name: '门' }),
       ]
@@ -1059,9 +1262,11 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
     // 角色数量与关系站位
     const curChars = objs.filter(x => x.kind === 'character')
     if (nChar > curChars.length) {
+      const femaleOnly = /少女|女孩|女生|女人|女主|女侠|姑娘|她/.test(txt) && !/男/.test(txt)
       for (let i = curChars.length; i < nChar; i++) {
-        const o = { id: uid('o'), kind: 'character', name: '角色 ' + (i + 1), pos: [(i - (nChar - 1) / 2) * 1.2, 0, 0], rotY: 0, scale: 1, color: D3_CHAR_COLORS[i % D3_CHAR_COLORS.length][0], anim: 'idle' }
-        objs.push(o); added.push(o.name)
+        const hp = femaleOnly ? HUMAN_FEMALE_PRESETS[(i - curChars.length) % HUMAN_FEMALE_PRESETS.length] : HUMAN_MODEL_PRESETS[i % HUMAN_MODEL_PRESETS.length]
+        const o = { id: uid('o'), kind: 'character', name: '角色 ' + (i + 1), pos: [(i - (nChar - 1) / 2) * 1.2, 0, 0], rotY: 0, scale: 1, color: D3_CHAR_COLORS[i % D3_CHAR_COLORS.length][0], anim: 'idle', modelUrl: hp.url, humanKey: hp.key }
+        objs.push(o); added.push(o.name + '(' + hp.label + ')')
       }
     }
     const nowChars = objs.filter(x => x.kind === 'character')
@@ -1177,16 +1382,21 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
   /* 快捷模板（修复人物朝向、自动配置经典机位，可撤销） */
   const applyQuickTemplate = (key) => {
     if (curObjs.length && !window.confirm('套用场景模板会替换当前场景对象与机位（之后可点顶部「撤销」恢复）。确定套用吗？')) return
-    const mk = (kind, model, x, z, extra) => ({ id: uid('o'), kind, model: model || '', name: kind === 'character' ? '角色' : '道具', pos: [x, 0, z], rotY: 0, scale: 1, color: kind === 'character' ? '#6c8cff' : '#9aa4b2', ...(extra || {}) })
+    let qCharSeq = 0
+    const mk = (kind, model, x, z, extra) => {
+      const ex = { ...(extra || {}) }
+      if (kind === 'character' && !ex.modelUrl) { const hp = humanPresetByKey(ex.humanKey) || HUMAN_MODEL_PRESETS[qCharSeq % HUMAN_MODEL_PRESETS.length]; qCharSeq++; ex.modelUrl = hp.url; ex.humanKey = hp.key }
+      return { id: uid('o'), kind, model: model || '', name: kind === 'character' ? '角色' : '道具', pos: [x, 0, z], rotY: 0, scale: 1, color: kind === 'character' ? '#6c8cff' : '#9aa4b2', ...ex }
+    }
     const cbase = { fov: 35 }
     let label = '', env = 'studio', objects = [], extra = {}, shotDefs = []
     if (key === 'solo') {
       label = '单人质感人像'
-      objects = [mk('character', '', 0, 0, { name: '主角', color: '#6c8cff', anim: 'idle' })]
+      objects = [mk('character', '', 0, 0, { name: '主角', humanKey: 'm_suit', color: '#6c8cff', anim: 'idle' })]
       shotDefs = [{ name: '正面特写', pose: d3ComputeCameraPose({ objects }, cbase, { sizeKey: 'cu', angleKey: 'front' }) }, { name: '3/4侧前中景', pose: d3ComputeCameraPose({ objects }, cbase, { sizeKey: 'ms', angleKey: 'quarter' }) }]
     } else if (key === 'duo') {
       label = '双人对话'; env = 'studio'; extra = { bg: '#221e24', ground: '#352e32', groundOpacity: 72 }
-      objects = [mk('prop', 'sofa', 0, -1.1, { name: '沙发', color: '#5f6b88' }), mk('character', '', -0.75, 0.2, { name: '角色A', color: '#6c8cff', rotY: 90 }), mk('character', '', 0.75, 0.2, { name: '角色B', color: '#ff6b7a', rotY: -90 })]
+      objects = [mk('prop', 'sofa', 0, -1.1, { name: '沙发', color: '#5f6b88' }), mk('character', '', -0.75, 0.2, { name: '角色A', humanKey: 'm_jacket', color: '#6c8cff', rotY: 90 }), mk('character', '', 0.75, 0.2, { name: '角色B', humanKey: 'f_wine', color: '#ff6b7a', rotY: -90 })]
       shotDefs = [
         { name: '过肩拍A', pose: d3ComputeCameraPose({ objects }, { fov: 30 }, { sizeKey: 'mcu', angleKey: 'ots', subjectId: objects[1].id }) },
         { name: '侧面双人中景', pose: d3ComputeCameraPose({ objects }, { fov: 35 }, { sizeKey: 'ms', angleKey: 'side', subjectId: objects[1].id }) },
@@ -1195,7 +1405,7 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
     } else if (key === 'confront') {
       label = '冲突对峙'; env = 'night'
       objects = [
-        mk('character', '', -1.25, 0, { name: '主角', color: '#6c8cff', rotY: 90 }), mk('character', '', 1.25, 0, { name: '对手', color: '#ff6b7a', rotY: -90 }),
+        mk('character', '', -1.25, 0, { name: '主角', humanKey: 'm_suit', color: '#6c8cff', rotY: 90 }), mk('character', '', 1.25, 0, { name: '对手', humanKey: 'm_jacket', color: '#ff6b7a', rotY: -90 }),
         mk('prop', 'lamp', -3.2, -1.8, { name: '路灯 1' }), mk('prop', 'lamp', 3.2, -2.2, { name: '路灯 2' }),
         mk('prop', 'building', -3.5, -6, { name: '背景建筑 1', color: '#262c3c' }), mk('prop', 'building', 1.2, -6.8, { name: '背景建筑 2', color: '#202636' }), mk('prop', 'building', 4.6, -5.5, { name: '背景建筑 3', color: '#2b3142' }),
       ]
@@ -1207,7 +1417,7 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
     } else {
       label = '林间追逐'; env = 'day'
       objects = [
-        mk('character', '', -0.6, 0.4, { name: '奔跑者', color: '#6c8cff', rotY: 15, anim: 'run' }), mk('character', '', 0.8, -2.4, { name: '追逐者', color: '#ff6b7a', rotY: 10, anim: 'run' }),
+        mk('character', '', -0.6, 0.4, { name: '奔跑者', humanKey: 'f_wine', color: '#6c8cff', rotY: 15, anim: 'run' }), mk('character', '', 0.8, -2.4, { name: '追逐者', humanKey: 'm_jacket', color: '#ff6b7a', rotY: 10, anim: 'run' }),
         mk('prop', 'tree', -3, -1, { name: '树 1', scale: 1.25 }), mk('prop', 'tree', 2.8, -1.4, { name: '树 2', scale: 1.2 }), mk('prop', 'tree', -2.2, -4, { name: '树 3', scale: 1.4 }), mk('prop', 'tree', 3.4, -4.6, { name: '树 4', scale: 1.35 }), mk('prop', 'rock', 1.8, 1.4, { name: '岩石 1' }),
       ]
       shotDefs = [
@@ -1381,19 +1591,20 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
                 <button className="d3x-tpl" onClick={() => applyQuickTemplate('chase')}><b>◎ 林间追逐动作</b><span>奔跑动作 + 侧面跟拍</span></button>
               </div>
 
-              <div className="d3x-sec-t"><span>添加角色 <em>不同颜色方便区分</em></span></div>
-              <div className="d3x-row" style={{ marginBottom: 6 }}>
-                <button className="d3x-btn on" onClick={() => addObject('character')}>＋ 加一个角色</button>
-                <span style={{ fontSize: 11, color: 'rgba(255,255,255,.45)' }}>添加后在画面里直接拖拽移动</span>
+              <div className="d3x-sec-t"><span>添加真人角色 <em>真实五官 · 带骨骼动作</em></span></div>
+              <div className="d3x-human-grid">
+                {HUMAN_MODEL_PRESETS.map(p => (
+                  <button key={p.key} className="d3x-human-card" title={'点击添加：' + p.label + '（' + p.sub + '）'} onClick={() => addHumanObject(p.key)}>
+                    <img src={p.thumb} alt={p.label} loading="lazy" />
+                    <b>{p.label}</b><span>{p.sub.split(' · ')[0]}</span>
+                  </button>
+                ))}
               </div>
-              <div className="d3x-row" style={{ marginBottom: 12 }}>
-                <span style={{ fontSize: 11, color: 'rgba(255,255,255,.5)' }}>快速加：</span>
-                                {D3_CHAR_COLORS.slice(0, 4).map(([c, lb]) => <button key={c} className="d3x-chip" style={{ borderColor: c }} onClick={() => {
-                  const n = curObjs.filter(x => x.kind === 'character').length
-                  const o = { id: uid('o'), kind: 'character', name: lb.replace(/蓝|红$/, '') + ' ' + (n + 1), pos: [+((n % 3 - 1) * 1.2).toFixed(1), 0, +(Math.floor(n / 3) * -1).toFixed(1)], rotY: 0, scale: 1, color: c, anim: 'idle' }
-                  update(s => ({ ...s, objects: [...(s.objects || []), o] })); setSel({ kind: 'object', id: o.id }); setStatus('已添加角色：' + o.name)
-                }}>{lb}</button>)}
+              <div className="d3x-row" style={{ margin: '8px 0 6px' }}>
+                <button className="d3x-btn on" onClick={addHumanPair}>＋ 一男一女双人</button>
+                <button className="d3x-btn" title="添加旧版简易色块小人（仅用于临时占位）" onClick={() => addObject('character', 'capsule')}>几何小人占位</button>
               </div>
+              <div className="d3x-tip" style={{ marginBottom: 12 }}>点上方卡片直接加入真人；添加后在 3D 画面里直接拖动站位，右侧可一键换形象、换动作。</div>
 
               <div className="d3x-sec-t"><span>把真人图放进场景当立牌 <em>辅助构图</em></span></div>
               <div className="d3x-row" style={{ marginBottom: 8 }}>
@@ -1649,10 +1860,24 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
 
                 {selObj.kind === 'character' && (
                   <>
-                    <div className="d3x-sec-t" style={{ marginTop: 14 }}><span>动作姿态</span></div>
+                    <div className="d3x-sec-t" style={{ marginTop: 14 }}><span>角色形象 <em>换人不换站位</em></span></div>
+                    <div className="d3x-human-mini-grid">
+                      {HUMAN_MODEL_PRESETS.map(p => (
+                        <button key={p.key} className={'d3x-human-mini' + (selObj.modelUrl === p.url ? ' on' : '')} title={p.label + ' · ' + p.sub} onClick={() => patchSel({ modelUrl: p.url, humanKey: p.key })}>
+                          <img src={p.thumb} alt={p.label} loading="lazy" />
+                          <span>{p.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                    <div className="d3x-row" style={{ marginTop: 6, marginBottom: 4 }}>
+                      <button className={'d3x-btn sm' + (!selObj.modelUrl ? ' on' : '')} style={!selObj.modelUrl ? { borderColor: '#7c8cff', color: '#fff' } : {}} onClick={() => patchSel({ modelUrl: '', humanKey: '' })}>几何小人</button>
+                      {!selObj.modelUrl && <span style={{ fontSize: 11, color: 'rgba(255,255,255,.5)' }}>点上方头像即可升级为真人</span>}
+                    </div>
+                    <div className="d3x-sec-t" style={{ marginTop: 12 }}><span>动作姿态 <em>{selObj.modelUrl ? '骨骼实时驱动' : '几何动画'}</em></span></div>
                     <div className="d3x-act-grid">
                       {CHAR_ANIMS.map(([k, lb]) => <button key={k} className={(selObj.anim || 'idle') === k ? 'on' : ''} onClick={() => patchSel({ anim: k })}>{lb}</button>)}
                     </div>
+                    {selObj.modelUrl && <div className="d3x-tip" style={{ marginTop: 6 }}>坐下动作臀部约在地面 0.5m 高处，放在椅子上时微调左右/前后位置即可对齐椅面。</div>}
                   </>
                 )}
                 {selObj.kind === 'model' && (
@@ -1670,7 +1895,7 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
                   <input className="d3x-range" type="range" min="0.4" max="2.5" step="0.05" value={Number(selObj.scale) || 1} onChange={e => patchSel({ scale: Number(e.target.value) })} />
                   {selObj.kind !== 'billboard' && (
                     <>
-                      <div className="d3x-fld-l"><span>外观颜色</span></div>
+                      <div className="d3x-fld-l"><span>{selObj.kind === 'character' && selObj.modelUrl ? '标记色（小地图圆点区分用）' : '外观颜色'}</span></div>
                       <div className="d3x-row">
                         {D3_CHAR_COLORS.map(([c]) => <button key={c} onClick={() => patchSel({ color: c })} style={{ width: 22, height: 22, borderRadius: 6, background: c, border: (selObj.color || '').toLowerCase() === c.toLowerCase() ? '2px solid #fff' : '1px solid rgba(255,255,255,.2)', cursor: 'pointer' }} />)}
                         <input type="color" value={selObj.color || '#9aa4b2'} onChange={e => patchSel({ color: e.target.value })} />
