@@ -1549,13 +1549,37 @@ export default function CanvasEditor(P) {
           onPatch={(nextScene) => setNodes(ns => ns.map(x => x.id === dn.id ? { ...x, scene: nextScene } : x))}
           onClose={() => setDirector3d(null)}
           onOutput={async (dataUrl, meta) => {
+            const m = meta || {}
             let url = dataUrl
             try { const r = await post('/api/uploads/image', { data: dataUrl, name: 'shot.png' }); if (r && r.url) url = r.url } catch (e) {}
             const sz = nodeSize(dn)
+            const bi = Number(m.batchIndex) || 0
             const count = nodes.filter(x => x.type === 'image' && x.fromDirector3d === dn.id).length
-            const nid = 'n' + Date.now() + Math.floor(Math.random() * 1000)
-            setNodes(ns => [...ns, { id: nid, type: 'image', x: Math.round(dn.x + sz.w + 70), y: Math.round(dn.y + count * 360), url, name: ((meta && meta.name) || '3D镜头') + ' · ' + ((meta && meta.aspect) || '16:9'), fromDirector3d: dn.id }])
-            setEdges(es => es.some(e => e.from === dn.id && e.to === nid) ? es : [...es, { id: 'e_' + dn.id + '_' + nid, from: dn.id, to: nid }])
+            const rowIdx = count + bi
+            const baseX = Math.round(dn.x + sz.w + 90)
+            const baseY = Math.round(dn.y + rowIdx * 480)
+            const imgId = 'n' + Date.now() + 'i' + Math.floor(Math.random() * 1e6)
+            const imgNode = { id: imgId, type: 'image', x: baseX, y: baseY, url, name: (((m.name || '3D镜头')) + ' · 参考 ' + (m.aspect || '16:9')).slice(0, 42), fromDirector3d: dn.id }
+            if (!m.createShotNode) {
+              setNodes(ns => [...ns, imgNode])
+              setEdges(es => es.some(e => e.from === dn.id && e.to === imgId) ? es : [...es, { id: 'e_' + dn.id + '_' + imgId, from: dn.id, to: imgId }])
+              return
+            }
+            const vidId = 'n' + Date.now() + 'v' + Math.floor(Math.random() * 1e6)
+            const vidNode = {
+              id: vidId, type: 'video', x: baseX + 400, y: baseY,
+              name: ((m.name || '3D镜头')) + ' · 分镜',
+              vprompt: m.prompt || '', lastPrompt: m.prompt || '', lastAspect: m.aspect || '16:9',
+              lastSeconds: 5, fromDirector3d: dn.id,
+            }
+            setNodes(ns => [...ns, imgNode, vidNode])
+            setEdges(es => {
+              const add = [
+                { id: 'e_' + dn.id + '_' + imgId, from: dn.id, to: imgId },
+                { id: 'e_' + imgId + '_' + vidId, from: imgId, to: vidId },
+              ].filter(ne => !es.some(e => e.from === ne.from && e.to === ne.to))
+              return add.length ? [...es, ...add] : es
+            })
           }} />
       })()}
       {preview && (

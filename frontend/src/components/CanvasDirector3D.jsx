@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js'
+import '../director3dEasy.css'
 
 export const D3_ENV_PRESETS = {
   studio: { label: '影棚', bg: '#171717', ground: '#242424', key: '#ffffff', keyI: 3.4, keyAz: -34, keyEl: 51, fill: '#ffffff', fillI: 2.1, rim: '#ffffff', rimI: 1.1 },
@@ -19,6 +20,7 @@ export function defaultD3Scene() {
     rim: { color: p.rim, intensity: p.rimI },
     cameras: [{ id: 'c1', name: '机位 1', pos: [5.2, 2.6, 6.2], target: [0, 1.1, 0], fov: 35 }],
     objects: [],
+    stylePrompt: '',
     activeCam: 'c1',
   }
 }
@@ -117,6 +119,236 @@ function makeProp(model, color) {
 }
 
 /* 即梦式 3D 导演台：Three.js 3D 空间里摆角色/道具/机位、调灯光环境与景别，输出镜头画面到画布 */
+/* ---------------- 3D 导演台：新手友好几何预设与镜头提示词计算（纯前端本地计算） ---------------- */
+const D3_RAD = Math.PI / 180
+export function computeD3FrameRect(W, H, aspect) {
+  const r = aspect === '9:16' ? 9 / 16 : aspect === '1:1' ? 1 : 16 / 9
+  const availW = Math.max(80, W - 64)
+  const availH = Math.max(80, H - 196)
+  let fw = availW, fh = fw / r
+  if (fh > availH) { fh = availH; fw = fh * r }
+  const x = (W - fw) / 2
+  const y = 74 + (availH - fh) / 2
+  return { x, y, w: fw, h: fh }
+}
+const D3_FOV_MM = (fov) => Math.max(12, Math.min(200, Math.round(12 / Math.tan((Number(fov) || 35) * D3_RAD / 2))))
+
+const D3_SHOT_SIZES = [
+  ['cu', '特写', '脸和肩部', 0.68, 1.46],
+  ['mcu', '近景', '胸部以上', 1.05, 1.36],
+  ['ms', '中景', '腰部以上', 1.75, 1.08],
+  ['fs', '全景', '完整全身', 2.45, 0.88],
+  ['ws', '远景', '带环境', 5.2, 1.05],
+  ['ews', '大远景', '大环境', 11, 1.35],
+]
+const D3_ANGLE_PRESETS = [
+  ['front', '正面', '最常规自然'],
+  ['quarter', '3/4侧前', '最显立体电影感'],
+  ['side', '侧面90°', '适合行走对峙'],
+  ['ots', '过肩拍', '对话戏神器'],
+  ['over', '俯拍', '显渺小/交代空间'],
+  ['low', '仰拍', '显气场压迫感'],
+  ['back34', '背侧3/4', '背影走向氛围'],
+]
+const D3_LENS_PRESETS = [
+  ['wide', '广角冲击', 58, '空间感强，带视觉冲击'],
+  ['std', '标准自然', 38, '接近人眼，最自然百搭'],
+  ['film', '电影人像', 27, '经典 50mm 胶片感，背景略虚化'],
+  ['tele', '长焦压缩', 16, '经典 85mm 人像，背景压缩干净'],
+]
+const D3_LIGHT_STYLES = [
+  ['natural', '明亮自然', '通透干净、阴影柔和', { keyColor: '#fff5e8', keyI: 3.6, keyAz: -35, keyEl: 52, fillI: 2.2, rimI: 1.0, rimColor: '#ffffff', exp: 1.08 }],
+  ['cinemaWarm', '电影暖调', '暖橙主光、电影质感', { keyColor: '#ffd29a', keyI: 3.8, keyAz: -48, keyEl: 38, fillI: 1.1, rimI: 1.8, rimColor: '#ff9d5c', exp: 1.06 }],
+  ['coldNight', '冷峻夜戏', '冷蓝夜色、神秘紧张', { keyColor: '#9db8ff', keyI: 2.8, keyAz: -48, keyEl: 42, fillI: 0.9, rimI: 2.6, rimColor: '#ff9d5c', exp: 0.96 }],
+  ['backlit', '逆光轮廓', '强烈发丝光/剪影感', { keyColor: '#ffe0b5', keyI: 1.4, keyAz: -165, keyEl: 35, fillI: 0.7, rimI: 4.5, rimColor: '#ffe7b0', exp: 1.0 }],
+  ['soft', '柔光唯美', '低反差奶油肌柔光', { keyColor: '#ffffff', keyI: 2.6, keyAz: -25, keyEl: 48, fillI: 2.8, rimI: 1.6, rimColor: '#f3e8ff', exp: 1.12 }],
+  ['drama', '戏剧硬光', '强对比、悬疑压迫感', { keyColor: '#f3f5ff', keyI: 5.0, keyAz: -65, keyEl: 32, fillI: 0.35, rimI: 1.4, rimColor: '#7ea2ff', exp: 0.98 }],
+]
+const D3_CHAR_COLORS = [
+  ['#6c8cff', '主角蓝'], ['#ff6b7a', '对手红'], ['#f5b84c', '暖金'], ['#4fd1a5', '青绿'], ['#b57cff', '紫'], ['#d9dde8', '素白'],
+]
+
+function d3PickSubject(sc, subjectId) {
+  const objs = sc.objects || []
+  return objs.find(o => o.id === subjectId) || objs.find(o => o.kind === 'character') || objs.find(o => o.kind !== 'prop') || objs[0] || null
+}
+
+/* 按景别+角度精确计算相机 pos/target（以主角位置与朝向为基准，无需手动调 XYZ） */
+function d3ComputeCameraPose(sc, baseCam, { sizeKey, angleKey, subjectId }) {
+  const subj = d3PickSubject(sc, subjectId)
+  const p = (subj && subj.pos) || [0, 0, 0]
+  const scale = Number(subj?.scale) || 1
+  const rotDeg = Number(subj?.rotY) || 0
+  const sz = D3_SHOT_SIZES.find(x => x[0] === sizeKey) || D3_SHOT_SIZES[2]
+  const fov = Number(baseCam?.fov) || 35
+  const frameH = sz[3] * scale
+  const dist = Math.max(0.65, frameH / (2 * Math.tan(fov * D3_RAD / 2)))
+  let aimY = sz[4] * scale
+  const rr = (rotDeg + ({ front: 0, quarter: -32, side: -85, over: -25, low: -18, back34: 145 }[angleKey] ?? 0)) * D3_RAD
+  if (angleKey === 'ots') {
+    const others = (sc.objects || []).filter(o => o.id !== subj?.id && (o.kind === 'character' || o.kind === 'model'))
+    if (others.length && subj) {
+      others.sort((a, b) => Math.hypot(a.pos[0] - p[0], a.pos[2] - p[2]) - Math.hypot(b.pos[0] - p[0], b.pos[2] - p[2]))
+      const o = others[0]
+      const ox = Number(o.pos?.[0]) || 0, oz = Number(o.pos?.[2]) || 0
+      const dx = p[0] - ox, dz = p[2] - oz
+      const dOS = Math.max(0.5, Math.hypot(dx, dz))
+      const ux = dx / dOS, uz = dz / dOS
+      const rx = -uz, rz = ux
+      return { pos: [+(ox - ux * 0.78 + rx * 0.46).toFixed(2), 1.48 * (scale > 1.1 ? scale : 1), +(oz - uz * 0.78 + rz * 0.46).toFixed(2)], target: [+p[0].toFixed(2), +aimY.toFixed(2), +p[2].toFixed(2)], fov }
+    }
+    // 只有一个角色时回退 3/4 侧前
+    const hdist = Math.max(0.9, dist * Math.cos(32 * D3_RAD))
+    const ang = (rotDeg - 32) * D3_RAD
+    return { pos: [+(p[0] + Math.sin(ang) * dist).toFixed(2), +(aimY + 0.12).toFixed(2), +(p[2] + Math.cos(ang) * dist).toFixed(2)], target: [+p[0].toFixed(2), +aimY.toFixed(2), +p[2].toFixed(2)], fov }
+  }
+  let camY = aimY + 0.12
+  let hdist = dist
+  if (angleKey === 'over') { camY = Math.max(3.8, aimY + 3.2); hdist = Math.max(1.6, dist * 0.92); aimY = 1.0 * scale }
+  else if (angleKey === 'low') { camY = 0.42; hdist = Math.max(0.8, dist * 0.82); aimY = Math.max(aimY, 1.45 * scale) }
+  const ang = (angleKey === 'back34' ? (rotDeg + 145) : rr / D3_RAD) * D3_RAD
+  return { pos: [+(p[0] + Math.sin(ang) * hdist).toFixed(2), +camY.toFixed(2), +(p[2] + Math.cos(ang) * hdist).toFixed(2)], target: [+p[0].toFixed(2), +aimY.toFixed(2), +p[2].toFixed(2)], fov }
+}
+
+/* 分析机位画面：景别、焦段、机位角度、角色屏幕位置/朝向/前后景、光效与构图自检，生成中英提示词 */
+function d3AnalyzeShot(sc, cam, aspect, extraPrompt) {
+  const fov = Number(cam?.fov) || 35
+  const mm = D3_FOV_MM(fov)
+  const aR = aspect === '9:16' ? 9 / 16 : aspect === '1:1' ? 1 : 16 / 9
+  const camPos = cam?.pos || [4, 2, 5]
+  const camTar = cam?.target || [0, 1.1, 0]
+  const pc = new THREE.PerspectiveCamera(fov, aR, 0.05, 500)
+  pc.position.fromArray(camPos); pc.lookAt(new THREE.Vector3().fromArray(camTar)); pc.updateMatrixWorld(true); pc.updateProjectionMatrix()
+
+  const objs = sc.objects || []
+  const charsAll = objs.filter(o => o.kind === 'character' || o.kind === 'model' || o.kind === 'billboard')
+  const proj = (o, hFactor) => {
+    const s = Number(o.scale) || 1
+    const h = (o.kind === 'character' ? 1.7 : o.kind === 'model' ? 1.8 : o.kind === 'billboard' ? 1.8 : 1.1) * s * hFactor
+    const x = Number(o.pos?.[0]) || 0, y = Number(o.pos?.[1]) || 0, z = Number(o.pos?.[2]) || 0
+    const vc = new THREE.Vector3(x, y + h * 0.62, z).project(pc)
+    const vt = new THREE.Vector3(x, y + h, z).project(pc)
+    const vb = new THREE.Vector3(x, y, z).project(pc)
+    const inFront = vc.z < 1 && vc.z > -1
+    const visible = inFront && Math.abs(vc.x) <= 1.05
+    return { o, nx: vc.x, ny: vc.y, nxTop: vt.y, nxBot: vb.y, screenH: Math.max(0, (vt.y - vb.y) / 2), dist: Math.hypot(camPos[0] - x, camPos[1] - (y + 1), camPos[2] - z), visible, rotY: Number(o.rotY) || 0, x, z, s }
+  }
+  const allInfo = objs.map(o => proj(o, 1))
+  const visChars = allInfo.filter(i => (i.o.kind === 'character' || i.o.kind === 'model' || i.o.kind === 'billboard') && i.visible)
+  const visProps = allInfo.filter(i => (i.o.kind === 'prop' || !['character', 'model', 'billboard'].includes(i.o.kind)) && i.visible && i.o.kind !== 'model')
+  // 主角信息（判断景别）
+  const subjObj = d3PickSubject(sc, null)
+  const subjInfo = subjObj ? (allInfo.find(i => i.o.id === subjObj.id) || null) : null
+  const mainH = (visChars.find(i => subjInfo && i.o.id === subjInfo.o.id) || visChars[0])?.screenH || (subjInfo?.visible ? subjInfo.screenH : 0)
+  let shotZh = '全景画面', shotEn = 'medium wide cinematic shot'
+  if (charsAll.length && subjInfo) {
+    if (mainH > 1.05) { shotZh = '面部大特写'; shotEn = 'extreme close-up on the face, shallow depth of field' }
+    else if (mainH > 0.74) { shotZh = '特写'; shotEn = 'close-up shot, head and shoulders framing' }
+    else if (mainH > 0.48) { shotZh = '近景'; shotEn = 'medium close-up shot, chest-up framing' }
+    else if (mainH > 0.29) { shotZh = '中景'; shotEn = 'medium shot, waist-up framing' }
+    else if (mainH > 0.14) { shotZh = '全景'; shotEn = 'full shot, full body visible' }
+    else { shotZh = mainH < 0.07 ? '大远景' : '远景'; shotEn = 'wide establishing shot, environment dominates' }
+  }
+  const lensEn = mm < 28 ? 'wide-angle lens with strong spatial depth' : mm < 42 ? 'natural standard perspective' : mm < 70 ? 'medium telephoto portrait lens' : 'telephoto lens with compressed background'
+  const lensZh = mm < 28 ? '广角镜头，空间纵深强' : mm < 42 ? '标准镜头，透视自然' : mm < 70 ? '中长焦镜头，电影感人像' : '长焦镜头，背景压缩'
+
+  const cy = Number(camPos[1]) || 1.5
+  const headY = (Number(subjObj?.scale) || 1) * 1.65
+  let heightZh = '平视机位', heightEn = 'eye-level camera angle'
+  if (cy > headY + 1.4) { heightZh = '高机位俯拍'; heightEn = 'high-angle shot looking down' }
+  else if (cy > headY + 0.18) { heightZh = '略高机位微俯'; heightEn = 'slightly elevated camera angle' }
+  else if (cy < 0.85) { heightZh = '低机位仰拍'; heightEn = 'low-angle shot looking up, heroic cinematic perspective' }
+
+  const posLabel = (nx) => nx < -0.42 ? ['画面左侧', 'on the left side of the frame'] : nx > 0.42 ? ['画面右侧', 'on the right side of the frame'] : nx < -0.14 ? ['画面中央偏左', 'slightly left of center'] : nx > 0.14 ? ['画面中央偏右', 'slightly right of center'] : ['画面正中', 'at the center of the frame']
+  const charDescZh = [], charDescEn = []
+  const sortedVis = [...visChars].sort((a, b) => b.dist - a.dist)
+  sortedVis.forEach((it) => {
+    const o = it.o
+    const [pzZh, pxEn] = posLabel(it.nx)
+    // 朝向：根据正前方 0.5m 点在画面中的投影偏移判断屏幕左右，绝对准确
+    const fvx = Math.sin(it.rotY * D3_RAD), fvz = Math.cos(it.rotY * D3_RAD)
+    const vf = new THREE.Vector3(it.x + fvx * 0.6, 1.4 * it.s, it.z + fvz * 0.6).project(pc)
+    const dxFace = vf.x - it.nx
+    const vx = Number(camPos[0]) - it.x, vz = Number(camPos[2]) - it.z
+    const vl = Math.max(0.01, Math.hypot(vx, vz))
+    const cosA = Math.max(-1, Math.min(1, (fvx * vx / vl) + (fvz * vz / vl)))
+    const angDeg = Math.acos(cosA) / D3_RAD
+    let faceZh = '面向镜头', faceEn = 'facing toward the camera'
+    const sideWord = dxFace >= 0 ? '右' : '左'
+    const sideEn = dxFace >= 0 ? 'right' : 'left'
+    if (angDeg >= 118) { faceZh = '半背对镜头'; faceEn = 'seen in back three-quarter view, turned away from camera' }
+    else if (angDeg >= 70) { faceZh = `侧脸朝画面${sideWord}`; faceEn = `profile view, facing toward the ${sideEn} of the frame` }
+    else if (angDeg >= 24) { faceZh = `身体微侧，看向画面${sideWord}方`; faceEn = `three-quarter view, gazing toward the ${sideEn}` }
+    const animMap = { idle: '站立', walk: '行走中', run: '奔跑中', wave: '抬手动作', arms: '双臂举起', sit: '坐姿' }
+    const actZh = o.kind === 'model' ? (o.anim || '自然状态') : (animMap[o.anim || 'idle'] || '站立')
+    const actEn = o.kind === 'model' ? '' : ({ idle: 'standing naturally', walk: 'walking naturally', run: 'running dynamically', wave: 'raising one hand', arms: 'both arms raised', sit: 'sitting down' }[o.anim || 'idle'] || 'standing naturally')
+    const depthZh = sortedVis.length > 1 ? (it.dist === sortedVis[0].dist ? '（相对靠后）' : it.dist === sortedVis[sortedVis.length - 1].dist ? '（相对靠前/前景）' : '') : ''
+    const labelName = o.kind === 'billboard' ? '人物参考立牌' : '人物'
+    charDescZh.push(`${o.name || labelName}${depthZh}位于${pzZh}，${faceZh}，${actZh}`)
+    charDescEn.push(`character ${sortedVis.indexOf(it) + 1} positioned ${pxEn}, ${faceEn}${actEn ? ', ' + actEn : ''}`)
+  })
+  // 道具背景简述
+  const propZh = [], propEn = []
+  visProps.slice(0, 6).forEach(it => {
+    const [pzZh, pxEn] = posLabel(it.nx)
+    propZh.push(`${it.o.name || '道具'}在${pzZh}`)
+    propEn.push(`a ${it.o.model || 'prop'} ${pxEn}`)
+  })
+
+  // 灯光描述（计算主光相对方位）
+  const key = sc.key || {}
+  const kAz = Number(key.az) || 0, kEl = Number(key.el) || 45
+  const lx = Math.cos(kEl * D3_RAD) * Math.sin(kAz * D3_RAD), lz = Math.cos(kEl * D3_RAD) * Math.cos(kAz * D3_RAD)
+  const vx0 = Number(camPos[0]) - Number(camTar[0]), vz0 = Number(camPos[2]) - Number(camTar[2])
+  const vl0 = Math.max(0.01, Math.hypot(vx0, vz0))
+  const cosLight = Math.max(-1, Math.min(1, (lx * vx0 / vl0) + (lz * vz0 / vl0)))
+  const lightAngle = Math.acos(cosLight) / D3_RAD
+  const rgbOf = (hex) => { const h = String(hex || '#ffffff').replace('#', ''); const n = parseInt(h.length === 3 ? h.split('').map(c => c + c).join('') : h, 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255] }
+  const [kr, , kb] = rgbOf(key.color)
+  const toneEn = kr - kb > 35 ? 'warm golden tones' : kb - kr > 25 ? 'cool blue cinematic color grading' : 'clean neutral white balance'
+  const toneZh = kr - kb > 35 ? '暖金色调' : kb - kr > 25 ? '冷蓝电影色调' : '自然白平衡'
+  let lightDirZh = '正面顺光', lightDirEn = 'soft frontal key lighting'
+  if (lightAngle >= 118) { lightDirZh = '侧逆光/轮廓光勾勒人物边缘'; lightDirEn = 'dramatic rim lighting and backlit silhouette glow outlining the subject' }
+  else if (lightAngle >= 78) { lightDirZh = '正侧面光，立体明暗分界'; lightDirEn = 'strong side lighting with sculpted light and shadow' }
+  else if (lightAngle >= 30) { lightDirZh = '45度侧前光，立体感强'; lightDirEn = 'cinematic 45-degree Rembrandt key lighting' }
+  const fillI = Number(sc.fill?.intensity) || 0, keyI = Number(key.intensity) || 3
+  const contrastZh = fillI / Math.max(0.5, keyI) < 0.35 ? '，高反差戏剧光比' : '，柔和补光过渡自然'
+  const contrastEn = fillI / Math.max(0.5, keyI) < 0.35 ? 'high-contrast dramatic chiaroscuro lighting' : 'soft natural fill light, balanced contrast'
+  const envZh = { studio: '干净影棚空间', day: '明亮自然环境', night: '夜晚暗调氛围', black: '纯黑背景突出主体' }[sc.env] || '电影场景'
+
+  const extra = String(extraPrompt || sc.stylePrompt || '').trim()
+  const enParts = [
+    'Photorealistic live-action cinema film frame, hyper-realistic, not CGI',
+    `${shotEn}, shot on ${mm}mm lens (${lensEn}), ${heightEn}`,
+    charDescEn.length ? charDescEn.join('; ') : 'scene composition as arranged',
+    propEn.length ? `surrounding props and set pieces: ${propEn.join(', ')}` : '',
+    `${lightDirEn}, ${toneEn}, ${contrastEn}, ${envZh}`,
+    'natural skin texture, cinematic film grain, shallow depth of field, masterpiece quality',
+    extra || '',
+    'Keep the exact framing, camera perspective and character placement matching the reference layout.',
+  ].filter(Boolean)
+  const en = enParts.join('. ')
+  const zh = [
+    `景别：${shotZh} · 焦段：约 ${mm}mm（${lensZh}） · 机位：${heightZh}（${aspect}）`,
+    charDescZh.length ? `画面人物：${charDescZh.join('；')}` : '画面内暂无可辨识人物主体',
+    propZh.length ? `环境道具：${propZh.join('、')}` : '',
+    `光线氛围：${lightDirZh}${contrastZh}，${toneZh}，${envZh}`,
+    extra ? `附加要求：${extra}` : '',
+  ].filter(Boolean).join('\n')
+
+  // 构图自检
+  const checks = []
+  if (!charsAll.length) checks.push({ type: 'ok', text: '当前画面以道具/场景为主（添加角色后可自动检测人物构图）' })
+  else if (subjInfo && !subjInfo.visible) checks.push({ type: 'warn', text: '主角不在当前机位画面里！建议点击「镜头对准主角」或切换景别重新取景' })
+  else if (subjInfo) {
+    if (Math.abs(subjInfo.nx) > 0.68) checks.push({ type: 'warn', text: '主角太靠边，有被裁切风险；点「镜头对准主角」一键居中' })
+    if (mainH < 0.74 && subjInfo.nxTop > 0.93) checks.push({ type: 'warn', text: '人物头顶离画面上沿太近，建议拉大景别或拉远相机' })
+    if (visChars.length >= 2) checks.push({ type: 'ok', text: `同框 ${visChars.length} 个角色：${charDescZh.map(s => s.split('，')[0]).join('，')}，层次分明` })
+    if (!checks.length) checks.push({ type: 'ok', text: '构图良好：人物位置、留白与透视都正常，可直接出图' })
+  }
+  return { en, zh, shotZh, mm, heightZh, checks }
+}
+
 export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOutput }) {
   const [sc, setSc] = useState(() => ({ ...defaultD3Scene(), ...(node.scene || {}) }))
   const scRef = useRef(sc)
@@ -133,7 +365,7 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
   const [agent, setAgent] = useState('')
   const [status, setStatus] = useState('')
   const [busy, setBusy] = useState(false)
-  const [help, setHelp] = useState(true)
+  const [help, setHelp] = useState(false)
   const [aspect, setAspect] = useState('16:9')
   const [srcOpen, setSrcOpen] = useState(false)
   const [propOpen, setPropOpen] = useState(false)
@@ -148,13 +380,42 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
   const animCb = useRef(null)
   animCb.current = (oid, names) => { setGlbAnims(m => { const old = m[oid]; if (old && old.length === names.length && old.join('|') === names.join('|')) return m; return { ...m, [oid]: names } }) }
   viewRef.current = view; modeRef.current = mode; selRef.current = sel; splitRef.current = split
+  const aspectRef = useRef(aspect); aspectRef.current = aspect
 
-  const update = (patch) => {
+  const histRef = useRef([])
+  const lastHistRef = useRef(0)
+  const [undoTick, setUndoTick] = useState(0)
+  const pushHist = (mergeable) => {
+    const now = performance.now()
+    if (mergeable && now - lastHistRef.current < 700) return
+    lastHistRef.current = now
+    try {
+      const snap = JSON.stringify(scRef.current)
+      if (histRef.current[histRef.current.length - 1] !== snap) {
+        histRef.current.push(snap)
+        if (histRef.current.length > 35) histRef.current.shift()
+      }
+    } catch (e) {}
+    setUndoTick(t => t + 1)
+  }
+  const update = (patch, mergeable = false) => {
     const prev = scRef.current
+    pushHist(mergeable)
     const next = typeof patch === 'function' ? patch(prev) : { ...prev, ...patch }
     scRef.current = next
     setSc(next)
     onPatch && onPatch(next)
+  }
+  const undo = () => {
+    const snap = histRef.current.pop()
+    if (!snap) { setStatus('没有可撤销的操作了'); return }
+    try {
+      const next = JSON.parse(snap)
+      scRef.current = next; setSc(next); onPatch && onPatch(next)
+      lastHistRef.current = 0
+      setUndoTick(t => t + 1)
+      setStatus('已撤销上一步')
+    } catch (e) {}
   }
   const uid = (p) => p + Date.now().toString(36) + Math.floor(Math.random() * 999)
 
@@ -402,9 +663,23 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
         renderer.render(scene, shotCam)
         renderer.setScissorTest(false)
       } else {
-        renderer.setViewport(0, 0, W, H)
-        camForView.aspect = W / H; camForView.updateProjectionMatrix()
-        renderer.render(scene, camForView)
+        if (camForView === shotCam && viewRef.current !== 'director') {
+          const fr = computeD3FrameRect(W, H, aspectRef.current)
+          const vy = Math.max(0, H - fr.y - fr.h)
+          renderer.setScissorTest(true)
+          renderer.setViewport(0, 0, W, H); renderer.setScissor(0, 0, W, H)
+          renderer.render(scene, orbitCam)
+          renderer.setViewport(fr.x, vy, fr.w, fr.h)
+          renderer.setScissor(fr.x, vy, fr.w, fr.h)
+          shotCam.aspect = fr.w / fr.h; shotCam.updateProjectionMatrix()
+          renderer.render(scene, shotCam)
+          renderer.setScissorTest(false)
+          renderer.setViewport(0, 0, W, H)
+        } else {
+          renderer.setViewport(0, 0, W, H)
+          camForView.aspect = W / H; camForView.updateProjectionMatrix()
+          renderer.render(scene, camForView)
+        }
       }
     }
     raf = requestAnimationFrame(renderFrame)
@@ -675,8 +950,10 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
   }
   const patchSel = (patch) => {
     if (!sel) return
-    if (sel.kind === 'object') update(s => ({ ...s, objects: (s.objects || []).map(o => o.id === sel.id ? { ...o, ...patch } : o) }))
-    else update(s => ({ ...s, cameras: (s.cameras || []).map(c => c.id === sel.id ? { ...c, ...patch } : c) }))
+    const keys = Object.keys(patch || {})
+    const mergeable = keys.length > 0 && keys.every(k => ['rotY', 'scale', 'fov', 'color', 'name'].includes(k))
+    if (sel.kind === 'object') update(s => ({ ...s, objects: (s.objects || []).map(o => o.id === sel.id ? { ...o, ...patch } : o) }), mergeable)
+    else update(s => ({ ...s, cameras: (s.cameras || []).map(c => c.id === sel.id ? { ...c, ...patch } : c) }), mergeable)
   }
   const patchPos = (idx, v) => {
     const cur = sel.kind === 'object' ? (curObjs.find(o => o.id === sel.id) || {}) : (curCams.find(c => c.id === sel.id) || {})
@@ -693,9 +970,9 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
     update(s => ({ ...s, env: k, bg: p.bg, ground: p.ground, key: { ...(s.key || {}), color: p.key, intensity: p.keyI, az: p.keyAz, el: p.keyEl, castShadow: true }, fill: { color: p.fill, intensity: p.fillI }, rim: { color: p.rim, intensity: p.rimI } }))
   }
 
-  /* ---------------- 输出镜头到画布 ---------------- */
+  /* ---------------- 输出镜头到画布（支持一键生成带参考图连线的视频镜头节点） ---------------- */
   const outSize = () => aspect === '9:16' ? [720, 1280] : aspect === '1:1' ? [1024, 1024] : [1280, 720]
-  const doOutput = async () => {
+  const doOutput = async (opts = {}) => {
     const E = engineRef.current
     if (!E || busy) return
     setBusy(true)
@@ -703,317 +980,754 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
       const [W, H] = outSize()
       const cams = curCams.length ? curCams : [{ id: 'c1', name: '机位 1', pos: E.directorPose().pos, target: E.directorPose().target, fov: 42 }]
       let defs = []
-      if (mode === 'dynamic') defs = cams.map(c => ({ ...c, label: c.name }))
+      if (opts.allCams || mode === 'dynamic') defs = cams.map(c => ({ ...c }))
       else {
         const want = view !== 'director' ? (cams.find(c => c.id === view) || cams[0]) : (sel && sel.kind === 'camera' ? (cams.find(c => c.id === sel.id) || cams[0]) : cams[0])
-        defs = [{ ...want, label: want.name || '镜头' }]
+        defs = [{ ...want }]
       }
       let ok = 0
-      for (const d of defs) {
+      for (let i = 0; i < defs.length; i++) {
+        const d = defs[i]
+        const info = d3AnalyzeShot(scRef.current, d, aspect, scRef.current.stylePrompt || '')
         const data = E.renderShot(d, W, H)
         ok += 1
-        if (onOutput) await onOutput(data, { name: d.label || '3D镜头', camId: d.id, aspect })
-        await new Promise(r => setTimeout(r, 120))
+        if (onOutput) await onOutput(data, {
+          name: d.name || ('镜头 ' + (i + 1)), camId: d.id, aspect,
+          prompt: info.en, promptZh: info.zh,
+          createShotNode: !onlyImage, batchIndex: i,
+        })
+        await new Promise(r => setTimeout(r, 150))
       }
-      setStatus('已输出 ' + ok + ' 个镜头到画布' + (mode === 'dynamic' ? '（全部机位）' : ''))
+      setStatus('已输出 ' + ok + ' 个' + (onlyImage ? '构图参考图' : '镜头到画布（含参考图与提示词镜头节点）') + '，关闭导演台即可在画布上点「生成」')
     } catch (e) { setStatus('输出失败：' + (e.message || e)) }
     setBusy(false)
   }
 
-  /* ---------------- Agent 搭景（规则解析） ---------------- */
+  /* ---------------- Agent 一句话搭景（大白话识别：场景、人物关系、景别与机位角度） ---------------- */
   const runAgent = () => {
     const txt = agent.trim()
     if (!txt) return
-    if (/清空|重置|全部删除/.test(txt)) {
-      update(s => ({ ...s, objects: [], cameras: [{ id: 'c1', name: '机位 1', pos: [5.2, 2.6, 6.2], target: [0, 1.1, 0], fov: 35 }], activeCam: 'c1' }))
-      setView('director'); setSel(null); setAgent(''); setStatus('已清空场景'); return
+    if (/清空|重置场景|全部删除/.test(txt)) {
+      update(s => ({ ...s, objects: [], cameras: [{ id: 'c1', name: '机位 1', pos: [3.8, 1.8, 5.2], target: [0, 1.1, 0], fov: 35 }], activeCam: 'c1' }))
+      setView('director'); setSel(null); setAgent(''); setStatus('已清空场景（可点顶部「撤销」恢复）'); return
     }
-    let env = sc.env
-    if (/夜景|夜晚|夜|雨夜/.test(txt)) env = 'night'
-    else if (/白天|日景|阳光|晴天/.test(txt)) env = 'day'
-    else if (/纯黑|黑底/.test(txt)) env = 'black'
-    else if (/影棚/.test(txt)) env = 'studio'
-    const p = D3_ENV_PRESETS[env]
-    const objs = [...(sc.objects || [])]
-    const cams = [...(curCams)]
-    const added = []
     const CN_NUM = { '一': 1, '二': 2, '两': 2, '三': 3, '四': 4, '五': 5, '六': 6 }
     const toNum = (s) => { if (!s) return 0; if (/\d/.test(s)) return Number(s); let n = 0; for (const ch of String(s)) if (CN_NUM[ch]) n = n * 10 + CN_NUM[ch]; return n }
-    const numMatch = txt.match(/([一二两三四五六\d]+)\s*(个|名|位)?\s*(角色|人物|人|模特|演员)/)
-    let nChar = /角色|人物|人|模特|演员|剑客|少女|少年|侠|兵|主角/.test(txt) ? Math.max(1, Math.min(6, toNum(numMatch && numMatch[1]) || 1)) : 0
-    const side = { x: 0, z: 0 }
-    if (/左侧|左边|左/.test(txt)) side.x = -2.2
-    if (/右侧|右边|右/.test(txt)) side.x = 2.2
-    if (/前方|前面|中间|中央/.test(txt)) side.z = -1.2
-    if (/后方|后面|背景/.test(txt)) side.z = 1.6
-    for (let i = 0; i < nChar; i++) {
-      const o = { id: uid('o'), kind: 'character', name: '角色 ' + (objs.filter(x => x.kind === 'character').length + 1), pos: [+(side.x + (i - (nChar - 1) / 2) * 1.2).toFixed(1), 0, +side.z.toFixed(1)], rotY: 0, scale: 1, color: '#8f9bb3' }
-      objs.push(o); added.push(o.name)
-    }
-    const props = [[/树|森林|树林|公园/, 'tree', '树'], [/桌子|桌|会议桌/, 'table', '桌子'], [/圆柱|柱子/, 'pillar', '柱子'], [/球/, 'sphere', '球体'], [/箱|盒子|立方体|方块/, 'box', '立方体']]
-    props.forEach(([re, model, nm]) => {
+    const numMatch = txt.match(/([一二两三四五六\d]+)\s*(个|名|位)?\s*(角色|人物|人|模特|演员|人偶)/)
+    let nChar = /角色|人物|人|模特|演员|剑客|少女|少年|侠|兵|主角|两人|二人|双人|三人/.test(txt) ? Math.max(1, Math.min(6, toNum(numMatch && numMatch[1]) || (/两人|二人|双人/.test(txt) ? 2 : /三人/.test(txt) ? 3 : 1))) : 0
+    const isFaceToFace = /面对面|对峙|对视|吵架|谈判|交锋|面对彼此/.test(txt)
+    const isSideBySide = /并肩|并排|站一起|一起站|同一方向/.test(txt)
+    if (isFaceToFace && nChar < 2) nChar = 2
+
+    let env = sc.env
+    if (/夜景|夜晚|夜里|雨夜|晚上|黑夜/.test(txt)) env = 'night'
+    else if (/白天|日景|阳光|晴天|清晨|正午/.test(txt)) env = 'day'
+    else if (/纯黑|黑底/.test(txt)) env = 'black'
+    else if (/影棚|纯白棚/.test(txt)) env = 'studio'
+    const p = D3_ENV_PRESETS[env]
+    const objs = [...(sc.objects || [])]
+    const added = []
+
+    // 场景道具自动布置
+    const propSpecs = [
+      [/树|森林|树林|公园|竹林/, 'tree', '树', 3],
+      [/桌子|桌|餐桌|会议桌|书桌/, 'table', '桌子', 1],
+      [/椅子|座椅/, 'chair', '椅子', 2],
+      [/沙发/, 'sofa', '沙发', 1],
+      [/床/, 'bed', '床', 1],
+      [/门|门口|门框/, 'door', '门', 1],
+      [/汽车|轿车|车/, 'car', '汽车', 1],
+      [/路灯/, 'lamp', '路灯', 2],
+      [/建筑|楼|高楼|街/, 'building', '建筑', 3],
+      [/围墙|墙/, 'fence', '围墙', 2],
+      [/柱子|圆柱/, 'pillar', '圆柱', 2],
+    ]
+    propSpecs.forEach(([re, model, nm, cnt]) => {
       if (!re.test(txt)) return
-      const o = { id: uid('o'), kind: 'prop', model, name: nm + ' ' + (objs.filter(x => x.kind === 'prop').length + 1), pos: [+(side.x * 1.4 + (objs.length % 3 - 1) * 1.5).toFixed(1), 0, +(side.z + 0.6).toFixed(1)], rotY: 0, scale: 1, color: model === 'tree' ? '#2f7d4d' : '#9aa4b2' }
-      objs.push(o); added.push(o.name)
-    })
-    if (/机位|镜头|特写|全景|中景|近景|环绕|推近|拉远|镜头/.test(txt)) {
-      const presets = [
-        { name: '机位 ' + (cams.length + 1), pos: [4.6, 2.2, 5.2], target: [0, 1.2, 0], fov: /特写|近景/.test(txt) ? 24 : 35 },
-      ]
-      if (/环绕|多机位|正反打/.test(txt)) {
-        presets.push({ name: '机位 ' + (cams.length + 2), pos: [-4.6, 2.4, 4.6], target: [0, 1.2, 0], fov: 35 })
-        presets.push({ name: '机位 ' + (cams.length + 3), pos: [0, 3.4, -6.2], target: [0, 1.2, 0], fov: 35 })
+      for (let k = 0; k < cnt; k++) {
+        const idx = objs.filter(x => x.kind === 'prop' && x.model === model).length
+        const sideOff = ((idx % 3) - 1) * 2.6
+        const backZ = model === 'building' ? -5.5 - (idx % 2) * 2 : model === 'lamp' ? -1.5 - idx * 1.2 : (model === 'tree' ? -2.2 - (idx % 3) * 1.4 : -1.2)
+        const px = model === 'tree' ? (idx % 2 ? 2.6 : -2.6) + sideOff * 0.4 : model === 'lamp' ? (idx % 2 ? 3.2 : -3.2) : (model === 'chair' ? (idx % 2 ? 0.8 : -0.8) : sideOff)
+        const pos = [+px.toFixed(1), 0, +backZ.toFixed(1)]
+        if (model === 'table') pos[2] = 0
+        const o = { id: uid('o'), kind: 'prop', model, name: nm + ' ' + (idx + 1), pos, rotY: model === 'chair' && px > 0 ? -25 : model === 'chair' ? 25 : 0, scale: 1, color: model === 'tree' ? '#2f7d4d' : model === 'building' ? '#343b4d' : '#9aa4b2' }
+        objs.push(o); added.push(o.name)
       }
-      presets.forEach(c => { cams.push({ id: uid('c'), ...c }); added.push(c.name) })
+    })
+
+    // 角色数量与关系站位
+    const curChars = objs.filter(x => x.kind === 'character')
+    if (nChar > curChars.length) {
+      for (let i = curChars.length; i < nChar; i++) {
+        const o = { id: uid('o'), kind: 'character', name: '角色 ' + (i + 1), pos: [(i - (nChar - 1) / 2) * 1.2, 0, 0], rotY: 0, scale: 1, color: D3_CHAR_COLORS[i % D3_CHAR_COLORS.length][0], anim: 'idle' }
+        objs.push(o); added.push(o.name)
+      }
+    }
+    const nowChars = objs.filter(x => x.kind === 'character')
+    if (nowChars.length >= 2 && isFaceToFace) {
+      const a = nowChars[0], b = nowChars[1]
+      const setP = (o, x, z, ry) => { o.pos = [x, 0, z]; o.rotY = ry }
+      setP(a, -1.1, 0, 90)   // 面向 +X（朝右侧对方）
+      setP(b, 1.1, 0, -90)   // 面向 -X（朝左侧对方）
+      added.push('两人面对面站位')
+    } else if (nowChars.length >= 2 && isSideBySide) {
+      nowChars.forEach((o, i) => { o.pos = [(i - (nowChars.length - 1) / 2) * 1.1, 0, 0]; o.rotY = 0 })
+      added.push('并肩站位')
+    }
+
+    // 景别与机位词识别
+    let sizeKey = ''
+    if (/大特写|脸部特写/.test(txt)) sizeKey = 'cu'
+    else if (/特写/.test(txt)) sizeKey = 'cu'
+    else if (/近景|胸像/.test(txt)) sizeKey = 'mcu'
+    else if (/中景|半身/.test(txt)) sizeKey = 'ms'
+    else if (/全景|全身/.test(txt)) sizeKey = 'fs'
+    else if (/大远景/.test(txt)) sizeKey = 'ews'
+    else if (/远景/.test(txt)) sizeKey = 'ws'
+    let angleKey = ''
+    if (/过肩|越肩|肩膀后/.test(txt)) angleKey = 'ots'
+    else if (/俯拍|俯视|鸟瞰|上帝视角/.test(txt)) angleKey = 'over'
+    else if (/仰拍|仰视|低机位/.test(txt)) angleKey = 'low'
+    else if (/背面|背影|背侧/.test(txt)) angleKey = 'back34'
+    else if (/侧面|侧拍|侧脸/.test(txt)) angleKey = 'side'
+    else if (/侧前|45度|四分之三/.test(txt)) angleKey = 'quarter'
+    else if (/正面|正脸/.test(txt)) angleKey = 'front'
+    const wantCam = !!(sizeKey || angleKey || /机位|镜头|运镜|环绕|正反打/.test(txt))
+    let cams = [...curCams]
+    let targetCamId = null
+    if (wantCam) {
+      const sk = sizeKey || 'ms'
+      const ak = angleKey || (isFaceToFace ? 'ots' : 'quarter')
+      const pose = d3ComputeCameraPose({ ...sc, objects: objs }, cams[0] || { fov: 35 }, { sizeKey: sk, angleKey: ak, subjectId: '' })
+      const szLabel = (D3_SHOT_SIZES.find(x => x[0] === sk) || [])[1] || '中景'
+      const anLabel = (D3_ANGLE_PRESETS.find(x => x[0] === ak) || [])[1] || '正面'
+      const nc = { id: uid('c'), name: anLabel + szLabel, ...pose }
+      if (cams.length === 1 && cams[0].name === '机位 1' && !curObjs.length && !objs.some(o => false)) {
+        // 场景原本只有初始默认机位且无旧对象：直接升级默认机位，避免多出废机位
+        nc.id = cams[0].id
+        cams = [nc]
+      } else cams = [...cams, nc]
+      targetCamId = nc.id
+      added.push('镜头「' + nc.name + '」')
+      if (/多机位|正反打/.test(txt)) {
+        const nc2 = { id: uid('c'), name: '反打 · 中景', ...d3ComputeCameraPose({ ...sc, objects: objs }, { fov: 32 }, { sizeKey: 'ms', angleKey: 'front', subjectId: '' }) }
+        cams = [...cams, nc2]
+      }
     }
     const next = { ...sc, env, bg: p.bg, ground: p.ground, key: { ...(sc.key || {}), color: p.key, intensity: p.keyI, az: p.keyAz, el: p.keyEl, castShadow: true }, fill: { color: p.fill, intensity: p.fillI }, rim: { color: p.rim, intensity: p.rimI }, objects: objs, cameras: cams }
     update(next)
     setAgent('')
-    setStatus(added.length ? ('Agent 已搭建：' + added.join('、') + ' · 环境 ' + p.label) : ('已切换环境 ' + p.label + '（可补充：角色 / 树 / 箱子 / 机位 / 夜景 等）'))
+    if (targetCamId) { setView(targetCamId); setSel(null) }
+    setStatus(added.length ? ('已搭好：' + added.join('、')) : ('已切换环境为「' + p.label + '」。还可以说：两人面对面加过肩镜头 / 特写 / 俯拍 / 加路灯'))
   }
 
+  /* ---------------- 快捷机位调整（大白话操作，自动算 XYZ 与目标点） ---------------- */
+  const editCam = (view !== 'director' && curCams.find(c => c.id === view)) || (sel && sel.kind === 'camera' && curCams.find(c => c.id === sel.id)) || curCams[0] || null
+  const [lTab, setLTab] = useState('scene')
+  const [subjId, setSubjId] = useState('')
+  const [sizeKeyUi, setSizeKeyUi] = useState('ms')
+  const [angleKeyUi, setAngleKeyUi] = useState('quarter')
+  const [keepSizeOnZoom, setKeepSizeOnZoom] = useState(true)
+  const [onlyImage, setOnlyImage] = useState(false)
+  const [advLightOpen, setAdvLightOpen] = useState(false)
+  const [vpSize, setVpSize] = useState({ w: 1000, h: 650 })
+  const [copied, setCopied] = useState('')
+
+  useEffect(() => {
+    const el = mountRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => { setVpSize({ w: el.clientWidth || 900, h: el.clientHeight || 600 }) })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
+  const applyCamShot = (sk, ak) => {
+    if (!editCam) return
+    const ns = sk || sizeKeyUi
+    const na = ak || angleKeyUi
+    setSizeKeyUi(ns); setAngleKeyUi(na)
+    const pose = d3ComputeCameraPose(sc, editCam, { sizeKey: ns, angleKey: na, subjectId: subjId })
+    update(s => ({ ...s, cameras: (s.cameras || []).map(c => c.id === editCam.id ? { ...c, ...pose } : c) }))
+    if (view === 'director') setView(editCam.id)
+    if (na === 'ots' && curObjs.filter(o => o.kind === 'character' || o.kind === 'model').length < 2) setStatus('过肩拍需要至少 2 个角色做前景，已先按 3/4 侧前摆好')
+  }
+  const changeFovKeepSize = (newFov) => {
+    if (!editCam) return
+    const oldFov = Number(editCam.fov) || 35
+    let patch = { fov: newFov }
+    if (keepSizeOnZoom && newFov > 0 && oldFov > 0) {
+      const k = Math.tan(oldFov * D3_RAD / 2) / Math.tan(newFov * D3_RAD / 2)
+      const t = editCam.target || [0, 1.1, 0]
+      const p = editCam.pos || [4, 2, 5]
+      patch.pos = [+(t[0] + (p[0] - t[0]) * k).toFixed(2), +(t[1] + (p[1] - t[1]) * k).toFixed(2), +(t[2] + (p[2] - t[2]) * k).toFixed(2)]
+    }
+    patchSel(patch)
+  }
+  const aimAtSubject = () => {
+    if (!editCam) return
+    const subj = d3PickSubject(sc, subjId)
+    if (subj) {
+      const s = Number(subj.scale) || 1
+      patchSel({ target: [Number(subj.pos?.[0]) || 0, +(1.3 * s).toFixed(2), Number(subj.pos?.[2]) || 0] })
+    } else applyCamShot(sizeKeyUi, angleKeyUi)
+    setStatus('镜头看点已对准主角')
+  }
+
+  /* 快捷模板（修复人物朝向、自动配置经典机位，可撤销） */
+  const applyQuickTemplate = (key) => {
+    if (curObjs.length && !window.confirm('套用场景模板会替换当前场景对象与机位（之后可点顶部「撤销」恢复）。确定套用吗？')) return
+    const mk = (kind, model, x, z, extra) => ({ id: uid('o'), kind, model: model || '', name: kind === 'character' ? '角色' : '道具', pos: [x, 0, z], rotY: 0, scale: 1, color: kind === 'character' ? '#6c8cff' : '#9aa4b2', ...(extra || {}) })
+    const cbase = { fov: 35 }
+    let label = '', env = 'studio', objects = [], extra = {}, shotDefs = []
+    if (key === 'solo') {
+      label = '单人质感人像'
+      objects = [mk('character', '', 0, 0, { name: '主角', color: '#6c8cff', anim: 'idle' })]
+      shotDefs = [{ name: '正面特写', pose: d3ComputeCameraPose({ objects }, cbase, { sizeKey: 'cu', angleKey: 'front' }) }, { name: '3/4侧前中景', pose: d3ComputeCameraPose({ objects }, cbase, { sizeKey: 'ms', angleKey: 'quarter' }) }]
+    } else if (key === 'duo') {
+      label = '双人对话'; env = 'studio'; extra = { bg: '#221e24', ground: '#352e32', groundOpacity: 72 }
+      objects = [mk('prop', 'sofa', 0, -1.1, { name: '沙发', color: '#5f6b88' }), mk('character', '', -0.75, 0.2, { name: '角色A', color: '#6c8cff', rotY: 90 }), mk('character', '', 0.75, 0.2, { name: '角色B', color: '#ff6b7a', rotY: -90 })]
+      shotDefs = [
+        { name: '过肩拍A', pose: d3ComputeCameraPose({ objects }, { fov: 30 }, { sizeKey: 'mcu', angleKey: 'ots', subjectId: objects[1].id }) },
+        { name: '侧面双人中景', pose: d3ComputeCameraPose({ objects }, { fov: 35 }, { sizeKey: 'ms', angleKey: 'side', subjectId: objects[1].id }) },
+        { name: '角色B特写', pose: d3ComputeCameraPose({ objects }, { fov: 30 }, { sizeKey: 'cu', angleKey: 'front', subjectId: objects[2].id }) },
+      ]
+    } else if (key === 'confront') {
+      label = '冲突对峙'; env = 'night'
+      objects = [
+        mk('character', '', -1.25, 0, { name: '主角', color: '#6c8cff', rotY: 90 }), mk('character', '', 1.25, 0, { name: '对手', color: '#ff6b7a', rotY: -90 }),
+        mk('prop', 'lamp', -3.2, -1.8, { name: '路灯 1' }), mk('prop', 'lamp', 3.2, -2.2, { name: '路灯 2' }),
+        mk('prop', 'building', -3.5, -6, { name: '背景建筑 1', color: '#262c3c' }), mk('prop', 'building', 1.2, -6.8, { name: '背景建筑 2', color: '#202636' }), mk('prop', 'building', 4.6, -5.5, { name: '背景建筑 3', color: '#2b3142' }),
+      ]
+      shotDefs = [
+        { name: '低机位对峙全景', pose: d3ComputeCameraPose({ objects }, { fov: 36 }, { sizeKey: 'fs', angleKey: 'low', subjectId: objects[0].id }) },
+        { name: '主角过肩特写', pose: d3ComputeCameraPose({ objects }, { fov: 28 }, { sizeKey: 'cu', angleKey: 'ots', subjectId: objects[1].id }) },
+        { name: '俯拍关系镜头', pose: d3ComputeCameraPose({ objects }, { fov: 38 }, { sizeKey: 'ms', angleKey: 'over', subjectId: objects[0].id }) },
+      ]
+    } else {
+      label = '林间追逐'; env = 'day'
+      objects = [
+        mk('character', '', -0.6, 0.4, { name: '奔跑者', color: '#6c8cff', rotY: 15, anim: 'run' }), mk('character', '', 0.8, -2.4, { name: '追逐者', color: '#ff6b7a', rotY: 10, anim: 'run' }),
+        mk('prop', 'tree', -3, -1, { name: '树 1', scale: 1.25 }), mk('prop', 'tree', 2.8, -1.4, { name: '树 2', scale: 1.2 }), mk('prop', 'tree', -2.2, -4, { name: '树 3', scale: 1.4 }), mk('prop', 'tree', 3.4, -4.6, { name: '树 4', scale: 1.35 }), mk('prop', 'rock', 1.8, 1.4, { name: '岩石 1' }),
+      ]
+      shotDefs = [
+        { name: '侧向跟拍中景', pose: d3ComputeCameraPose({ objects }, { fov: 38 }, { sizeKey: 'ms', angleKey: 'side', subjectId: objects[0].id }) },
+        { name: '正面全景交代', pose: d3ComputeCameraPose({ objects }, { fov: 34 }, { sizeKey: 'fs', angleKey: 'front', subjectId: objects[0].id }) },
+      ]
+    }
+    const pr = D3_ENV_PRESETS[env]
+    const cameras = shotDefs.map(s => ({ id: uid('c'), name: s.name, ...s.pose }))
+    const next = { ...sc, env, bg: extra.bg || pr.bg, ground: extra.ground || pr.ground, groundOpacity: extra.groundOpacity !== undefined ? extra.groundOpacity : sc.groundOpacity, key: { ...(sc.key || {}), color: pr.key, intensity: pr.keyI, az: pr.keyAz, el: pr.keyEl, castShadow: true }, fill: { color: pr.fill, intensity: pr.fillI }, rim: { color: pr.rim, intensity: pr.rimI }, objects, cameras, activeCam: cameras[0].id, ...extra }
+    update(next)
+    setSel(null); setView(cameras[0].id); setLTab('camera')
+    setStatus('已套用「' + label + '」：自动摆好了 ' + objects.length + ' 个对象与 ' + cameras.length + ' 个经典机位')
+  }
+
+  const faceTowards = (obj, tx, tz) => {
+    const dx = tx - (Number(obj.pos?.[0]) || 0), dz = tz - (Number(obj.pos?.[2]) || 0)
+    let deg = Math.round(Math.atan2(dx, dz) / D3_RAD)
+    deg = ((deg % 360) + 360) % 360
+    patchSel({ rotY: deg })
+  }
+  const applyLightStyle = (k) => {
+    const ls = D3_LIGHT_STYLES.find(x => x[0] === k); if (!ls) return
+    const p = ls[3]
+    update(s => ({
+      ...s,
+      key: { ...(s.key || {}), color: p.keyColor, intensity: p.keyI, az: p.keyAz, el: p.keyEl, castShadow: true },
+      fill: { ...(s.fill || {}), intensity: p.fillI },
+      rim: { ...(s.rim || {}), intensity: p.rimI, color: p.rimColor },
+      exposure: p.exp,
+    }))
+    setStatus('已切换光效「' + ls[1] + '」')
+  }
+
+  /* 快捷键：撤销 / 删除 / 复制 / 取消 */
   useEffect(() => {
     const onKey = (e) => {
       const tg = e.target
       if (tg && tg.closest && tg.closest('input,textarea,select')) return
-      if (e.key === 'Delete' || e.key === 'Backspace') { if (sel) { e.preventDefault(); delSel() } }
-      else if ((e.ctrlKey || e.metaKey) && String(e.key).toLowerCase() === 'd') { if (sel) { e.preventDefault(); dupSel() } }
+      const ck = (e.ctrlKey || e.metaKey)
+      if (ck && String(e.key).toLowerCase() === 'z') { e.preventDefault(); undo() }
+      else if (e.key === 'Delete' || e.key === 'Backspace') { if (sel) { e.preventDefault(); delSel() } }
+      else if (ck && String(e.key).toLowerCase() === 'd') { if (sel) { e.preventDefault(); dupSel() } }
       else if (e.key === 'Escape') { setSel(null); setPropOpen(false); setSrcOpen(false); setModelsOpen(false); setTplOpen(false) }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   })
 
-  /* ---------------- 渲染 UI ---------------- */
+  const copyText = (txt, tag) => {
+    try { navigator.clipboard.writeText(txt); setCopied(tag); setTimeout(() => setCopied(''), 1800) } catch (e) { setStatus('复制失败，可手动全选复制') }
+  }
+
   const selObj = sel && sel.kind === 'object' ? curObjs.find(o => o.id === sel.id) : null
   const selCam = sel && sel.kind === 'camera' ? curCams.find(c => c.id === sel.id) : null
+  const viewCam = view !== 'director' ? (curCams.find(c => c.id === view) || null) : null
+  const infoCam = viewCam || (selCam || editCam || curCams[0] || null)
+  const shotInfo = infoCam ? d3AnalyzeShot(sc, infoCam, aspect, sc.stylePrompt || '') : null
+  const frameRect = computeD3FrameRect(vpSize.w, vpSize.h, aspect)
+  const charsForSubj = curObjs.filter(o => o.kind === 'character' || o.kind === 'model' || o.kind === 'billboard')
   const ql = q.trim().toLowerCase()
-  const visCams = curCams.filter(c => !ql || (c.name || '').toLowerCase().includes(ql))
-  const visObjs = curObjs.filter(o => !ql || (o.name || '').toLowerCase().includes(ql))
-  const aspectLabel = { '16:9': '16:9', '9:16': '9:16', '1:1': '1:1' }
+  const filteredProps = PROP_MODELS.filter(([k, lb]) => !ql || lb.toLowerCase().includes(ql))
+
+  /* 2D 俯视站位小地图（点击角色圆点选中，点击机位三角切入该机位） */
+  const renderMiniMap = () => {
+    const W = 280, H = 138, cx = W / 2, cz = H / 2 + 4, k = 10.5
+    const mx = (x) => cx + x * k
+    const mz = (z) => cz + z * k
+    return (
+      <svg className="d3x-map-svg" viewBox={`0 0 ${W} ${H}`}>
+        <line x1={cx} y1={6} x2={cx} y2={H - 6} stroke="rgba(255,255,255,.06)" strokeDasharray="3 3" />
+        <line x1={8} y1={cz} x2={W - 8} y2={cz} stroke="rgba(255,255,255,.06)" strokeDasharray="3 3" />
+        {curObjs.filter(o => o.kind === 'prop').map(o => (
+          <rect key={o.id} x={mx(o.pos?.[0] || 0) - 3} y={mz(o.pos?.[2] || 0) - 3} width={6} height={6} rx={1} fill="rgba(255,255,255,.22)" />
+        ))}
+        {curCams.map((c) => {
+          const px = mx(Number(c.pos?.[0]) || 0), py = mz(Number(c.pos?.[2]) || 0)
+          const tx = mx(Number(c.target?.[0]) || 0), ty = mz(Number(c.target?.[2]) || 0)
+          const on = view === c.id
+          const ang = Math.atan2(ty - py, tx - px)
+          const a1 = ang - 0.36, a2 = ang + 0.36, L = 26
+          const onSide = view !== 'director' && c.id === infoCam?.id
+          return (
+            <g key={c.id} onClick={(e) => { e.stopPropagation(); setView(c.id); setSel({ kind: 'camera', id: c.id }) }} style={{ cursor: 'pointer' }}>
+              <polygon points={`${px},${py} ${px + Math.cos(a1) * L},${py + Math.sin(a1) * L} ${px + Math.cos(a2) * L},${py + Math.sin(a2) * L}`} fill={on ? 'rgba(124,140,255,.32)' : 'rgba(255,196,90,.14)'} stroke={on ? '#8c9aff' : 'rgba(255,196,90,.35)'} strokeWidth="1" />
+              <circle cx={px} cy={py} r={onSide ? 5.2 : 4.2} fill={onSide ? '#8c9aff' : '#f5b84c'} stroke="#15161b" strokeWidth="1.5" />
+              <text x={px + 7} y={py + 3.5} fontSize="8.5" fill="#d7dcff">{(c.name || '机位').slice(0, 5)}</text>
+            </g>
+          )
+        })}
+        {curObjs.filter(o => o.kind !== 'prop').map(o => {
+          const px = mx(Number(o.pos?.[0]) || 0), py = mz(Number(o.pos?.[2]) || 0)
+          const r = (Number(o.rotY) || 0) * D3_RAD
+          const fx = Math.sin(r), fz = Math.cos(r)
+          const on = sel && sel.kind === 'object' && sel.id === o.id
+          return (
+            <g key={o.id} onClick={(e) => { e.stopPropagation(); setSel({ kind: 'object', id: o.id }) }} style={{ cursor: 'pointer' }}>
+              <line x1={px} y1={py} x2={px + fx * 11} y2={py + fz * 11} stroke="#ffffff" strokeWidth="2" strokeLinecap="round" />
+              <circle cx={px} cy={py} r={on ? 6.8 : 5.4} fill={o.color || '#6c8cff'} stroke={on ? '#ffffff' : 'rgba(0,0,0,.5)'} strokeWidth={on ? 2 : 1.2} />
+              <text x={px - 11} y={py - 9} fontSize="8.5" fill="rgba(255,255,255,.78)">{(o.name || '角色').slice(0, 4)}</text>
+            </g>
+          )
+        })}
+      </svg>
+    )
+  }
 
   return (
     <div className="cxe-d3wrap" onMouseDown={e => e.stopPropagation()}>
-      <div className="cxe-d3-top">
+      {/* 顶栏：大白话功能，一键直达 */}
+      <div className="cxe-d3-top" style={{ height: 52 }}>
         <button className="cxe-d3-close" title="返回画布（自动保存）" onClick={onClose}>‹</button>
-        <b className="cxe-d3-title">◈ 3D导演台</b><span className="cxe-d3-beta">Beta</span>
-        <div className="cxe-d3-seg">
-          <button className={mode === 'static' ? 'on' : ''} onClick={() => setMode('static')}>静态预演</button>
-          <button className={mode === 'dynamic' ? 'on' : ''} onClick={() => setMode('dynamic')}>动态预演</button>
+        <b className="cxe-d3-title">◈ 3D导演台</b>
+        <span className="cxe-d3x-sub">三步出镜头：摆角色 → 选景别机位 → 出分镜</span>
+        <div className="cxe-d3-seg" style={{ marginLeft: 16 }}>
+          <button className={mode === 'static' ? 'on' : ''} onClick={() => setMode('static')}>单镜头摆拍</button>
+          <button className={mode === 'dynamic' ? 'on' : ''} onClick={() => { setMode('dynamic'); setView('director') }} title="自动在所有机位之间平滑切换预览">▶ 多机位连播</button>
         </div>
-        <button className={'cxe-d3-btn' + (split ? ' on' : '')} title="左：导演视角 / 右：当前机位" onClick={() => setSplit(v => !v)}>分屏预览 ↗</button>
+        <button className={'cxe-d3-btn' + (split ? ' on' : '')} title="左边看导演视角，右边看当前机位取景" onClick={() => { setSplit(v => !v); setView(v => v === 'director' ? (curCams[0]?.id || 'director') : v) }}>双机位对比</button>
         <span className="cxe-gp-spacer" />
-        <select className="cxe-d3-sel" value={aspect} onChange={e => setAspect(e.target.value)} title="输出镜头画幅">
-          {['16:9', '9:16', '1:1'].map(a => <option key={a} value={a}>{aspectLabel[a]}</option>)}
+        <button className="cxe-d3-btn" disabled={!histRef.current.length} onClick={undo} title="撤销上一步（Ctrl+Z）">↩ 撤销</button>
+        <select className="cxe-d3-sel" value={aspect} onChange={e => setAspect(e.target.value)} title="镜头画幅比例（取景框内即为最终输出画面）">
+          <option value="16:9">横屏 16:9</option>
+          <option value="9:16">竖屏 9:16</option>
+          <option value="1:1">方图 1:1</option>
         </select>
-        <button className="cxe-d3-btn pri" disabled={busy} onClick={doOutput} title={mode === 'dynamic' ? '按每个机位各输出一张图片节点到画布' : '输出当前机位 / 选中机位的画面到画布'}>{busy ? '输出中…' : (mode === 'dynamic' ? '输出全部机位' : '输出镜头')}</button>
-        <button className="cxe-d3-btn" onClick={onClose}>保存并返回</button>
+        <label className="cxe-d3-btn" style={{ display: 'flex', alignItems: 'center', gap: 5, cursor: 'pointer', userSelect: 'none' }} title="勾选后只把 3D 参考截图放到画布；不勾会同时生成带提示词与参考图连线的视频镜头节点">
+          <input type="checkbox" checked={onlyImage} onChange={e => setOnlyImage(e.target.checked)} style={{ margin: 0 }} /> 只出参考图
+        </label>
+        <button className="cxe-d3-btn pri" disabled={busy} onClick={() => doOutput()} title="把当前机位渲染成图并输出到画布，自动配好镜头提示词与参考图连线">{busy ? '输出中…' : (mode === 'dynamic' ? '输出全部机位' : '出镜头到画布')}</button>
+        <button className="cxe-d3-btn" disabled={busy} title="一次性把每个机位各输出一套镜头到画布" onClick={() => doOutput({ allCams: true })}>全部机位</button>
+        <button className="cxe-d3-btn" onClick={onClose}>保存返回</button>
       </div>
+
       <div className="cxe-d3-main">
-        <div className="cxe-d3-tool">
-          <button title="添加角色" onClick={() => addObject('character')}><span>◎</span><em>角色</em></button>
-          <div className="cxe-d3-tpopwrap">
-            <button title="添加道具" className={propOpen ? 'on' : ''} onClick={() => { setPropOpen(v => !v); setSrcOpen(false); setModelsOpen(false); setTplOpen(false) }}><span>▣</span><em>道具</em></button>
-            {propOpen && (
-              <div className="cxe-d3-pop wide">
-                {PROP_GROUPS.map(([g, arr]) => (
-                  <div key={g} className="cxe-d3-lib-g">
-                    <div className="cxe-d3-lib-t">{g}</div>
-                    <div className="cxe-d3-libgrid">{arr.map(k => { const lb = (PROP_MODELS.find(p => p[0] === k) || ['', k])[1]; return <button key={k} onClick={() => { addObject('prop', k); setPropOpen(false) }}>{lb}</button> })}</div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-          <div className="cxe-d3-tpopwrap">
-            <button title="模型库 / 上传 GLB 模型" className={modelsOpen ? 'on' : ''} onClick={() => { setModelsOpen(v => !v); setPropOpen(false); setSrcOpen(false); setTplOpen(false) }}><span>◈</span><em>模型</em></button>
-            {modelsOpen && (
-              <div className="cxe-d3-pop wide">
-                <button className="cxe-d3-srcup" onClick={() => modelFileRef.current && modelFileRef.current.click()}>⇪ 上传 GLB / GLTF 模型（可带骨骼动画）</button>
-                <div className="cxe-d3-lib-t">内置模型库（{PROP_MODELS.length}）</div>
-                <div className="cxe-d3-libgrid">
-                  {PROP_MODELS.map(([k, lb]) => <button key={k} onClick={() => { addObject('prop', k); setModelsOpen(false) }}>{lb}</button>)}
-                </div>
-                {recentModels.length > 0 && <div className="cxe-d3-lib-t">最近上传的模型</div>}
-                {recentModels.map((m, i) => <button key={i} className="cxe-d3-recent" title={m.url} onClick={() => addModel(m)}><i>◈</i>{m.name}</button>)}
-              </div>
-            )}
-          </div>
-          <div className="cxe-d3-tpopwrap">
-            <button title="添加图片立牌（画布图片 / 上传）" className={srcOpen ? 'on' : ''} onClick={() => { setSrcOpen(v => !v); setPropOpen(false); setModelsOpen(false); setTplOpen(false) }}><span>▧</span><em>图片</em></button>
-            {srcOpen && (
-              <div className="cxe-d3-pop wide">
-                {(sources || []).length ? <div className="cxe-d3-srcgrid">{(sources || []).map((s, i) => <button key={i} title={s.name} onClick={() => addBillboard(s)}><img src={s.url} alt="" /></button>)}</div> : <div className="cxe-d3-srcempty">画布里还没有图片，可先上传：</div>}
-                <button className="cxe-d3-srcup" onClick={() => fileRef.current && fileRef.current.click()}>⇪ 上传本地图片</button>
-              </div>
-            )}
-          </div>
-          <div className="cxe-d3-tpopwrap">
-            <button title="场景模板（一键搭好场景与机位）" className={tplOpen ? 'on' : ''} onClick={() => { setTplOpen(v => !v); setPropOpen(false); setSrcOpen(false); setModelsOpen(false) }}><span>▤</span><em>模板</em></button>
-            {tplOpen && (
-              <div className="cxe-d3-pop">
-                {SCENE_TEMPLATES.map(([k, lb]) => <button key={k} onClick={() => applyTemplate(k)}>{lb}</button>)}
-              </div>
-            )}
-          </div>
-          <button title="在导演视角处添加机位" onClick={() => addCamera()}><span>◉</span><em>机位</em></button>
-          <div className="cxe-d3-tsep" />
-          <button title="重置导演视角" onClick={() => { const E = engineRef.current; if (E) E.resetView() }}><span>⟲</span><em>视角</em></button>
-          <button title="删除选中对象 / 机位" onClick={delSel}><span>✕</span><em>删除</em></button>
-          <button title="导演视角操作说明" onClick={() => setHelp(v => !v)}><span>?</span><em>帮助</em></button>
-          <input ref={fileRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={e => {
-            const f = e.target.files && e.target.files[0]; if (!f) return
-            const fr = new FileReader(); fr.onload = () => { addBillboard({ url: String(fr.result || ''), name: f.name }); }; fr.readAsDataURL(f)
-            e.target.value = ''
-          }} />
-          <input ref={modelFileRef} type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" style={{ display: 'none' }} onChange={e => {
-            const f = e.target.files && e.target.files[0]; if (f) uploadModel(f)
-            e.target.value = ''
-          }} />
-        </div>
-        <div className="cxe-d3-view">
-          <div className="cxe-d3-mount" ref={mountRef} />
-          <div className="cxe-d3-cams">
-            <button className={view === 'director' ? 'on' : ''} onClick={() => { setView('director'); setSel(null) }} title="导演视角（WASD 移动 / IJKL 旋转 / 拖拽环绕 / 滚轮缩放）">G 导演视角</button>
-            {curCams.map((c, i) => <button key={c.id} className={view === c.id && mode === 'static' ? 'on' : ''} onClick={() => { setView(c.id); setSel({ kind: 'camera', id: c.id }); setTab('prop') }} title={c.name + ' · 点击查看该机位画面'}>{i} {c.name}</button>)}
-            <button className="add" onClick={() => addCamera()} title="在导演视角处添加机位">＋</button>
-          </div>
-          {mode === 'dynamic' && <div className="cxe-d3-dyn">动态预演：{curCams.map(c => c.name).join(' → ')}{curCams.length > 1 ? ' → ' + (curCams[0] ? curCams[0].name : '') : ''}</div>}
-          {split && <div className="cxe-d3-splithint"><span>导演视角</span><span>机位画面</span></div>}
-          {help && (
-            <div className="cxe-d3-help">
-              <div className="cxe-d3-help-h"><b>导演视角操作</b><button onClick={() => setHelp(false)}>×</button></div>
-              <div className="cxe-d3-help-g">
-                <span>W 前进 · S 后退 · A 左移 · D 右移 · Q 下降 · E 上升</span>
-                <span>I 上转 · K 下转 · J 左转 · L 右转 · Shift 加速</span>
-                <span>鼠标拖拽空白 / 地面：环绕视角；滚轮：推拉距离；点击对象选中，拖拽可在地面移动</span>
-              </div>
+        {/* 左栏：俯视站位图 + 三步骤引导 */}
+        <div className="d3x-left">
+          <div className="d3x-mapbox">
+            <div className="d3x-map-h">
+              <span><b>俯视站位图</b> · 蓝紫圆点=机位，白线=角色朝向</span>
+              <button onClick={() => { const E = engineRef.current; if (E) E.resetView(); setView('director') }} title="回到默认全景视角">复位视角</button>
             </div>
-          )}
-          <div className="cxe-d3-agent">
-            <input value={agent} onChange={e => setAgent(e.target.value)} placeholder="描述场景、角色走位和运镜，Agent 帮你搭建，例如：雨夜街头，两个角色面对面，加三个机位环绕"
-              onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); runAgent() } }} />
-            <button className={'ag-send ag-send-round ag-d3-send ' + (agent.trim() ? 'is-ready' : 'is-off')} disabled={!agent.trim()} onClick={runAgent} title="按描述搭建场景"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" className="ag-svg"><path d="M12 19V5"/><path d="M5.5 11.5 12 5l6.5 6.5"/></svg></button>
+            {renderMiniMap()}
           </div>
-          {status && <div className="cxe-d3-status">{status}</div>}
-        </div>
-        <div className="cxe-d3-side">
-          <div className="cxe-d3-tabs">
-            <button className={tab === 'obj' ? 'on' : ''} onClick={() => setTab('obj')}>▤ 对象</button>
-            <button className={tab === 'prop' ? 'on' : ''} onClick={() => setTab('prop')}>⚙ 属性</button>
+          <div className="d3x-steps">
+            <button className={lTab === 'scene' ? 'on' : ''} onClick={() => setLTab('scene')}>① 摆角色道具</button>
+            <button className={lTab === 'camera' ? 'on' : ''} onClick={() => setLTab('camera')}>② 选镜头构图</button>
+            <button className={lTab === 'light' ? 'on' : ''} onClick={() => setLTab('light')}>③ 灯光氛围</button>
           </div>
-          {tab === 'obj' && (
-            <div className="cxe-d3-pane">
-              <div className="cxe-d3-search"><input placeholder="搜索对象" value={q} onChange={e => setQ(e.target.value)} /></div>
-              <div className="cxe-d3-sec"><span>▾ 机位</span><em>{visCams.length}</em></div>
-              {visCams.map(c => (
-                <div key={c.id} className={'cxe-d3-row' + (sel && sel.kind === 'camera' && sel.id === c.id ? ' on' : '')} onClick={() => { setSel({ kind: 'camera', id: c.id }); setView(c.id); setTab('prop') }}>
-                  <i>◉</i><span>{c.name}</span><em>fov {c.fov || 35}</em>
+
+          {lTab === 'scene' && (
+            <div className="d3x-pane">
+              <div className="d3x-card">
+                <div className="d3x-sec-t"><span>一句话搭景 <em>新手最省心</em></span></div>
+                <textarea className="d3x-agent-ta" value={agent} onChange={e => setAgent(e.target.value)} placeholder="直接说人话，例如：雨夜街头，两人面对面，来一个过肩特写"
+                  onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); runAgent() } }} />
+                <button className="d3x-btn pri block" disabled={!agent.trim()} onClick={runAgent}>✦ 按描述帮我搭好</button>
+                <div className="d3x-chip-row">
+                  {['两人面对面，过肩特写', '单人逆光特写，夜景冷调', '雨夜街头两人对峙加中景', '森林全身全景'].map(ex => (
+                    <button key={ex} className="d3x-chip" onClick={() => { setAgent(ex); setTimeout(() => {}, 0) }}>{ex}</button>
+                  ))}
+                </div>
+                <div className="d3x-tip">点上面示例只是填入文字，再点「帮我搭好」即可执行。</div>
+              </div>
+
+              <div className="d3x-sec-t"><span>经典场景一键开拍 <em>带机位</em></span></div>
+              <div className="d3x-tpl-grid" style={{ marginBottom: 14 }}>
+                <button className="d3x-tpl" onClick={() => applyQuickTemplate('solo')}><b>◎ 单人质感人像</b><span>主角站位 + 特写/中景</span></button>
+                <button className="d3x-tpl" onClick={() => applyQuickTemplate('duo')}><b>◎ 双人对话</b><span>面对面坐 + 过肩/双机位</span></button>
+                <button className="d3x-tpl" onClick={() => applyQuickTemplate('confront')}><b>◎ 夜戏冲突对峙</b><span>冷暖灯光 + 低机位仰拍</span></button>
+                <button className="d3x-tpl" onClick={() => applyQuickTemplate('chase')}><b>◎ 林间追逐动作</b><span>奔跑动作 + 侧面跟拍</span></button>
+              </div>
+
+              <div className="d3x-sec-t"><span>添加角色 <em>不同颜色方便区分</em></span></div>
+              <div className="d3x-row" style={{ marginBottom: 6 }}>
+                <button className="d3x-btn on" onClick={() => addObject('character')}>＋ 加一个角色</button>
+                <span style={{ fontSize: 11, color: 'rgba(255,255,255,.45)' }}>添加后在画面里直接拖拽移动</span>
+              </div>
+              <div className="d3x-row" style={{ marginBottom: 12 }}>
+                <span style={{ fontSize: 11, color: 'rgba(255,255,255,.5)' }}>快速加：</span>
+                                {D3_CHAR_COLORS.slice(0, 4).map(([c, lb]) => <button key={c} className="d3x-chip" style={{ borderColor: c }} onClick={() => {
+                  const n = curObjs.filter(x => x.kind === 'character').length
+                  const o = { id: uid('o'), kind: 'character', name: lb.replace(/蓝|红$/, '') + ' ' + (n + 1), pos: [+((n % 3 - 1) * 1.2).toFixed(1), 0, +(Math.floor(n / 3) * -1).toFixed(1)], rotY: 0, scale: 1, color: c, anim: 'idle' }
+                  update(s => ({ ...s, objects: [...(s.objects || []), o] })); setSel({ kind: 'object', id: o.id }); setStatus('已添加角色：' + o.name)
+                }}>{lb}</button>)}
+              </div>
+
+              <div className="d3x-sec-t"><span>把真人图放进场景当立牌 <em>辅助构图</em></span></div>
+              <div className="d3x-row" style={{ marginBottom: 8 }}>
+                <button className="d3x-btn" onClick={() => { setSrcOpen(v => !v); setPropOpen(false); setModelsOpen(false) }}>{srcOpen ? '收起画布图片' : '选画布里的图片'}</button>
+                <button className="d3x-btn" onClick={() => fileRef.current && fileRef.current.click()}>⇪ 上传本地图片</button>
+              </div>
+              {srcOpen && ((sources || []).length ? <div className="cxe-d3-srcgrid" style={{ marginBottom: 12 }}>{(sources || []).map((s, i) => <button key={i} title={s.name} onClick={() => addBillboard(s)}><img src={s.url} alt="" /></button>)}</div> : <div className="d3x-tip">画布里还没有图片，可点上方上传本地图片。</div>)}
+
+              <div className="d3x-sec-t">
+                <span>添加道具布景</span>
+                <small onClick={() => setPropOpen(v => !v)}>{propOpen ? '收起分组' : '全部分类'}</small>
+              </div>
+              <input className="d3x-obj-in" style={{ marginBottom: 8 }} placeholder="搜索道具，如 桌 / 树 / 车" value={q} onChange={e => setQ(e.target.value)} />
+              {(propOpen ? PROP_GROUPS.map(([g, arr]) => ({ g, arr })) : [{ g: '', arr: filteredProps.map(p => p[0]) }]).map(grp => (
+                <div key={grp.g || 'all'} style={{ marginBottom: 8 }}>
+                  {grp.g && <div className="d3x-tip" style={{ margin: '4px 0 5px' }}>{grp.g}</div>}
+                  <div className="cxe-d3-libgrid">
+                    {grp.arr.map(k => { const lb = (PROP_MODELS.find(p => p[0] === k) || ['', k])[1]; return <button key={k} onClick={() => addObject('prop', k)}>{lb}</button> })}
+                  </div>
                 </div>
               ))}
-              <div className="cxe-d3-addrow">
-                <button onClick={() => addCamera()}>＋ 在导演视角处添加机位</button>
+
+              <div className="d3x-sec-t" style={{ marginTop: 10 }}><span>3D 模型（GLB，可带动画）</span><small onClick={() => modelFileRef.current && modelFileRef.current.click()}>上传</small></div>
+              <div className="d3x-row">
+                <button className="d3x-btn" onClick={() => modelFileRef.current && modelFileRef.current.click()}>⇪ 上传模型</button>
               </div>
-              <div className="cxe-d3-sec"><span>▾ 对象</span><em>{visObjs.length}</em></div>
-              {visObjs.length ? visObjs.map(o => (
-                <div key={o.id} className={'cxe-d3-row' + (sel && sel.kind === 'object' && sel.id === o.id ? ' on' : '')} onClick={() => { setSel({ kind: 'object', id: o.id }); setTab('prop'); const E = engineRef.current; if (E) E.focusObject(o.id) }}>
-                  <i>{o.kind === 'character' ? '◎' : o.kind === 'billboard' ? '▧' : o.kind === 'model' ? '◈' : '▣'}</i><span>{o.name}</span><em>{o.kind === 'prop' ? (PROP_MODELS.find(p => p[0] === o.model) || ['', '道具'])[1] : (o.kind === 'character' ? '角色' : o.kind === 'model' ? '模型' : '图片')}</em>
-                </div>
-              )) : <div className="cxe-d3-empty">还没有对象。用左侧「角色 / 道具 / 图片」添加，或在下方输入描述让 Agent 搭建。</div>}
+              {recentModels.length > 0 && <div style={{ marginTop: 7 }}>{recentModels.slice(0, 4).map((m, i) => <button key={i} className="cxe-d3-recent" style={{ width: '100%', marginBottom: 4 }} title={m.url} onClick={() => addModel(m)}><i>◈</i>{m.name}</button>)}</div>}
+
+              <input ref={fileRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={e => {
+                const f = e.target.files && e.target.files[0]; if (!f) return
+                const fr = new FileReader(); fr.onload = () => { addBillboard({ url: String(fr.result || ''), name: f.name }); }; fr.readAsDataURL(f)
+                e.target.value = ''
+              }} />
+              <input ref={modelFileRef} type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" style={{ display: 'none' }} onChange={e => {
+                const f = e.target.files && e.target.files[0]; if (f) uploadModel(f)
+                e.target.value = ''
+              }} />
             </div>
           )}
-          {tab === 'prop' && (
-            <div className="cxe-d3-pane">
-              {selObj && (
-                <>
-                  <div className="cxe-d3-sec"><span>选中对象 · {selObj.name}</span></div>
-                  <label className="cxe-d3-f"><span>位置 X / Y / Z</span><div className="cxe-d3-xyz">
-                    <input type="number" step="0.1" value={Number(selObj.pos?.[0]) || 0} onChange={e => patchPos(0, Number(e.target.value))} />
-                    <input type="number" step="0.1" value={Number(selObj.pos?.[1]) || 0} onChange={e => patchPos(1, Number(e.target.value))} />
-                    <input type="number" step="0.1" value={Number(selObj.pos?.[2]) || 0} onChange={e => patchPos(2, Number(e.target.value))} />
-                  </div></label>
-                  <label className="cxe-d3-f"><span>旋转 Y（度）<em>{Math.round(Number(selObj.rotY) || 0)}</em></span><input type="range" min="0" max="360" value={Number(selObj.rotY) || 0} onChange={e => patchSel({ rotY: Number(e.target.value) })} /></label>
-                  <label className="cxe-d3-f"><span>缩放<em>{(Number(selObj.scale) || 1).toFixed(2)}×</em></span><input type="range" min="0.3" max="3" step="0.05" value={Number(selObj.scale) || 1} onChange={e => patchSel({ scale: Number(e.target.value) })} /></label>
-                  {selObj.kind === 'character' && <label className="cxe-d3-f"><span>动作</span><select value={selObj.anim || 'idle'} onChange={e => patchSel({ anim: e.target.value })}>{CHAR_ANIMS.map(([k, lb]) => <option key={k} value={k}>{lb}</option>)}</select></label>}
-                  {selObj.kind === 'model' && (
-                    <label className="cxe-d3-f"><span>骨骼动画 / 动作</span>
-                      <select value={selObj.anim || ''} onChange={e => patchSel({ anim: e.target.value })}>
-                        <option value="">{(glbAnims[selObj.id] || []).length ? '默认动画' : '无动画（或加载中…）'}</option>
-                        {(glbAnims[selObj.id] || []).map(nm => <option key={nm} value={nm}>{nm}</option>)}
-                      </select>
-                    </label>
-                  )}
-                  {selObj.kind !== 'billboard' && <label className="cxe-d3-f"><span>颜色</span><input type="color" value={selObj.color || '#9aa4b2'} onChange={e => patchSel({ color: e.target.value })} /></label>}
-                  {selObj.kind === 'prop' && <label className="cxe-d3-f"><span>造型</span><select value={selObj.model || 'box'} onChange={e => patchSel({ model: e.target.value })}>{PROP_MODELS.map(([k, lb]) => <option key={k} value={k}>{lb}</option>)}</select></label>}
-                  <div className="cxe-d3-btns2"><button onClick={dupSel}>⧉ 复制对象</button><button className="cxe-d3-danger" onClick={delSel}>删除</button></div>
-                </>
-              )}
-              {selCam && (
-                <>
-                  <div className="cxe-d3-sec"><span>选中机位 · {selCam.name}</span></div>
-                  <label className="cxe-d3-f"><span>名称</span><input type="text" value={selCam.name || ''} onChange={e => patchSel({ name: e.target.value })} /></label>
-                  <label className="cxe-d3-f"><span>机位位置 X / Y / Z</span><div className="cxe-d3-xyz">
-                    <input type="number" step="0.1" value={Number(selCam.pos?.[0]) || 0} onChange={e => patchPos(0, Number(e.target.value))} />
-                    <input type="number" step="0.1" value={Number(selCam.pos?.[1]) || 0} onChange={e => patchPos(1, Number(e.target.value))} />
-                    <input type="number" step="0.1" value={Number(selCam.pos?.[2]) || 0} onChange={e => patchPos(2, Number(e.target.value))} />
-                  </div></label>
-                  <label className="cxe-d3-f"><span>看点目标 X / Y / Z</span><div className="cxe-d3-xyz">
-                    <input type="number" step="0.1" value={Number(selCam.target?.[0]) || 0} onChange={e => patchTarget(0, Number(e.target.value))} />
-                    <input type="number" step="0.1" value={Number(selCam.target?.[1]) || 0} onChange={e => patchTarget(1, Number(e.target.value))} />
-                    <input type="number" step="0.1" value={Number(selCam.target?.[2]) || 0} onChange={e => patchTarget(2, Number(e.target.value))} />
-                  </div></label>
-                  <label className="cxe-d3-f"><span>焦段 FOV（视角）<em>{Number(selCam.fov) || 35}°</em></span><input type="range" min="16" max="80" value={Number(selCam.fov) || 35} onChange={e => patchSel({ fov: Number(e.target.value) })} /></label>
-                  <div className="cxe-d3-btns2">
-                    <button onClick={() => setView(selCam.id)}>查看该机位</button>
-                    <button onClick={() => { const E = engineRef.current; if (E) { E.setOrbitFromCamera(selCam); setView('director') } }} title="把导演视角移到该机位">导演视角对齐</button>
-                  </div>
-                  <div className="cxe-d3-btns2"><button onClick={dupSel}>⧉ 复制机位</button><button className="cxe-d3-danger" onClick={delSel}>删除</button></div>
-                </>
-              )}
-              {!selObj && !selCam && <div className="cxe-d3-empty">在左侧 3D 画面或「对象」列表里选择一个角色 / 道具 / 机位来调整属性。</div>}
-              <div className="cxe-d3-env">
-                <div className="cxe-d3-sec"><span>▾ 环境与灯光</span></div>
-                <label className="cxe-d3-f"><span>环境预设</span>
-                  <select value={sc.env || 'studio'} onChange={e => applyPreset(e.target.value)}>
-                    {Object.keys(D3_ENV_PRESETS).map(k => <option key={k} value={k}>{D3_ENV_PRESETS[k].label}</option>)}
-                  </select>
-                </label>
-                <div className="cxe-d3-two">
-                  <label className="cxe-d3-f"><span>背景颜色</span><input type="color" value={sc.bg || '#171717'} onChange={e => update({ bg: e.target.value })} /></label>
-                  <label className="cxe-d3-f"><span>地面颜色</span><input type="color" value={sc.ground || '#242424'} onChange={e => update({ ground: e.target.value })} /></label>
-                </div>
-                <label className="cxe-d3-f row"><span>显示地面</span><input type="checkbox" checked={sc.showGround !== false} onChange={e => update({ showGround: e.target.checked })} /></label>
-                <label className="cxe-d3-f"><span>地面不透明度<em>{Number(sc.groundOpacity) || 0}%</em></span><input type="range" min="0" max="100" value={Number(sc.groundOpacity) || 0} onChange={e => update({ groundOpacity: Number(e.target.value) })} /></label>
-                <label className="cxe-d3-f"><span>曝光<em>{Number(sc.exposure || 1).toFixed(2)}</em></span><input type="range" min="0.4" max="2.2" step="0.01" value={Number(sc.exposure) || 1} onChange={e => update({ exposure: Number(e.target.value) })} /></label>
-                <label className="cxe-d3-f row"><span>显示网格</span><input type="checkbox" checked={sc.showGrid !== false} onChange={e => update({ showGrid: e.target.checked })} /></label>
-                <div className="cxe-d3-lights">
-                  <div className="cxe-d3-lt">主光</div>
-                  <div className="cxe-d3-two">
-                    <label className="cxe-d3-f"><span>灯光颜色</span><input type="color" value={sc.key?.color || '#ffffff'} onChange={e => update(s => ({ ...s, key: { ...(s.key || {}), color: e.target.value } }))} /></label>
-                    <label className="cxe-d3-f"><span>强度<em>{Number(sc.key?.intensity || 0).toFixed(1)}</em></span><input type="range" min="0" max="8" step="0.1" value={Number(sc.key?.intensity) || 0} onChange={e => update(s => ({ ...s, key: { ...(s.key || {}), intensity: Number(e.target.value) } }))} /></label>
-                  </div>
-                  <div className="cxe-d3-two">
-                    <label className="cxe-d3-f"><span>水平角度<em>{Number(sc.key?.az) || 0}°</em></span><input type="range" min="-180" max="180" value={Number(sc.key?.az) || 0} onChange={e => update(s => ({ ...s, key: { ...(s.key || {}), az: Number(e.target.value) } }))} /></label>
-                    <label className="cxe-d3-f"><span>仰角<em>{Number(sc.key?.el) || 0}°</em></span><input type="range" min="5" max="90" value={Number(sc.key?.el) || 45} onChange={e => update(s => ({ ...s, key: { ...(s.key || {}), el: Number(e.target.value) } }))} /></label>
-                  </div>
-                  <label className="cxe-d3-f row"><span>阴影</span><input type="checkbox" checked={sc.key?.castShadow !== false} onChange={e => update(s => ({ ...s, key: { ...(s.key || {}), castShadow: e.target.checked } }))} /></label>
-                </div>
-                <div className="cxe-d3-lights">
-                  <div className="cxe-d3-lt">补光</div>
-                  <div className="cxe-d3-two">
-                    <label className="cxe-d3-f"><span>灯光颜色</span><input type="color" value={sc.fill?.color || '#ffffff'} onChange={e => update(s => ({ ...s, fill: { ...(s.fill || {}), color: e.target.value } }))} /></label>
-                    <label className="cxe-d3-f"><span>强度<em>{Number(sc.fill?.intensity || 0).toFixed(1)}</em></span><input type="range" min="0" max="6" step="0.1" value={Number(sc.fill?.intensity) || 0} onChange={e => update(s => ({ ...s, fill: { ...(s.fill || {}), intensity: Number(e.target.value) } }))} /></label>
-                  </div>
-                </div>
-                <div className="cxe-d3-lights">
-                  <div className="cxe-d3-lt">轮廓光</div>
-                  <div className="cxe-d3-two">
-                    <label className="cxe-d3-f"><span>灯光颜色</span><input type="color" value={sc.rim?.color || '#ffffff'} onChange={e => update(s => ({ ...s, rim: { ...(s.rim || {}), color: e.target.value } }))} /></label>
-                    <label className="cxe-d3-f"><span>强度<em>{Number(sc.rim?.intensity || 0).toFixed(1)}</em></span><input type="range" min="0" max="6" step="0.1" value={Number(sc.rim?.intensity) || 0} onChange={e => update(s => ({ ...s, rim: { ...(s.rim || {}), intensity: Number(e.target.value) } }))} /></label>
-                  </div>
-                </div>
+
+          {lTab === 'camera' && (
+            <div className="d3x-pane">
+              <div className="d3x-card">
+                <div className="d3x-sec-t"><span>当前操控镜头</span><small onClick={() => editCam && addCamera()}>＋ 新机位</small></div>
+                <select className="d3x-sel" value={editCam ? editCam.id : ''} onChange={e => { setView(e.target.value); setSel({ kind: 'camera', id: e.target.value }) }}>
+                  {!editCam && <option value="">暂无机位</option>}
+                  {curCams.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+                <div className="d3x-fld-l"><span>拍摄主体（镜头围着谁转）</span></div>
+                <select className="d3x-sel" value={subjId} onChange={e => setSubjId(e.target.value)}>
+                  <option value="">自动选主要角色</option>
+                  {charsForSubj.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+                </select>
+              </div>
+
+              <div className="d3x-sec-t"><span>景别（人物在画面里多大）</span><em style={{ fontStyle: 'normal', fontSize: 11, color: '#9fb0ff' }}>当前画面：{shotInfo ? shotInfo.shotZh : '-'}</em></div>
+              <div className="d3x-grid6" style={{ marginBottom: 12 }}>
+                {D3_SHOT_SIZES.map(([k, lb, sub]) => <button key={k} className={'d3x-cell' + (sizeKeyUi === k ? ' on' : '')} onClick={() => applyCamShot(k, angleKeyUi)}><b>{lb}</b><span>{sub}</span></button>)}
+              </div>
+
+              <div className="d3x-sec-t"><span>机位角度（从哪个方向拍）</span></div>
+              <div className="d3x-grid6" style={{ marginBottom: 12 }}>
+                {D3_ANGLE_PRESETS.map(([k, lb, sub]) => <button key={k} className={'d3x-cell' + (angleKeyUi === k ? ' on' : '')} onClick={() => applyCamShot(sizeKeyUi, k)}><b style={{ fontSize: 12 }}>{lb}</b><span>{sub}</span></button>)}
+              </div>
+
+              <div className="d3x-sec-t"><span>镜头焦段（透视与压缩感）</span><em style={{ fontStyle: 'normal', fontSize: 11, color: '#9fb0ff' }}>等效约 {D3_FOV_MM(editCam?.fov)}mm</em></div>
+              <div className="d3x-lens-row">
+                {D3_LENS_PRESETS.map(([k, lb, fov, sub]) => <button key={k} className={'d3x-lens' + (Math.abs((editCam?.fov || 35) - fov) < 4 ? ' on' : '')} onClick={() => changeFovKeepSize(fov)}><b>{lb} · {D3_FOV_MM(fov)}mm</b><span>{sub}</span></button>)}
+              </div>
+              <input className="d3x-range" type="range" min="16" max="78" value={Number(editCam?.fov) || 35} onChange={e => changeFovKeepSize(Number(e.target.value))} />
+              <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, color: 'rgba(255,255,255,.65)', marginTop: 5, cursor: 'pointer' }}>
+                <input type="checkbox" checked={keepSizeOnZoom} onChange={e => setKeepSizeOnZoom(e.target.checked)} /> 变焦时保持人物大小不变（只改背景压缩感）
+              </label>
+
+              <div className="d3x-row" style={{ marginTop: 10, marginBottom: 14 }}>
+                <button className="d3x-btn" onClick={aimAtSubject} title="把镜头看点移回主角身上">◎ 镜头对准主角</button>
+                <button className="d3x-btn" onClick={() => { const E = engineRef.current; if (E && editCam) { E.setOrbitFromCamera(editCam); setView('director') } }}>用导演视角微调</button>
+              </div>
+
+              <div className="d3x-sec-t"><span>机位列表 <em>{curCams.length} 个 · 连播按此顺序</em></span><small onClick={() => addCamera()}>＋ 把当前视角存为机位</small></div>
+              <div className="d3x-camlist">
+                {curCams.map((c, i) => {
+                  const info = d3AnalyzeShot(sc, c, aspect, '')
+                  const on = infoCam && infoCam.id === c.id
+                  return (
+                    <div key={c.id} className={'d3x-camcard' + (on ? ' on' : '')} onClick={() => { setView(c.id); setSel({ kind: 'camera', id: c.id }) }}>
+                      <div className="d3x-camcard-t"><b>{i + 1}. {c.name}</b><span>{info.shotZh}</span></div>
+                      <div className="d3x-camcard-m">{info.mm}mm · {info.heightZh}{c.runnable === false ? '' : ''}</div>
+                      <div className="d3x-row" style={{ marginTop: 6 }} onClick={e => e.stopPropagation()}>
+                        <button className="d3x-btn sm" onClick={() => { setView(c.id); setSel(null) }}>看画面</button>
+                        <button className="d3x-btn sm" onClick={() => {
+                          const nn = window.prompt('给这个机位起个好认的名字', c.name || '')
+                          if (nn && nn.trim()) update(s => ({ ...s, cameras: (s.cameras || []).map(x => x.id === c.id ? { ...x, name: nn.trim().slice(0, 20) } : x) }))
+                        }}>改名</button>
+                        <button className="d3x-btn sm" onClick={() => {
+                          const nc = { ...c, id: uid('c'), name: (c.name || '机位') + ' 副本', pos: [+(Number(c.pos?.[0]) || 0 + 1).toFixed(2), c.pos?.[1] || 2, c.pos?.[2] || 4] }
+                          const ncPos = [(Number(c.pos?.[0]) || 0) + 1.1, c.pos?.[1] || 2, c.pos?.[2] || 4].map(v => +Number(v).toFixed(2))
+                          update(s => ({ ...s, cameras: [...(s.cameras || []), { ...nc, pos: ncPos }] }))
+                          setView(nc.id)
+                        }}>复制</button>
+                        <button className="d3x-btn sm" disabled={curCams.length <= 1} onClick={() => {
+                          const rest = curCams.filter(x => x.id !== c.id)
+                          update(s => ({ ...s, cameras: (s.cameras || []).filter(x => x.id !== c.id), activeCam: rest[0] ? rest[0].id : s.activeCam }))
+                          if (view === c.id) setView('director')
+                          if (sel && sel.id === c.id) setSel(null)
+                        }}>删除</button>
+                      </div>
+                    </div>
+                  )
+                })}
               </div>
             </div>
+          )}
+
+          {lTab === 'light' && (
+            <div className="d3x-pane">
+              <div className="d3x-sec-t"><span>电影光效预设 <em>一键出质感</em></span></div>
+              <div className="d3x-light-grid" style={{ marginBottom: 14 }}>
+                {D3_LIGHT_STYLES.map(([k, lb, sub]) => <button key={k} className="d3x-light-card" onClick={() => applyLightStyle(k)}><b>{lb}</b><span>{sub}</span></button>)}
+              </div>
+
+              <div className="d3x-sec-t"><span>时间与背景</span></div>
+              <div className="d3x-grid6" style={{ marginBottom: 10 }}>
+                {Object.keys(D3_ENV_PRESETS).map(k => <button key={k} className={'d3x-cell' + (sc.env === k ? ' on' : '')} onClick={() => applyPreset(k)}><b style={{ fontSize: 12.5 }}>{D3_ENV_PRESETS[k].label}</b></button>)}
+              </div>
+              <div className="d3x-card">
+                <label className="cxe-d3-f row" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 6 }}><span>显示地面</span><input type="checkbox" checked={sc.showGround !== false} onChange={e => update({ showGround: e.target.checked })} /></label>
+                <label className="cxe-d3-f row" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}><span>显示网格线</span><input type="checkbox" checked={sc.showGrid !== false} onChange={e => update({ showGrid: e.target.checked })} /></label>
+                <div className="d3x-row" style={{ marginTop: 8 }}>
+                  <span style={{ fontSize: 11.5, color: 'rgba(255,255,255,.6)' }}>背景色</span>
+                  <div className="d3x-swatch"><input type="color" value={sc.bg || '#171717'} onChange={e => update({ bg: e.target.value }, true)} /></div>
+                  <span style={{ fontSize: 11.5, color: 'rgba(255,255,255,.6)', marginLeft: 8 }}>地面色</span>
+                  <div className="d3x-swatch"><input type="color" value={sc.ground || '#242424'} onChange={e => update({ ground: e.target.value }, true)} /></div>
+                </div>
+              </div>
+
+              <div className="d3x-sec-t"><span>整体明暗与主光强度</span></div>
+              <div className="d3x-card">
+                <div className="d3x-fld-l"><span>画面亮度（曝光）</span><b>{Number(sc.exposure || 1).toFixed(2)}</b></div>
+                <input className="d3x-range" type="range" min="0.4" max="2.2" step="0.02" value={Number(sc.exposure) || 1} onChange={e => update({ exposure: Number(e.target.value) }, true)} />
+                <div className="d3x-fld-l"><span>主光亮度</span><b>{Number(sc.key?.intensity || 0).toFixed(1)}</b></div>
+                <input className="d3x-range" type="range" min="0" max="8" step="0.1" value={Number(sc.key?.intensity) || 0} onChange={e => update(s => ({ ...s, key: { ...(s.key || {}), intensity: Number(e.target.value) } }), true)} />
+                <div className="d3x-row" style={{ marginTop: 8 }}>
+                  <span style={{ fontSize: 11.5, color: 'rgba(255,255,255,.6)' }}>主光颜色</span>
+                  <input type="color" value={sc.key?.color || '#ffffff'} onChange={e => update(s => ({ ...s, key: { ...(s.key || {}), color: e.target.value } }), true)} />
+                  <label style={{ fontSize: 11.5, color: 'rgba(255,255,255,.65)', marginLeft: 'auto', cursor: 'pointer' }}><input type="checkbox" checked={sc.key?.castShadow !== false} onChange={e => update(s => ({ ...s, key: { ...(s.key || {}), castShadow: e.target.checked } }))} /> 投影阴影</label>
+                </div>
+              </div>
+
+              <div className="d3x-sec-t"><span>专业参数微调</span><small onClick={() => setAdvLightOpen(v => !v)}>{advLightOpen ? '收起' : '展开高级项'}</small></div>
+              {advLightOpen && (
+                <div className="d3x-card">
+                  <div className="d3x-fld-l"><span>主光水平方位</span><b>{Number(sc.key?.az) || 0}°</b></div>
+                  <input className="d3x-range" type="range" min="-180" max="180" value={Number(sc.key?.az) || 0} onChange={e => update(s => ({ ...s, key: { ...(s.key || {}), az: Number(e.target.value) } }), true)} />
+                  <div className="d3x-fld-l"><span>主光仰角</span><b>{Number(sc.key?.el) || 45}°</b></div>
+                  <input className="d3x-range" type="range" min="5" max="90" value={Number(sc.key?.el) || 45} onChange={e => update(s => ({ ...s, key: { ...(s.key || {}), el: Number(e.target.value) } }), true)} />
+                  <div className="d3x-fld-l"><span>补光强度</span><b>{Number(sc.fill?.intensity || 0).toFixed(1)}</b></div>
+                  <input className="d3x-range" type="range" min="0" max="6" step="0.1" value={Number(sc.fill?.intensity) || 0} onChange={e => update(s => ({ ...s, fill: { ...(s.fill || {}), intensity: Number(e.target.value) } }), true)} />
+                  <div className="d3x-fld-l"><span>轮廓光强度</span><b>{Number(sc.rim?.intensity || 0).toFixed(1)}</b></div>
+                  <input className="d3x-range" type="range" min="0" max="6" step="0.1" value={Number(sc.rim?.intensity) || 0} onChange={e => update(s => ({ ...s, rim: { ...(s.rim || {}), intensity: Number(e.target.value) } }), true)} />
+                  <div className="d3x-fld-l"><span>地面不透明度</span><b>{Number(sc.groundOpacity) || 0}%</b></div>
+                  <input className="d3x-range" type="range" min="0" max="100" value={Number(sc.groundOpacity) || 0} onChange={e => update({ groundOpacity: Number(e.target.value) }, true)} />
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* 中间：3D 视口 + 取景框遮幅 + 底部视角切换胶囊 */}
+        <div className="cxe-d3-view">
+          <div className="cxe-d3-mount" ref={mountRef} />
+          <div className="d3x-view-ops">
+            <button className={view === 'director' ? 'on' : ''} onClick={() => { setView('director'); setSel(null) }}>自由导演视角</button>
+            {infoCam && view !== 'director' && <span style={{ fontSize: 11.5, color: '#c8d2ff', padding: '0 6px' }}>正在看：{infoCam.name}</span>}
+            <button onClick={() => setHelp(v => !v)} title="操作说明">? 操作说明</button>
+          </div>
+
+          {/* 机位取景框 DOM 覆盖层（与 WebGL scissor 精确对齐） */}
+          {view !== 'director' && mode !== 'dynamic' && !split && infoCam && (
+            <div className="d3x-frame-border" style={{ left: frameRect.x, top: frameRect.y, width: frameRect.w, height: frameRect.h }}>
+              {sc.showThirds !== false && (
+                <>
+                  <div className="d3x-frame-third-v" style={{ left: '33.33%' }} />
+                  <div className="d3x-frame-third-v" style={{ left: '66.66%' }} />
+                  <div className="d3x-frame-third-h" style={{ top: '33.33%' }} />
+                  <div className="d3x-frame-third-h" style={{ top: '66.66%' }} />
+                </>
+              )}
+              <div className="d3x-frame-tag">{infoCam.name} · {shotInfo?.shotZh} · {shotInfo?.mm}mm · 框内即出图画面</div>
+            </div>
+          )}
+          {split && mode !== 'dynamic' && <div className="cxe-d3-splithint"><span>左：导演视角参考</span><span>右：当前机位画面</span></div>}
+          {mode === 'dynamic' && <div className="cxe-d3-dyn">多机位连播中：{curCams.map(c => c.name).join(' → ')}</div>}
+
+          {help && (
+            <div className="cxe-d3-help" style={{ top: 54, bottom: 'auto', left: 12, right: 'auto', maxWidth: 340 }}>
+              <div className="cxe-d3-help-h"><b>三步做出电影镜头（超简单）</b><button onClick={() => setHelp(false)}>×</button></div>
+              <div className="cxe-d3-help-g" style={{ lineHeight: 1.75, fontSize: 12 }}>
+                <span>1. 左侧「摆角色道具」：点角色或模板，在画面里直接拖动小人站位；右上角小地图能一眼看清谁面朝谁。</span>
+                <span>2. 左侧「选镜头构图」：点一下「特写 / 中景」「正面 / 过肩拍」，镜头自动摆好，不需要算坐标！</span>
+                <span>3. 自由视角下：按住鼠标拖动旋转方向、滚轮拉远拉近、WASD 平移；点对象选中后在右侧面板改朝向和动作。</span>
+                <span>4. 点右上角「出镜头到画布」：自动在画布生成「构图参考图 + 写好提示词的镜头节点」，关掉导演台就能直接生成！</span>
+              </div>
+            </div>
+          )}
+
+          {/* 底部悬浮视角胶囊（编号从 1 开始，带景别名） */}
+          {mode !== 'dynamic' && (
+            <div className="cxe-d3-cams d3x-cams-bottom">
+              <button className={view === 'director' ? 'on' : ''} onClick={() => { setView('director'); setSel(null) }}>导演视角</button>
+              {curCams.map((c, i) => (
+                <button key={c.id} className={view === c.id ? 'on' : ''} onClick={() => { setView(c.id); setSel(null) }} title={c.name + '（点击查看该机位取景框）'}>{i + 1} · {c.name}</button>
+              ))}
+              <button className="add" onClick={() => addCamera()} title="把当前导演视角保存成机位">＋ 新机位</button>
+            </div>
+          )}
+          {status && <div className="d3x-status-pill" title={status}>{status}</div>}
+        </div>
+
+        {/* 右栏：选中对象时显示「人话属性」，否则显示「当前镜头提示词与构图自检」 */}
+        <div className="d3x-right">
+          {selObj ? (
+            <>
+              <div className="d3x-right-h"><span>正在调整：{selObj.name}</span><button className="d3x-btn sm" onClick={() => setSel(null)}>看镜头提示词</button></div>
+              <div className="d3x-pane">
+                <div className="d3x-card">
+                  <div className="d3x-fld-l" style={{ marginTop: 0 }}><span>名字（方便区分角色）</span></div>
+                  <input className="d3x-obj-in" value={selObj.name || ''} onChange={e => patchSel({ name: e.target.value })} />
+                </div>
+
+                <div className="d3x-sec-t"><span>朝向（角色脸朝哪边）</span></div>
+                <div className="d3x-face-btns" style={{ marginBottom: 8 }}>
+                  <button className="d3x-btn sm" onClick={() => {
+                    const E = engineRef.current
+                    const camDef = infoCam ? { pos: infoCam.pos } : { pos: E ? E.directorPose().pos : [4, 2, 5] }
+                    faceTowards(selObj, camDef.pos[0], camDef.pos[2])
+                  }}>面向镜头</button>
+                  <button className="d3x-btn sm" onClick={() => {
+                    const others = curObjs.filter(o => o.id !== selObj.id && (o.kind === 'character' || o.kind === 'model'))
+                    if (!others.length) { setStatus('场景里还没有其他角色可面向'); return }
+                    others.sort((a, b) => Math.hypot(a.pos[0] - selObj.pos[0], a.pos[2] - selObj.pos[2]) - Math.hypot(b.pos[0] - selObj.pos[0], b.pos[2] - selObj.pos[2]))
+                    faceTowards(selObj, others[0].pos[0], others[0].pos[2])
+                  }}>面向对手</button>
+                  <button className="d3x-btn sm" onClick={() => patchSel({ rotY: ((Number(selObj.rotY) || 0) + 180) % 360 })}>转身180°</button>
+                </div>
+                <div className="d3x-fld-l"><span>旋转角度</span><b>{Math.round(Number(selObj.rotY) || 0)}°</b></div>
+                <input className="d3x-range" type="range" min="0" max="360" value={Number(selObj.rotY) || 0} onChange={e => patchSel({ rotY: Number(e.target.value) })} />
+                <div className="d3x-row" style={{ marginTop: 6 }}>
+                  <button className="d3x-btn sm" onClick={() => patchSel({ rotY: ((Number(selObj.rotY) || 0) - 45 + 360) % 360 })}>↺ 左转45°</button>
+                  <button className="d3x-btn sm" onClick={() => patchSel({ rotY: ((Number(selObj.rotY) || 0) + 45) % 360 })}>↻ 右转45°</button>
+                  <span style={{ fontSize: 11, color: 'rgba(255,255,255,.45)', marginLeft: 'auto' }}>白线指示方向</span>
+                </div>
+
+                {selObj.kind === 'character' && (
+                  <>
+                    <div className="d3x-sec-t" style={{ marginTop: 14 }}><span>动作姿态</span></div>
+                    <div className="d3x-act-grid">
+                      {CHAR_ANIMS.map(([k, lb]) => <button key={k} className={(selObj.anim || 'idle') === k ? 'on' : ''} onClick={() => patchSel({ anim: k })}>{lb}</button>)}
+                    </div>
+                  </>
+                )}
+                {selObj.kind === 'model' && (
+                  <div className="d3x-card" style={{ marginTop: 12 }}>
+                    <div className="d3x-fld-l" style={{ marginTop: 0 }}><span>模型骨骼动作</span></div>
+                    <select className="d3x-sel" value={selObj.anim || ''} onChange={e => patchSel({ anim: e.target.value })}>
+                      <option value="">{(glbAnims[selObj.id] || []).length ? '默认动画' : '无内置动画'}</option>
+                      {(glbAnims[selObj.id] || []).map(nm => <option key={nm} value={nm}>{nm}</option>)}
+                    </select>
+                  </div>
+                )}
+
+                <div className="d3x-card" style={{ marginTop: 12 }}>
+                  <div className="d3x-fld-l" style={{ marginTop: 0 }}><span>人物/道具大小</span><b>{(Number(selObj.scale) || 1).toFixed(2)}×</b></div>
+                  <input className="d3x-range" type="range" min="0.4" max="2.5" step="0.05" value={Number(selObj.scale) || 1} onChange={e => patchSel({ scale: Number(e.target.value) })} />
+                  {selObj.kind !== 'billboard' && (
+                    <>
+                      <div className="d3x-fld-l"><span>外观颜色</span></div>
+                      <div className="d3x-row">
+                        {D3_CHAR_COLORS.map(([c]) => <button key={c} onClick={() => patchSel({ color: c })} style={{ width: 22, height: 22, borderRadius: 6, background: c, border: (selObj.color || '').toLowerCase() === c.toLowerCase() ? '2px solid #fff' : '1px solid rgba(255,255,255,.2)', cursor: 'pointer' }} />)}
+                        <input type="color" value={selObj.color || '#9aa4b2'} onChange={e => patchSel({ color: e.target.value })} />
+                      </div>
+                    </>
+                  )}
+                  {selObj.kind === 'prop' && (
+                    <>
+                      <div className="d3x-fld-l"><span>替换造型</span></div>
+                      <select className="d3x-sel" value={selObj.model || 'box'} onChange={e => patchSel({ model: e.target.value })}>{PROP_MODELS.map(([k, lb]) => <option key={k} value={k}>{lb}</option>)}</select>
+                    </>
+                  )}
+                  <div className="d3x-fld-l"><span>位置微调（也可直接在 3D 画面里拖动）</span></div>
+                  <div className="cxe-d3-xyz">
+                    <input type="number" step="0.2" title="左右 X" value={Number(selObj.pos?.[0]) || 0} onChange={e => patchPos(0, Number(e.target.value))} />
+                    <input type="number" step="0.2" title="前后 Z" value={Number(selObj.pos?.[2]) || 0} onChange={e => { const arr = [...(selObj.pos || [0, 0, 0])]; arr[2] = Number(e.target.value); patchSel({ pos: arr }) }} />
+                  </div>
+                  <div className="d3x-tip">左框 = 左右位置，右框 = 前后位置（按「地面平行拖拽」直接拖小人最直观）。</div>
+                </div>
+
+                <div className="d3x-row">
+                  <button className="d3x-btn" style={{ flex: 1 }} onClick={dupSel}>⧉ 复制一个</button>
+                  <button className="d3x-btn" style={{ flex: 1, color: '#fca5a5' }} onClick={delSel}>删除</button>
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="d3x-right-h">
+                <span>当前镜头分析 <small>{infoCam ? infoCam.name : ''}</small></span>
+                <button className="d3x-btn sm" onClick={() => copyText(shotInfo?.en || '', 'en')}>{copied === 'en' ? '已复制 ✓' : '复制提示词'}</button>
+              </div>
+              <div className="d3x-pane">
+                {infoCam ? (
+                  <>
+                    <div className="d3x-sec-t"><span>切换机位</span><small onClick={() => setLTab('camera')}>去改构图 →</small></div>
+                    <select className="d3x-sel" value={infoCam.id} onChange={e => setView(e.target.value)} style={{ marginBottom: 10 }}>
+                      {curCams.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    </select>
+
+                    <div className="d3x-sec-t"><span>构图智能自检</span></div>
+                    {(shotInfo?.checks || []).map((c, i) => <div key={i} className={'d3x-check ' + c.type}><span>{c.type === 'ok' ? '✔' : '⚠'}</span><span>{c.text}</span></div>)}
+                    <button className="d3x-btn block" style={{ marginBottom: 12 }} onClick={aimAtSubject}>◎ 一键把镜头对准主角</button>
+
+                    <div className="d3x-sec-t"><span>中文镜头说明</span><small onClick={() => copyText(shotInfo?.zh || '', 'zh')}>{copied === 'zh' ? '已复制 ✓' : '复制中文'}</small></div>
+                    <div className="d3x-prompt-zh" style={{ marginBottom: 12 }}>{shotInfo?.zh}</div>
+
+                    <div className="d3x-sec-t"><span>画风与角色补充 <em>自动拼进提示词</em></span></div>
+                    <textarea className="d3x-ta" value={sc.stylePrompt || ''} placeholder="例：白衣古装侠客，超写实真人影视，冷白皮，精致五官，电影质感（保留人物长相与参考图一致）" onChange={e => update({ stylePrompt: e.target.value }, true)} />
+                    <div className="d3x-tip" style={{ marginBottom: 10 }}>这里补充你项目的角色外观与画风，输出每个镜头时会自动带上，不用每个镜头重写一遍。</div>
+
+                    <div className="d3x-sec-t"><span>英文镜头提示词（出图更稳）</span><small onClick={() => copyText(shotInfo?.en || '', 'en')}>{copied === 'en' ? '已复制 ✓' : '复制'}</small></div>
+                    <div className="d3x-prompt-box">{shotInfo?.en}</div>
+                  </>
+                ) : <div className="cxe-d3-empty">还没有机位，点下方「＋」添加一个机位。</div>}
+              </div>
+            </>
           )}
         </div>
       </div>
