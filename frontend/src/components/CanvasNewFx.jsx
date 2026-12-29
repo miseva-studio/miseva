@@ -9,7 +9,7 @@ export default function CanvasNewFx({ card }) {
     if (!cv || !host) return
     const ctx = cv.getContext('2d')
     let w = 0, h = 0, dpr = 1, raf = 0, t = 0
-    const st = { energy: 0, target: 0, mx: 0, my: 0, last: 0 }
+    const st = { energy: 0, target: 0, mx: 0, my: 0, last: 0, cx: 0, cy: 0 }
 
     const resize = () => {
       const r = host.getBoundingClientRect()
@@ -20,6 +20,16 @@ export default function CanvasNewFx({ card }) {
       cv.width = Math.round(w * dpr)
       cv.height = Math.round(h * dpr)
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      st.cx = w / 2
+      st.cy = h / 2
+      if (!card) {
+        const plus = host.querySelector('.cvs-plus')
+        if (plus) {
+          const pr = plus.getBoundingClientRect()
+          st.cx = pr.left - r.left + pr.width / 2
+          st.cy = pr.top - r.top + pr.height / 2
+        }
+      }
     }
     resize()
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null
@@ -59,12 +69,12 @@ export default function CanvasNewFx({ card }) {
       raf = requestAnimationFrame(draw)
       if (e < 0.015) return
 
-      const cx = w / 2, cy = h / 2
-      const r0 = card ? 6 : 30
+      const cx = st.cx || w / 2, cy = st.cy || h / 2
+      const r0 = card ? 6 : 14
 
-      const cg = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(w, h) * (card ? 0.42 : 0.22))
-      cg.addColorStop(0, `rgba(56,189,248,${(card ? 0.14 : 0.16) * e})`)
-      cg.addColorStop(0.5, `rgba(129,140,248,${(card ? 0.06 : 0.07) * e})`)
+      const cg = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(w, h) * (card ? 0.42 : 0.26))
+      cg.addColorStop(0, `rgba(56,189,248,${(card ? 0.14 : 0.24) * e})`)
+      cg.addColorStop(0.5, `rgba(129,140,248,${(card ? 0.06 : 0.09) * e})`)
       cg.addColorStop(1, 'rgba(0,0,0,0)')
       ctx.fillStyle = cg
       ctx.fillRect(0, 0, w, h)
@@ -77,8 +87,8 @@ export default function CanvasNewFx({ card }) {
       ctx.globalCompositeOperation = 'lighter'
       for (const s of strands) {
         const ca = Math.cos(s.a), sa = Math.sin(s.a)
-        const ex = Math.abs(ca) > 1e-4 ? (w / 2) / Math.abs(ca) : 1e9
-        const ey = Math.abs(sa) > 1e-4 ? (h / 2) / Math.abs(sa) : 1e9
+        const ex = Math.abs(ca) > 1e-4 ? ((ca >= 0 ? (w - cx) : cx) / Math.abs(ca)) : 1e9
+        const ey = Math.abs(sa) > 1e-4 ? ((sa >= 0 ? (h - cy) : cy) / Math.abs(sa)) : 1e9
         const maxR = Math.min(ex, ey) * s.len * (0.82 + 0.18 * e)
         const p = (t * 0.42 * s.sp + s.ph) % 1
         const head = Math.pow(p, 0.75)

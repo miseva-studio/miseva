@@ -6,7 +6,7 @@
 .cvs-page .cvs-wrap { padding: 0 28px 40px; }
 .cvs-page .cvs-board {
   display: block;
-  max-width: 1080px;
+  max-width: 1280px;
   margin: 0 auto;
 }
 
@@ -123,7 +123,8 @@
 /* 新建画布大卡：去掉大虚线与突兀白块，保留内部 CanvasNewFx 流光 */
 .cvs-page .cvs-board .cvs-new {
   width: 100% !important;
-  height: 136px !important;
+  max-width: 1280px !important;
+  height: 140px !important;
   border-radius: 22px !important;
   border: 1px solid rgba(var(--ac-rgb), .24) !important;
   background: radial-gradient(circle at 50% 50%, rgba(var(--ac-rgb), .10) 0%, rgba(12, 16, 28, 0) 65%), linear-gradient(165deg, #141b2e 0%, #0d1220 100%) !important;
@@ -163,10 +164,10 @@
   justify-content: center;
 }
 .cvs-page .cvs-board .cvs-new:hover .cvs-plus {
-  background: linear-gradient(145deg, rgba(var(--ac-rgb), .42), rgba(var(--ac-rgb), .2)) !important;
-  border-color: rgba(var(--ac-rgb), .7) !important;
+  background: linear-gradient(145deg, rgba(129, 140, 248, .45), rgba(56, 189, 248, .22)) !important;
+  border-color: rgba(129, 190, 255, .75) !important;
   color: #ffffff !important;
-  box-shadow: 0 10px 34px rgba(var(--ac-rgb), .38) !important;
+  box-shadow: 0 0 38px rgba(56, 189, 248, .45), 0 0 70px rgba(129, 140, 248, .32), inset 0 0 14px rgba(165, 180, 252, .35) !important;
   transform: none !important;
 }
 .cvs-page .cvs-new .cvs-new-t {
@@ -209,16 +210,59 @@
   padding: 20px 22px 14px !important;
   box-shadow: 0 30px 80px -22px rgba(0, 0, 0, .7), 0 0 44px -10px rgba(var(--ac-rgb), .28), inset 0 1px 0 rgba(255, 255, 255, .08) !important;
 }
+.cvs-page .cvs-composer .cvs-input-row {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: flex-start !important;
+  gap: 14px !important;
+}
+.cvs-page .cvs-composer .cvs-upload-btn {
+  width: 46px !important;
+  height: 46px !important;
+  min-width: 46px !important;
+  flex: 0 0 46px;
+  border-radius: 14px !important;
+  background: linear-gradient(145deg, rgba(var(--ac-rgb), .18), rgba(var(--ac-rgb), .07)) !important;
+  border: 1px solid rgba(var(--ac-rgb), .32) !important;
+  color: color-mix(in srgb, var(--ac1) 32%, #ffffff) !important;
+  font-size: 22px !important;
+  font-weight: 300 !important;
+  line-height: 1;
+  margin-top: 0;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06);
+  transition: background .2s ease, border-color .2s ease, box-shadow .2s ease;
+}
+.cvs-page .cvs-composer .cvs-upload-btn:hover {
+  background: rgba(var(--ac-rgb), .25) !important;
+  border-color: rgba(var(--ac-rgb), .68) !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 20px rgba(var(--ac-rgb), .28);
+}
+.cvs-page .cvs-composer .cvs-ta-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.cvs-page .cvs-composer .cvs-refs { margin: 0 0 10px; }
 .cvs-page .cvs-composer .cvs-input-row textarea {
+  width: 100% !important;
   font-size: 15px !important;
   line-height: 24px !important;
   padding: 3px 2px !important;
+  margin-top: 8px;
   color: #f2f5ff !important;
 }
 .cvs-page .cvs-composer.open .cvs-input-row textarea {
   font-size: 15.5px !important;
   line-height: 1.7 !important;
   padding: 8px 2px !important;
+  margin-top: 0;
 }
 .cvs-page .cvs-composer .cvs-input-row textarea::placeholder { color: rgba(156, 168, 198, .62) !important; }
 
@@ -311,6 +355,16 @@ body.light .cvs-page .cvs-composer-wrap .cvs-composer {
 body.light .cvs-page .cvs-composer-wrap .cvs-composer.open {
   border-color: rgba(var(--ac-rgb), .42) !important;
   box-shadow: 0 28px 70px -22px rgba(42, 58, 118, .22), 0 0 34px -10px rgba(var(--ac-rgb), .2) !important;
+}
+body.light .cvs-page .cvs-composer .cvs-upload-btn {
+  background: linear-gradient(145deg, rgba(var(--ac-rgb), .12), rgba(var(--ac-rgb), .04)) !important;
+  border-color: rgba(var(--ac-rgb), .28) !important;
+  color: var(--ac1) !important;
+}
+body.light .cvs-page .cvs-composer .cvs-upload-btn:hover {
+  background: rgba(var(--ac-rgb), .18) !important;
+  border-color: rgba(var(--ac-rgb), .5) !important;
+  color: var(--ac1) !important;
 }
 body.light .cvs-page .cvs-composer .cvs-input-row textarea { color: #182036 !important; }
 body.light .cvs-page .cvs-composer .cvs-input-row textarea::placeholder { color: #96a2b9 !important; }

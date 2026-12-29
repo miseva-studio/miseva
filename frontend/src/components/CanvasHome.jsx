@@ -73,33 +73,34 @@ export default function CanvasHome(P) {
         {/* 居中输入框 */}
         <div className="cvs-composer-wrap">
           <div className={'cvs-composer' + (expanded ? ' open' : '')} ref={wrapRef} onClick={() => { if (!expanded) setExpanded(true) }}>
-            {refs.length > 0 && (
-              <div className="cvs-refs">
-                {refs.map((r, i) => (
-                  <div className="cvs-ref" key={i} title={r.name}>
-                    <img src={r.url} />
-                    <button onClick={() => setRefs(refs.filter((_, x) => x !== i))}>×</button>
-                  </div>
-                ))}
-              </div>
-            )}
+            <input ref={fileRef} type="file" accept="image/*" multiple style={{ display: 'none' }} onChange={e => { onPick(e.target.files); e.target.value = '' }} />
             <div className="cvs-input-row">
-              <textarea ref={taRef} value={text} rows={1}
-                placeholder="输入想法、剧本或上传参考，支持 / 使用技能、@ 添加主体，和 Agent 一起创作"
-                onFocus={() => setExpanded(true)}
-                onChange={e => setText(e.target.value)}
-                onKeyDown={e => {
-                  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) send()
-                  if (e.key === 'Escape') { setExpanded(false); setMenu(null) }
-                  if (e.key === '/' && !text) { e.preventDefault(); setMenu('skill') }
-                  if (e.key === '@') { setMenu('at') }
-                  if (e.key === 'Backspace' && !text && menu) setMenu(null)
-                }} />
-              <button className={'cvs-send small ag-send ag-send-round ' + (!text.trim() && !refs.length ? 'is-off' : 'is-ready')} disabled={!text.trim() && !refs.length} onClick={send} title="发送给 Agent"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" className="ag-svg"><path d="M12 19V5"/><path d="M5.5 11.5 12 5l6.5 6.5"/></svg></button>
+              <button type="button" className="cvs-upload-btn" title="添加参考图（图生图 / 参考素材）" onClick={e => { e.stopPropagation(); fileRef.current?.click() }}>＋</button>
+              <div className="cvs-ta-col">
+                {refs.length > 0 && (
+                  <div className="cvs-refs">
+                    {refs.map((r, i) => (
+                      <div className="cvs-ref" key={i} title={r.name}>
+                        <img src={r.url} />
+                        <button onClick={e => { e.stopPropagation(); setRefs(refs.filter((_, x) => x !== i)) }}>×</button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <textarea ref={taRef} value={text} rows={1}
+                  placeholder="输入想法、剧本或上传参考，支持 / 使用技能、@ 添加主体，和 Agent 一起创作"
+                  onFocus={() => setExpanded(true)}
+                  onChange={e => setText(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) send()
+                    if (e.key === 'Escape') { setExpanded(false); setMenu(null) }
+                    if (e.key === '/' && !text) { e.preventDefault(); setMenu('skill') }
+                    if (e.key === '@') { setMenu('at') }
+                    if (e.key === 'Backspace' && !text && menu) setMenu(null)
+                  }} />
+              </div>
             </div>
             <div className="cvs-tools" onMouseLeave={() => { if (menu) setMenu(null) }}>
-                <input ref={fileRef} type="file" accept="image/*" multiple style={{ display: 'none' }} onChange={e => { onPick(e.target.files); e.target.value = '' }} />
-                <button className="cvs-tool" title="添加参考图" onClick={() => fileRef.current?.click()}>＋</button>
                 <div className="cvs-pop-wrap">
                   <button className={'cvs-tool' + (menu === 'set' ? ' on' : '')} onClick={() => setMenu(menu === 'set' ? null : 'set')}>⚙ 创作设置</button>
                   {menu === 'set' && (
