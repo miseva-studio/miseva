@@ -18,11 +18,7 @@ export default function HomePromptCard(P) {
     atCat, setAtCat, atItems, addMention, createSubject, imgAll, imgLocal, imgApi, imgSelKey, imgCat, setImgCat, videoLocal, videoApi, videoAll, videoSelKey, videoModelLabel, pickVideoModel, vidCat, setVidCat,
   } = P
 
-  const agentOnly = !!P.agentOnly
-  const modeType = agentOnly ? 'agent' : type
-  useEffect(() => {
-    if (agentOnly) { setMenuOpen(false); if (pop) setPop(null) }
-  }, [agentOnly])
+  const hideStudioTypes = !!P.hideStudioTypes
   const skillsP = { addCustomSkill, customSkills, insert, manageSkills, nav, saveCustom, setManageSkills, setPop, setSkillQ, shownSkills, skillQ, loadExpertSkills, skillsBusy, skillsErr }
   const amBtnRef = useRef(null)
   const amLeaveRef = useRef(null)
@@ -65,7 +61,7 @@ export default function HomePromptCard(P) {
   return (
     <div className="prompt-card">
       <div className="prompt-row">
-        {(modeType === 'image' || modeType === 'agent' || modeType === 'video' || modeType === 'music' || modeType === 'audio') && (
+        {(type === 'image' || type === 'agent' || type === 'video' || type === 'music' || type === 'audio') && (
           <div className="ref-stack">
             {refs.map((r, i) => (
               <div className="ref-thumb" key={i} title={(r.url ? '参考图' : '附件') + (i + 1) + '：' + r.name}>
@@ -78,13 +74,13 @@ export default function HomePromptCard(P) {
               </div>
             ))}
             {refs.length < 3 && (
-              <button className="upload-btn" title={modeType === 'agent' ? '上传参考图或文本文件（剧本 / 大纲）' : modeType === 'video' ? '上传参考图（视频参考素材，最多 3 张）' : modeType === 'music' ? '上传参考图（最多 3 张）' : modeType === 'audio' ? '上传参考图（最多 3 张）' : (refs.length ? '继续添加参考图（最多 3 张）' : '上传参考图（图生图 / 图片编辑）')} onClick={() => fileRef.current?.click()}>＋</button>
+              <button className="upload-btn" title={type === 'agent' ? '上传参考图或文本文件（剧本 / 大纲）' : type === 'video' ? '上传参考图（视频参考素材，最多 3 张）' : type === 'music' ? '上传参考图（最多 3 张）' : type === 'audio' ? '上传参考图（最多 3 张）' : (refs.length ? '继续添加参考图（最多 3 张）' : '上传参考图（图生图 / 图片编辑）')} onClick={() => fileRef.current?.click()}>＋</button>
             )}
           </div>
         )}
         <input ref={fileRef} type="file" accept="image/*,.txt,.md,.markdown,.json,.csv,.srt" multiple style={{ display: 'none' }} onChange={e => { onPickFiles(e.target.files); e.target.value = '' }} />
         <div className="prompt-input-area">
-          {modeType === 'agent' && mentions.map((m) => (
+          {type === 'agent' && mentions.map((m) => (
             <div key={m.id} className="mention-wrap" onMouseEnter={() => setHoverM(m.id)} onMouseLeave={() => setHoverM(null)}>
               <span className="mention-chip">
                 {m.thumb ? <img src={m.thumb} /> : <i>@</i>}<span className="mc-name">@{m.name}</span>
@@ -102,29 +98,23 @@ export default function HomePromptCard(P) {
             </div>
           ))}
         <textarea ref={ptaRef} value={prompt} onChange={e => setPrompt(e.target.value)} rows={2}
-          placeholder={refs.length && modeType === 'image' ? '描述你想怎么修改这张参考图…（Ctrl+Enter 生成）' : (PLACEHOLDER[modeType] || PLACEHOLDER.image)}
+          placeholder={refs.length && type === 'image' ? '描述你想怎么修改这张参考图…（Ctrl+Enter 生成）' : (PLACEHOLDER[type] || PLACEHOLDER.image)}
           onKeyDown={e => {
             if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) gen()
-            if (e.key === '/' && modeType === 'agent' && !pk && !prompt) { e.preventDefault(); setPop('skill'); setMenuOpen(false) }
-            if (e.key === '@' && modeType === 'agent') { setPop('at'); setMenuOpen(false) }
+            if (e.key === '/' && type === 'agent' && !pk && !prompt) { e.preventDefault(); setPop('skill'); setMenuOpen(false) }
+            if (e.key === '@' && type === 'agent') { setPop('at'); setMenuOpen(false) }
           }} />
         </div>
       </div>
       <div className="prompt-opts" ref={optsRef}>
         <div className="ct-wrap" ref={ctRef}>
-          {agentOnly ? (
-            <span className="opt accent ct-chip ct-chip-locked" title="觅映助手固定使用 Agent 模式">
-              <span className="ct-ic">{TYPES[0].ic}</span> {TYPES[0].label}
-            </span>
-          ) : (
-          <>
           <span className={'opt accent ct-chip' + (menuOpen ? ' open' : '')} onClick={() => { setPop(null); setMenuOpen(v => !v) }}>
             <span className="ct-ic">{curType.ic}</span> {curType.label} <span className="ct-caret">▾</span>
           </span>
           {menuOpen && (
             <div className="ct-menu">
               <div className="ct-title">创作类型</div>
-              {TYPES.map(t => (
+              {TYPES.filter(t => (hideStudioTypes ? !t.studio : true)).map(t => (
                 <div key={t.key} className={'ct-item' + (t.key === type ? ' active' : '') + (t.soon ? ' disabled' : '')} onClick={() => {
                   if (t.studio) {
                     setMenuOpen(false)
@@ -141,11 +131,9 @@ export default function HomePromptCard(P) {
               ))}
             </div>
           )}
-          </>
-          )}
         </div>
 
-        {modeType === 'image' && (
+        {type === 'image' && (
           <>
             <span className={'opt' + (pop === 'model' ? ' accent' : '')} title="切换图片模型" onClick={() => {
               if (pop === 'model') { setPop(null); return }
@@ -157,7 +145,7 @@ export default function HomePromptCard(P) {
           </>
         )}
 
-        {modeType === 'video' && (
+        {type === 'video' && (
           <>
             <span className={'opt' + (pop === 'model' ? ' accent' : '')} title="切换视频模型" onClick={() => {
               if (pop === 'model') { setPop(null); return }
@@ -170,21 +158,21 @@ export default function HomePromptCard(P) {
           </>
         )}
 
-        {modeType === 'music' && (
+        {type === 'music' && (
           <>
             <span className={'opt' + (pop === 'model' ? ' accent' : '')} title="切换音乐工作流" onClick={() => { setPop(pop === 'model' ? null : 'model'); setMenuOpen(false) }}>模型 · {wfName(musicCfg.wf, MUSIC_WFS)} ▾</span>
             <span className={'opt' + (pop === 'seconds' ? ' accent' : '')} title="音乐时长" onClick={() => { setPop(pop === 'seconds' ? null : 'seconds'); setMenuOpen(false) }}>{musicCfg.seconds} 秒 ▾</span>
           </>
         )}
 
-        {modeType === 'audio' && (
+        {type === 'audio' && (
           <>
             <span className={'opt' + (pop === 'model' ? ' accent' : '')} title="切换音频工作流" onClick={() => { setPop(pop === 'model' ? null : 'model'); setMenuOpen(false) }}>模型 · {wfName(audioCfg.wf, AUDIO_WFS)} ▾</span>
             <span className={'opt' + (pop === 'seconds' ? ' accent' : '')} title="音频时长" onClick={() => { setPop(pop === 'seconds' ? null : 'seconds'); setMenuOpen(false) }}>{audioCfg.seconds} 秒 ▾</span>
           </>
         )}
 
-        {modeType === 'agent' && (
+        {type === 'agent' && (
           <>
             {pk && (
               <>
@@ -290,15 +278,15 @@ export default function HomePromptCard(P) {
           </>
         )}
 
-        {modeType === 'image' && pop === 'model' && renderCreateSettings('image', 'model')}
-        {modeType === 'image' && pop === 'size' && renderCreateSettings('image', 'size')}
-        {modeType === 'video' && pop === 'model' && renderCreateSettings('video', 'model')}
-        {modeType === 'video' && pop === 'size' && renderCreateSettings('video', 'size')}
-        {(modeType === 'video' || modeType === 'music' || modeType === 'audio') && pop === 'seconds' && renderCreateSettings(modeType, 'seconds')}
-        {(modeType === 'music' || modeType === 'audio') && pop === 'model' && renderCreateSettings(modeType, 'model')}
+        {type === 'image' && pop === 'model' && renderCreateSettings('image', 'model')}
+        {type === 'image' && pop === 'size' && renderCreateSettings('image', 'size')}
+        {type === 'video' && pop === 'model' && renderCreateSettings('video', 'model')}
+        {type === 'video' && pop === 'size' && renderCreateSettings('video', 'size')}
+        {(type === 'video' || type === 'music' || type === 'audio') && pop === 'seconds' && renderCreateSettings(type, 'seconds')}
+        {(type === 'music' || type === 'audio') && pop === 'model' && renderCreateSettings(type, 'model')}
 
         <div className="spacer" />
-        {modeType === 'agent' && (
+        {type === 'agent' && (
           <div className="am-wrap" ref={modelRef} onMouseEnter={clearAmLeave} onMouseLeave={delayCloseAm}>
             <span ref={amBtnRef} className={'opt am-chip' + (modelOpen ? ' accent' : '')} title="Agent 统一调用「接口配置 → AGENT 模式通用接口」（仅支持 API 模型）" onClick={toggleAmMenu}>
               <span className="am-ic">✦</span> {curAgent ? curAgent.model : '未配置 AGENT 接口'} <span className="ct-caret">▾</span>
@@ -320,7 +308,7 @@ export default function HomePromptCard(P) {
             )}
           </div>
         )}
-        <button className={'gen-btn ag-send ag-send-round ag-gen-main ' + (busy ? 'is-busy' : (canSend ? 'is-ready' : 'is-off'))} disabled={busy || !canSend} onClick={gen} title={busy ? '正在处理…' : (modeType === 'agent' ? (canSend ? '发送' : '输入内容后可发送') : '生成')}>
+        <button className={'gen-btn ag-send ag-send-round ag-gen-main ' + (busy ? 'is-busy' : (canSend ? 'is-ready' : 'is-off'))} disabled={busy || !canSend} onClick={gen} title={busy ? '正在处理…' : (type === 'agent' ? (canSend ? '发送' : '输入内容后可发送') : '生成')}>
           {busy ? <span className="gen-spin" /> : (
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5" /><path d="M5.5 11.5 12 5l6.5 6.5" /></svg>
           )}
