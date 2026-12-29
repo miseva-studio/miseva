@@ -499,6 +499,7 @@ function DiscoveryCard({ needLogin, rawFetch }) {
   const [ossUrl, setOssUrl] = useState('')
   const [busy, setBusy] = useState(false)
   const [open, setOpen] = useState(false)
+  const [editing, setEditing] = useState(false)
   const [testMsg, setTestMsg] = useState(null)
 
   // 前端兜底超时：即便服务端异常未回包，16 秒内也一定会结束「处理中」状态
@@ -534,6 +535,24 @@ function DiscoveryCard({ needLogin, rawFetch }) {
     return ''
   }
 
+  const openEditor = () => {
+    const isConfigured = !!(st && st.configured)
+    if (isConfigured && !window.confirm('当前自动寻址地址已由镜像预置，随意修改会导致手机无法自动找回实例地址。\n\n确定要手动修改吗？')) {
+      return
+    }
+    setFcUrl((st && st.fc_url) || '')
+    setOssUrl((st && st.oss_base_url) || '')
+    setTestMsg(null)
+    setEditing(true)
+  }
+
+  const cancelEditor = () => {
+    setFcUrl((st && st.fc_url) || '')
+    setOssUrl((st && st.oss_base_url) || '')
+    setTestMsg(null)
+    setEditing(false)
+  }
+
   const save = async (doTest) => {
     if (busy) return
     const fc = fcUrl.trim()
@@ -557,10 +576,11 @@ function DiscoveryCard({ needLogin, rawFetch }) {
         setTestMsg({ ok: !!tr.ok, text: tr.ok ? '上报测试成功：OSS 地址簿已写入，手机首次配对后即可自动跟随实例换地址。' : ('已保存，但测试上报未成功：' + (tr.message || '未知原因')) })
         toast(tr.ok ? '寻址上报测试成功！' : '已保存，但上报未成功（详情见卡片内提示）')
       } else {
-        setTestMsg({ ok: true, text: d && d.configured ? '配置已保存（尚未测试上报，可点「保存并测试上报」验证一次）。' : '已停用自动寻址（未配置 FC 或 OSS 地址，不影响原有扫码配对）。' })
+        setTestMsg({ ok: true, text: d && d.configured ? '配置已保存。' : '已停用自动寻址（未配置 FC 或 OSS 地址，不影响原有扫码配对）。' })
         toast(d && d.configured ? '自动寻址配置已保存' : '自动寻址已停用（留空即停用）')
       }
       await load()
+      if (d && d.configured) setEditing(false)
     } catch (e) {
       const msg = (e && e.message) ? e.message : String(e || '未知错误')
       setTestMsg({ ok: false, text: '操作未完成：' + msg })
@@ -576,35 +596,59 @@ function DiscoveryCard({ needLogin, rawFetch }) {
         <h3 style={{ margin: 0 }}>自动寻址（换公网地址免重扫码）</h3>
         <span className="mp-row" style={{ gap: 6 }}>
           <span className={'mp-chip ' + (st && st.configured ? 'ok' : '')}>{st && st.configured ? '已启用' : '未配置（默认不影响使用）'}</span>
-          <button className="mp-btn ghost sm" onClick={() => setOpen(o => !o)}>{open ? '收起' : '展开配置'}</button>
+          <button className="mp-btn ghost sm" onClick={() => { setOpen(o => !o); setEditing(false) }}>{open ? '收起' : '查看状态'}</button>
         </span>
-      </div>
-      <div className="mp-hint" style={{ marginTop: 6 }}>
-        原理：实例把当前公网地址签名后写到你的阿里云 OSS 静态地址簿，手机首次扫码拿到独立验签钥匙，之后实例关机重启换了地址会自动找回。未配置时完全不影响现有功能。
       </div>
       {open ? (
         <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <div className="mp-hint">① FC 函数触发器公网地址（从阿里云「函数计算 FC → 函数 → 触发器」复制，形如 https://xxxx.cn-hangzhou.fcapp.run，<b>不要填 OSS 地址</b>）</div>
-          <input className="mp-input" style={{ width: '100%' }} value={fcUrl} onChange={e => setFcUrl(e.target.value)} placeholder="https://xxxx.cn-hangzhou.fcapp.run 或 https://xxxx.fc.aliyuncs.com/..." />
-          <div className="mp-hint">② OSS Bucket 公网地址（带桶名前缀、不带结尾斜杠，例如 https://你的桶名.oss-cn-hangzhou.aliyuncs.com）</div>
-          <input className="mp-input" style={{ width: '100%' }} value={ossUrl} onChange={e => setOssUrl(e.target.value)} placeholder="https://你的桶名.oss-cn-hangzhou.aliyuncs.com" />
-          <div className="mp-row">
-            <button className="mp-btn" disabled={busy || needLogin} onClick={() => save(true)}>{busy ? '处理中…' : '保存并测试上报'}</button>
-            <button className="mp-btn ghost sm" disabled={busy || needLogin} onClick={() => save(false)}>仅保存</button>
-            <button className="mp-btn ghost sm" onClick={load}>刷新状态</button>
-          </div>
-          {testMsg ? (
-            <div style={{
-              padding: '8px 10px', borderRadius: 8, fontSize: 13, lineHeight: 1.6, wordBreak: 'break-all',
-              border: '1px solid ' + (testMsg.ok ? 'rgba(52,211,153,0.4)' : 'rgba(248,113,113,0.5)'),
-              color: testMsg.ok ? '#6ee7b7' : '#fca5a5',
-              background: testMsg.ok ? 'rgba(16,185,129,0.08)' : 'rgba(239,68,68,0.08)',
-            }}>{testMsg.text}</div>
-          ) : null}
-          {st && st.oss_json_url ? <div className="mp-hint">本实例地址簿 JSON：<code style={{ wordBreak: 'break-all' }}>{st.oss_json_url}</code></div> : null}
-          {st && st.public_origin ? <div className="mp-hint">探测到的本实例公网地址：<code>{st.public_origin}</code></div> : null}
-          {st && st.last_report_msg ? <div className="mp-hint">最近上报结果：{st.last_report_msg}{st.last_report_ok ? '（成功 ' + fmtTime(st.last_report_ok) + '）' : ''}</div> : null}
-          <div className="mp-hint">提示：新买家首次配对后自动获得寻址参数；已配对的手机在下次心跳（约 1 分钟内）自动获取。若手机一直离线，可在 APP 离线提示条点「换地址」手动粘贴新公网链接（保留原登录 Token）。</div>
+          {editing ? (
+            <>
+              <div style={{
+                padding: '8px 10px', borderRadius: 8, fontSize: 13, lineHeight: 1.6,
+                border: '1px solid rgba(251,191,36,0.5)', color: '#fcd34d', background: 'rgba(245,158,11,0.1)',
+              }}>非必要请勿修改：地址已由镜像预置，改错会导致手机无法自动找回实例地址。</div>
+              <div className="mp-hint">① FC 函数触发器公网地址（从阿里云「函数计算 FC → 函数 → 触发器」复制，<b>不要填 OSS 地址</b>）</div>
+              <input className="mp-input" style={{ width: '100%' }} value={fcUrl} onChange={e => setFcUrl(e.target.value)} placeholder="https://xxxx.cn-hangzhou.fcapp.run" />
+              <div className="mp-hint">② OSS Bucket 公网地址（带桶名前缀、不带结尾斜杠）</div>
+              <input className="mp-input" style={{ width: '100%' }} value={ossUrl} onChange={e => setOssUrl(e.target.value)} placeholder="https://你的桶名.oss-cn-hangzhou.aliyuncs.com" />
+              <div className="mp-row">
+                <button className="mp-btn" disabled={busy || needLogin} onClick={() => save(true)}>{busy ? '处理中…' : '保存并测试上报'}</button>
+                <button className="mp-btn ghost sm" disabled={busy || needLogin} onClick={() => save(false)}>仅保存</button>
+                <button className="mp-btn ghost sm" disabled={busy} onClick={cancelEditor}>取消修改</button>
+              </div>
+              {testMsg ? (
+                <div style={{
+                  padding: '8px 10px', borderRadius: 8, fontSize: 13, lineHeight: 1.6, wordBreak: 'break-all',
+                  border: '1px solid ' + (testMsg.ok ? 'rgba(52,211,153,0.4)' : 'rgba(248,113,113,0.5)'),
+                  color: testMsg.ok ? '#6ee7b7' : '#fca5a5',
+                  background: testMsg.ok ? 'rgba(16,185,129,0.08)' : 'rgba(239,68,68,0.08)',
+                }}>{testMsg.text}</div>
+              ) : null}
+            </>
+          ) : (
+            <>
+              {st && st.configured ? (
+                <div className="mp-hint">自动寻址服务运行中，手机首次扫码配对后将自动跟随本实例的公网地址变化。</div>
+              ) : (
+                <div className="mp-hint">尚未配置自动寻址（不影响现有扫码配对功能）。</div>
+              )}
+              {st && st.last_report_msg ? <div className="mp-hint">最近上报状态：{st.last_report_msg}{st.last_report_ok ? '（成功 ' + fmtTime(st.last_report_ok) + '）' : ''}</div> : null}
+              {testMsg ? (
+                <div style={{
+                  padding: '8px 10px', borderRadius: 8, fontSize: 13, lineHeight: 1.6, wordBreak: 'break-all',
+                  border: '1px solid ' + (testMsg.ok ? 'rgba(52,211,153,0.4)' : 'rgba(248,113,113,0.5)'),
+                  color: testMsg.ok ? '#6ee7b7' : '#fca5a5',
+                  background: testMsg.ok ? 'rgba(16,185,129,0.08)' : 'rgba(239,68,68,0.08)',
+                }}>{testMsg.text}</div>
+              ) : null}
+              <div className="mp-row" style={{ justifyContent: 'space-between' }}>
+                <button className="mp-btn ghost sm" onClick={openEditor} disabled={needLogin}>
+                  {st && st.configured ? '高级：手动修改地址' : '手动配置'}
+                </button>
+                <button className="mp-btn ghost sm" onClick={load}>刷新状态</button>
+              </div>
+            </>
+          )}
         </div>
       ) : null}
     </div>
