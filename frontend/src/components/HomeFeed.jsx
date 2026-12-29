@@ -299,7 +299,7 @@ export default function HomeFeed(P) {
         </div>
         <div className="fx-tools-r">
           <div className="fx-search-wrap">
-            <span className="fx-search-ic">⌕</span>
+            <span className="fx-search-ic"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4 4" /></svg></span>
             <input className="fx-search" placeholder={isProj ? '搜索项目名称…' : '搜索作品 / 提示词…'} value={q} onChange={e => setQ(e.target.value)} />
           </div>
         </div>

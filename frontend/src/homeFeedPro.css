@@ -639,3 +639,19 @@ body.light .fx-cine-card .fx-kind-badge {
 .fx-cine-card:hover .fx-cine-enter {
   box-shadow: 0 4px 14px rgba(108,124,255,0.25) !important;
 }
+
+
+/* 修复搜索框双重放大镜图标重叠：清除 CSS 手绘圆环与字符残留，改用统一 SVG */
+.fx-search-ic {
+  left: 11px !important; top: 50% !important; width: 14px !important; height: 14px !important;
+  margin-top: -7px !important; border: none !important; border-radius: 0 !important;
+  background: transparent !important; display: flex !important; align-items: center; justify-content: center;
+  color: #8e9ab8; line-height: 1; font-size: 0;
+}
+.fx-search-ic::after { display: none !important; content: none !important; }
+.fx-search-ic svg { display: block; }
+.fx-search { padding-left: 33px !important; }
+.fx-search::placeholder { color: #8b96b2; }
+.fx-search-wrap:hover .fx-search-ic { color: #b9c6ff; }
+body.light .fx-search-ic { color: #64748b; }
+body.light .fx-search-wrap:hover .fx-search-ic { color: #5b52d6; }
