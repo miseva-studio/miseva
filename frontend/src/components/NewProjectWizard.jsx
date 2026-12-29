@@ -8,7 +8,6 @@ import '../projectWizard.css'
 const ENTRIES = [
   { id: 'import', icon: '📄', title: '上传原文', source: '已有正文', desc: '粘贴小说或剧本，整理人物和分场', steps: ['导入原文', '识别人物与分场', '核对剧本'] },
   { id: 'ai', icon: '✦', title: 'AI 编剧', source: '有个想法', desc: '从一句梗概出发，写大纲和剧本', steps: ['给出梗概', '确认大纲', '写第一场'] },
-  { id: 'mv', icon: '♪', title: '整曲 MV', source: '已有歌曲', desc: '从原曲出发，跟着歌词与节奏排镜', steps: ['放入原曲', '校准歌词', '按乐句排镜'] },
   { id: 'handoff', icon: '↪', title: '续卷交接', source: '已有上卷', desc: '带入上卷前情、人物与未回收伏笔，开始新一卷', steps: ['选择上卷', '确认带入', '创建新卷'] },
 ]
 
@@ -335,6 +334,22 @@ export default function NewProjectWizard({ open, onClose, onCreated }) {
     setBusy('')
   }
 
+  /* ---------- 直接创建空白项目（首屏名称输入后回车或点按钮） ---------- */
+  const createBlank = async () => {
+    if (busy) return
+    setBusy('create'); setErr('')
+    const nm = name.trim() || '未命名短剧'
+    try {
+      const res = await post('/api/wizard/create', {
+        mode: 'blank', name: nm, description: '',
+        plan: { source: 'import', mode: 'quick', projectName: nm, aspect: '16:9' },
+      })
+      toast(`空白项目「${nm}」已创建，可前往剧本页开始写作`)
+      if (onCreated) onCreated(res)
+    } catch (e) { setErr(e.message || '创建失败') }
+    setBusy('')
+  }
+
   /* ---------- 整曲 MV ---------- */
   const onPickSong = async (e) => {
     const f = e.target.files && e.target.files[0]
@@ -400,7 +415,7 @@ export default function NewProjectWizard({ open, onClose, onCreated }) {
 
           {!mode && (
             <>
-              <div className="npw-lead">从哪儿开始？选一个入口，三步建好项目，直接进入短剧工作室。</div>
+              <div className="npw-lead">选一个入口按三步引导创作，或在下方输入名称直接创建项目进入短剧工作室。</div>
               <div className="npw-entries">
                 {ENTRIES.map(e => (
                   <button key={e.id} className="npw-entry" onClick={() => chooseMode(e.id)} type="button">
@@ -412,9 +427,27 @@ export default function NewProjectWizard({ open, onClose, onCreated }) {
                   </button>
                 ))}
               </div>
-              <div className="npw-field">
-                <label className="npw-lb">项目名称 <i>可留空，选文件后自动填</i></label>
-                <input className="npw-input" value={name} maxLength={60} onChange={e => setName(e.target.value)} placeholder="例如：被退婚后我觉醒了" />
+              <div className="npw-mv-bridge">
+                <div className="npw-mv-bridge-l">
+                  <b>🎬 想做整曲 MV？已统一联动「MV 工作室」</b>
+                  <span>MV 项目不再混在短剧向导里建，全部收口到独立 MV 工作室：波形乐句卡点 · 视觉圣经锁形象 · 原曲精准混音；音乐工作室做好的歌也可一键带过去。</span>
+                </div>
+                <button type="button" className="npw-btn primary" onClick={() => { if (busy) return; if (onClose) onClose(); window.location.hash = '#/mv' }}>打开 MV 工作室 →</button>
+              </div>
+              <div className="npw-create-bar">
+                <div className="npw-field" style={{ margin: 0 }}>
+                  <label className="npw-lb">项目名称 <i>留空则默认「未命名短剧」；输入后按回车可直接创建</i></label>
+                  <input className="npw-input" value={name} maxLength={60} onChange={e => setName(e.target.value)}
+                    onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); createBlank() } }}
+                    placeholder="例如：无剑客栈" />
+                </div>
+                <div className="npw-foot" style={{ borderTop: 'none', paddingTop: 0, marginTop: 0 }}>
+                  <span className="npw-hint">不填正文也能先建项目，进去后再粘贴原文或使用 AI 编剧</span>
+                  <span className="npw-flex" />
+                  <button type="button" className="npw-btn primary" onClick={createBlank} disabled={!!busy}>
+                    {busy === 'create' ? '正在创建…' : '创建项目并进入短剧工作室 →'}
+                  </button>
+                </div>
               </div>
             </>
           )}

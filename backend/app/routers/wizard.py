@@ -20,7 +20,7 @@ router = APIRouter()
 UPLOAD_DIR = os.path.join(cfg.ASSET_DIR, "uploads")
 AUDIO_EXT = (".mp3", ".wav", ".flac", ".m4a", ".ogg", ".aac")
 MAX_AUDIO = 40 * 1024 * 1024
-_MODES = ("import", "ai", "mv")
+_MODES = ("import", "ai", "mv", "blank")
 _PLAN_KEYS = (
     "mode", "source", "text", "idea", "promptText", "projectName", "workType",
     "aspect", "aspects", "language", "region", "videoModel", "promptModel",
@@ -357,12 +357,14 @@ async def wizard_create(req: Request):
         if not content:
             raise HTTPException(400, "剧本正文为空，无法创建项目")
         name = name or str((b.get("plan") or {}).get("projectName") or "").strip() or "AI 编剧项目"
-    else:
+    elif mode == "mv":
         if not str(mv_in.get("audio_url") or "").strip():
             raise HTTPException(400, "请先选择并上传原曲")
         if not script_in.get("content") and mv_in.get("lyrics"):
             content = str(mv_in.get("lyrics") or "").strip()
         name = name or os.path.splitext(str(mv_in.get("audio_name") or "未命名MV"))[0][:60] or "未命名 MV"
+    else:  # blank：直接按名称创建空白短剧项目
+        name = name or "未命名短剧"
     desc = str(b.get("description") or "").strip()[:500]
 
     pid = db.uid()
@@ -410,7 +412,7 @@ async def wizard_create(req: Request):
                     kb_sync.sync_storyboard(pid)
                 except Exception:
                     pass
-    else:
+    elif mode == "mv":
         duration = float(mv_in.get("duration") or 0) or 0.0
         audio_url = str(mv_in.get("audio_url") or "").strip()
         audio_name = str(mv_in.get("audio_name") or "").strip() or "原曲"
