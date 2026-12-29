@@ -496,3 +496,5 @@ body.light .fx-audio-dur { color: #475569; }
 body.light .fx-ph-mini { color: #5b52d6; background: rgba(108,124,255,0.1); }
 body.light .fx-wave i { background: linear-gradient(180deg, rgba(108,124,255,0.8), rgba(108,124,255,0.25)); }
 @media (max-width: 1200px) { .fx-audio-ph-grid { grid-template-columns: 1fr; } }
+
+body.light .fx-tab.active, body.light .fx-tabs .fx-tab.active { color: #ffffff !important; }
