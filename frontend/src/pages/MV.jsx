@@ -202,7 +202,7 @@ export default function MV({ pid, project, setProject, ensureProject, now }) {
       try {
         if (mvsRootRef.current) {
           mvsRootRef.current.querySelectorAll('.mvs-step-hidden video').forEach(v => { try { v.pause() } catch (e) {} })
-          mvsRootRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' })
+          window.scrollTo({ top: 0, behavior: 'smooth' })
         }
       } catch (e) {}
     }, 50)
