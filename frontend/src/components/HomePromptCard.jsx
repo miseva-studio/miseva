@@ -26,7 +26,7 @@ export default function HomePromptCard(P) {
     return [
       ...base.slice(0, idx),
       { key: 'music_studio', label: '音乐生成', ic: '🎵', studio: true, route: 'music' },
-      { key: 'mv_studio', label: 'MV 工作室', ic: '🎞', studio: true, route: 'mv' },
+      { key: 'mv_studio', label: 'MV 工作室', ic: '🎞', studio: true, route: 'mv', goTag: '进入 ↗' },
       ...base.slice(idx),
     ]
   })()
@@ -137,7 +137,7 @@ export default function HomePromptCard(P) {
                 }}>
                   <span className="ct-item-ic">{t.ic}</span>
                   <span>{t.label}</span>
-                  {t.studio ? <span className="ct-go-tag">工作室 ↗</span> : t.soon ? <span className="ct-soon">待接入</span> : (t.key === type && <span className="ct-tic">✓</span>)}
+                  {t.studio ? <span className="ct-go-tag">{t.goTag || '工作室 ↗'}</span> : t.soon ? <span className="ct-soon">待接入</span> : (t.key === type && <span className="ct-tic">✓</span>)}
                 </div>
               ))}
             </div>
