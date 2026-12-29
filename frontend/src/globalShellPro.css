@@ -110,3 +110,39 @@ main.main > .chat-page.jm-chat { height: auto !important; overflow: hidden !impo
   main.main > .kb-page, main.main > .sk-page, main.main > .lib-page,
   main.main > .home2, main.main > .tc-page, main.main > .dp-page, main.main > .ac-page { padding: 12px 12px 12px !important; }
 }
+
+/* ---- 修复：恢复服务与接口原生左右分栏、任务中心/调度中心原生 flex 纵向间距（仅覆盖 display/flex/gap，不改变统一外壳 padding 与底间距） ---- */
+main.main > .tc-page {
+  display: flex !important; flex-direction: column !important; gap: 14px !important;
+}
+main.main > .tc-page > * { margin-top: 0 !important; margin-bottom: 0 !important; }
+
+main.main > .dp-page {
+  display: flex !important; flex-direction: column !important; gap: 10px !important;
+}
+main.main > .dp-page > * { margin-top: 0 !important; margin-bottom: 0 !important; }
+
+main.main > .ac-page {
+  display: flex !important; flex-direction: row !important; align-items: flex-start !important;
+  gap: 16px !important; overflow-y: auto !important; overflow-x: hidden !important;
+}
+main.main > .ac-page > .ac-nav {
+  flex: 0 0 196px !important; width: 196px !important; flex-shrink: 0 !important;
+  position: sticky !important; top: 0 !important; align-self: flex-start !important;
+  max-height: calc(100vh - 146px) !important; overflow-y: auto !important; margin-bottom: 0 !important;
+}
+main.main > .ac-page > .ac-main {
+  flex: 1 1 auto !important; width: auto !important; min-width: 0 !important;
+  margin-top: 0 !important; margin-bottom: 0 !important; padding-bottom: 0 !important;
+}
+main.main > .ac-page > .ac-main > :last-child { margin-bottom: 0 !important; }
+
+@media (max-width: 1000px) {
+  main.main > .ac-page { flex-direction: column !important; }
+  main.main > .ac-page > .ac-nav {
+    flex: 0 0 auto !important; width: 100% !important; position: static !important;
+    max-height: none !important; display: flex !important; flex-wrap: wrap !important; gap: 4px !important;
+  }
+  main.main > .ac-page > .ac-nav .ac-nav-title { width: 100% !important; }
+  main.main > .ac-page > .ac-nav .ac-nav-item { width: auto !important; }
+}
