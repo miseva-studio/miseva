@@ -204,3 +204,57 @@ body.light .scr-page.scr-pro .scr-main.panel { background: #fff; }
 @media (max-width: 1100px) {
   .ssp-stepper { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* ===== 宽敞工作区：紧凑双行外壳（2026-12-29 升级） ===== */
+.ssp-toprow { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; flex-shrink: 0; }
+.ssp-mini-brand {
+  display: inline-flex; align-items: center; gap: 7px; flex-shrink: 0; height: 40px;
+  padding: 0 12px; border-radius: 11px; cursor: pointer; font-family: inherit;
+  background: linear-gradient(135deg, rgba(91,124,255,.18), rgba(168,85,247,.14)), var(--ssp-card);
+  border: 1px solid var(--ssp-border-strong); color: var(--ssp-text); transition: border-color .15s;
+}
+.ssp-mini-brand:hover { border-color: rgba(108,124,255,.75); }
+.ssp-mini-ic {
+  width: 24px; height: 24px; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center;
+  font-size: 13px; background: var(--ssp-grad); color: #fff; flex-shrink: 0;
+}
+.ssp-mini-tt { font-size: 13.5px; font-weight: 800; white-space: nowrap; letter-spacing: .3px; }
+.ssp-mini-caret { font-size: 11px; color: var(--ssp-muted); }
+.ssp-toprow .ssp-stepper { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 8px; margin-bottom: 0; }
+.ssp-toprow .ssp-step-btn { padding: 6px 10px; border-radius: 11px; gap: 8px; justify-content: flex-start; min-height: 40px; }
+.ssp-toprow .ssp-step-num { width: 24px; height: 24px; border-radius: 8px; font-size: 11.5px; }
+.ssp-toprow .ssp-step-tt { font-size: 12.5px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+.ssp-toprow-nav { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.ssp-btn-sm { padding: 6px 11px; font-size: 12px; border-radius: 9px; }
+
+.ssp-combo { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; flex-shrink: 0; }
+.ssp-combo .ssp-toolbar { flex: 0 1 auto; margin-bottom: 0; padding: 3px 9px; border-radius: 11px; }
+.ssp-combo .ssp-toolbar .scr-head { min-height: 32px; display: flex; align-items: center; flex-wrap: nowrap; gap: 6px; }
+.ssp-combo .ssp-toolbar .scr-head-left { display: flex; align-items: center; flex-wrap: nowrap; gap: 6px; }
+.ssp-combo .ssp-toolbar .scr-projsel { max-width: 180px; min-width: 120px; height: 32px; }
+.ssp-combo .ssp-toolbar .scr-select { max-width: 150px; height: 32px; }
+.ssp-combo .ssp-toolbar .scr-kb-chip { max-width: 150px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11.5px; height: 30px; }
+.ssp-combo .ssp-toolbar .sbx-btn { padding: 4px 10px; font-size: 12px; height: 30px; white-space: nowrap; }
+.ssp-combo .ssp-toolbar .scr-fs-btn { height: 32px; margin-left: 2px; }
+.ssp-combo .ssp-subtabs { flex: 1 1 auto; min-width: 200px; border: none; background: transparent; padding: 0; margin-bottom: 0; flex-wrap: nowrap; gap: 4px; }
+.ssp-combo .ssp-subtab { padding: 5px 12px; font-size: 12px; white-space: nowrap; }
+.ssp-doc-toggle { flex-shrink: 0; white-space: nowrap; }
+.ssp-doc-toggle.off { border-color: rgba(108,124,255,.55); color: #b7c4ff; }
+
+/* 剧本医生侧栏可收起（display:none 不卸载组件，草稿与内部状态完整保留） */
+.ssp-doc-wrap { min-height: 0; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+.ssp-doc-wrap > * { flex: 1 1 auto; min-height: 0; height: 100% !important; max-height: 100% !important; }
+.scr-page.scr-pro.ssp-doc-off:not(.scr-fs) .scr-body { grid-template-columns: minmax(0, 1fr); }
+.scr-page.scr-pro.ssp-doc-off .ssp-doc-wrap { display: none !important; }
+
+.scr-page.scr-pro.scr-fs .ssp-toprow { margin-bottom: 6px; }
+.scr-page.scr-pro.scr-fs .ssp-combo { margin-bottom: 6px; }
+
+@media (max-width: 1360px) {
+  .ssp-combo .ssp-toolbar .scr-kb-chip { display: none; }
+  .ssp-toprow .ssp-step-btn { padding: 6px 8px; gap: 6px; }
+}
+@media (max-width: 1024px) {
+  .ssp-toprow { flex-wrap: wrap; }
+  .ssp-toprow .ssp-stepper { flex-basis: 100%; order: 3; }
+}

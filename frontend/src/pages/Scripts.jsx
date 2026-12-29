@@ -21,6 +21,9 @@ export default function Scripts({ pid, now, query, projects, project, setProject
   const studio = useScriptsStudio({ pid, now, query, settings })
   const [fs, setFs] = useState(false)
   const [docPop, setDocPop] = useState(false)
+  const [heroOpen, setHeroOpen] = useState(false)
+  const [docOff, setDocOff] = useState(() => { try { return localStorage.getItem('ssp_doc_off') === '1' } catch (e) { return false } })
+  useEffect(() => { try { localStorage.setItem('ssp_doc_off', docOff ? '1' : '0') } catch (e) {} }, [docOff])
   const tabLabel = Object.fromEntries(SCRIPTS_TABS.map(([k, lb]) => [k, lb]))
   const orderKeys = SCRIPTS_TAB_DEFAULT
 
@@ -100,8 +103,38 @@ export default function Scripts({ pid, now, query, projects, project, setProject
   const doctor = <ScriptDoctor pid={pid} script={cur} scriptTitle={title} scriptContent={content} onApply={studio.applyDoctor} tab={tab} list={studio.list} open={studio.open} onTab={setTab} onReload={async () => { try { await studio.load() } catch (e) {} await studio.loadProjectData(); if (now) now() }} />
 
   return (
-    <div className={'page scr-page scr-pro' + (fs ? ' scr-fs' : '')}>
-      {!fs && (
+    <div className={'page scr-page scr-pro' + (fs ? ' scr-fs' : '') + (!fs && docOff ? ' ssp-doc-off' : '')}>
+      {/* 紧凑顶部第 1 行：品牌小标（可展开完整横幅） + 5 步导航 + 上一步/下一步 */}
+      <div className="ssp-toprow">
+        {!fs && (
+          <button type="button" className="ssp-mini-brand" onClick={() => setHeroOpen(v => !v)} title={heroOpen ? '收起完整横幅' : '展开完整横幅与流程介绍'}>
+            <span className="ssp-mini-ic">🎬</span>
+            <span className="ssp-mini-tt">短剧工作室</span>
+            <span className="ssp-mini-caret">{heroOpen ? '▴' : '▾'}</span>
+          </button>
+        )}
+        <div className="ssp-stepper">
+          {STAGE_GROUPS.map((g, i) => (
+            <button key={g.title} type="button" title={g.sub + ' · ' + g.tip} className={'ssp-step-btn' + (activeStage === i ? ' active' : '')} onClick={() => goStage(i)}>
+              <div className="ssp-step-num">{activeStage === i ? '▶' : i + 1}</div>
+              <div className="ssp-step-tt">{g.title}</div>
+            </button>
+          ))}
+        </div>
+        {!fs && (
+          <div className="ssp-toprow-nav">
+            <button type="button" className="ssp-btn ssp-btn-sm" disabled={activeStage === 0} onClick={() => goStage(activeStage - 1)}>← 上一步</button>
+            {activeStage < STAGE_GROUPS.length - 1 ? (
+              <button type="button" className="ssp-btn ssp-btn-sm ssp-btn-pri" onClick={() => goStage(activeStage + 1)}>下一步 →</button>
+            ) : (
+              <button type="button" className="ssp-btn ssp-btn-sm ssp-btn-pri" onClick={() => goStage(0)}>↻ 回到第1步</button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* 完整品牌横幅：默认收起给工作区让位，点击左上角品牌小标展开 */}
+      {!fs && heroOpen && (
         <div className="ssp-hero">
           <div className="ssp-brand">
             <div className="ssp-brand-ic">🎬</div>
@@ -128,35 +161,25 @@ export default function Scripts({ pid, now, query, projects, project, setProject
         </div>
       )}
 
-      <div className="ssp-toolbar">
-        <ScriptsHeader {...{ askRemove, content, create: studio.create, cur, doResplit: studio.doResplit, fileRef, list: studio.list, menuOpen: studio.menuOpen, menuRef: studio.menuRef, newProject, openWizard, onPickFile: studio.onPickFile, open: studio.open, pid, project, projects, resplitting: studio.resplitting, setMenuOpen: studio.setMenuOpen, setProject, setResplitAsk: studio.setResplitAsk, settings, tab, uploading, kbInfo: studio.kbInfo, fs, onToggleFs: toggleFs }} />
+      {/* 紧凑顶部第 2 行：原项目/集数工具条 + 当前阶段子标签胶囊 + 助手侧栏开关 */}
+      <div className="ssp-combo">
+        <div className="ssp-toolbar">
+          <ScriptsHeader {...{ askRemove, content, create: studio.create, cur, doResplit: studio.doResplit, fileRef, list: studio.list, menuOpen: studio.menuOpen, menuRef: studio.menuRef, newProject, openWizard, onPickFile: studio.onPickFile, open: studio.open, pid, project, projects, resplitting: studio.resplitting, setMenuOpen: studio.setMenuOpen, setProject, setResplitAsk: studio.setResplitAsk, settings, tab, uploading, kbInfo: studio.kbInfo, fs, onToggleFs: toggleFs }} />
+        </div>
+        <div className="ssp-subtabs">
+          {curStage.tabs.map(k => (
+            <button key={k} type="button" className={'ssp-subtab' + (tab === k ? ' active' : '')} onClick={() => setTab(k)}>{tabLabel[k] || k}</button>
+          ))}
+        </div>
+        {!fs && (
+          <button type="button" className={'ssp-btn ssp-btn-sm ssp-doc-toggle' + (docOff ? ' off' : '')} onClick={() => setDocOff(v => !v)} title={docOff ? '展开右侧剧本医生面板' : '收起右侧剧本医生面板，让主工作区横向多出 320px（草稿状态不丢失）'}>
+            {docOff ? '⇤ 展开助手' : '收起助手 ⇥'}
+          </button>
+        )}
       </div>
 
       <ScriptsModals {...{ content, cur, delTarget: studio.delTarget, doRemove: studio.doRemove, doResplit: studio.doResplit, list: studio.list, mergeDuplicates: studio.mergeDuplicates, notice: studio.notice, resplitAsk: studio.resplitAsk, resplitTip: studio.resplitTip, resplitting: studio.resplitting, setDelTarget: studio.setDelTarget, setNotice: studio.setNotice, setResplitAsk: studio.setResplitAsk, setResplitTip: studio.setResplitTip,
         scriptHistOpen: studio.scriptHistOpen, setScriptHistOpen: studio.setScriptHistOpen, scriptHistList: studio.scriptHistList, scriptHistBusy: studio.scriptHistBusy, restoreScriptHistory: studio.restoreScriptHistory }} />
-
-      {/* 5 大步骤导航（映射到原生 tab，不改变任何状态逻辑） */}
-      <div className="ssp-stepper">
-        {STAGE_GROUPS.map((g, i) => (
-          <button key={g.title} type="button" className={'ssp-step-btn' + (activeStage === i ? ' active' : '')} onClick={() => goStage(i)}>
-            <div className="ssp-step-num">{activeStage === i ? '▶' : i + 1}</div>
-            <div style={{ minWidth: 0 }}>
-              <div className="ssp-step-tt">{g.title}</div>
-              <div className="ssp-step-sub">{g.sub}</div>
-            </div>
-          </button>
-        ))}
-      </div>
-
-      {/* 当前步骤内的原生子标签（仍调原 setTab） */}
-      <div className="ssp-subtabs">
-        <span className="ssp-subtabs-lb">本阶段子页：</span>
-        {curStage.tabs.map(k => (
-          <button key={k} type="button" className={'ssp-subtab' + (tab === k ? ' active' : '')} onClick={() => setTab(k)}>{tabLabel[k] || k}</button>
-        ))}
-        <span className="ssp-grow" />
-        <span className="ssp-subtabs-lb">第 {activeStage + 1} / 5 步 · 当前：{tabLabel[tab] || tab}</span>
-      </div>
 
       {/* 空白项目轻引导：仅在项目还没有剧本且当前不在剧本页时出现（只调原生 setTab，不改内部逻辑） */}
       {!fs && !(studio.list || []).length && tab !== 'script' && (
@@ -181,22 +204,10 @@ export default function Scripts({ pid, now, query, projects, project, setProject
             </div>
             {!docPop && <button className="scr-doc-pop" onClick={() => setDocPop(true)} title="展开剧本医生">剧本医生</button>}
           </>
-        ) : doctor}
+        ) : (
+          <div className="ssp-doc-wrap">{doctor}</div>
+        )}
       </div>
-
-      {!fs && (
-        <div className="ssp-step-foot">
-          <div className="ssp-foot-hint">{curStage.tip}</div>
-          <div className="ssp-foot-btns">
-            <button type="button" className="ssp-btn" disabled={activeStage === 0} onClick={() => goStage(activeStage - 1)}>← 上一步</button>
-            {activeStage < STAGE_GROUPS.length - 1 ? (
-              <button type="button" className="ssp-btn ssp-btn-pri" onClick={() => goStage(activeStage + 1)}>下一步：{STAGE_GROUPS[activeStage + 1].title} →</button>
-            ) : (
-              <button type="button" className="ssp-btn ssp-btn-pri" onClick={() => goStage(0)}>↻ 回到立项与剧本</button>
-            )}
-          </div>
-        </div>
-      )}
     </div>
   )
 }
