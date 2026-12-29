@@ -1579,7 +1579,7 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
         mk('prop', 'barrel', -3.8, 2.6, { name: '酒桶 1' }), mk('prop', 'box', -3.0, 3.0, { name: '木箱 1' }), mk('prop', 'barrel', 3.9, 2.4, { name: '酒桶 2' }),
       ]
       shotDefs = [
-        { name: '双人正面低机位对峙', pose: { pos: [0, 1.1, 4.7], target: [0, 1.2, 0], fov: 36 } },
+        { name: '双人正面低机位对峙', pose: { pos: [0, 1.15, 5.6], target: [0, 1.2, 0], fov: 38 } },
         { name: '侧面交锋跟拍位', pose: { pos: [4.9, 1.45, 0.5], target: [0, 1.2, 0], fov: 38 } },
         { name: '高位 3/4 全场机位', pose: { pos: [3.4, 2.9, 4.4], target: [0, 1.15, 0], fov: 38 } },
       ]
