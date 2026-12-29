@@ -306,7 +306,7 @@ export default function HomeFeed(P) {
       </div>
 
       <div className="fx-section-bar">
-        <div className="fx-sec-title"><i />{isProj ? '最近项目' : '最近作品'}<span className="fx-count">{list.length}</span></div>
+        <div className="fx-sec-title"><i />{isProj ? '最近项目' : '最近作品'}<span className="fx-count">{!isProj && !filtered.length ? '预览' : list.length}</span></div>
         <div className="fx-sec-hint">{!isProj && !filtered.length ? '当前展示预览占位效果 · 生成作品后会自动替换为真实作品' : '悬停查看光影 · 点击右上角 ⋯ 管理封面与置顶'}</div>
       </div>
 
