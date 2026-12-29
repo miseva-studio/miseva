@@ -129,7 +129,7 @@ export default function CanvasHome(P) {
     if (!expanded) { el.style.removeProperty('height'); el.style.removeProperty('min-height'); el.style.removeProperty('max-height'); return }
     if (manualH) {
       el.style.setProperty('height', manualH + 'px', 'important')
-      el.style.setProperty('min-height', manualH + 'px', 'important')
+      el.style.removeProperty('min-height')
       el.style.setProperty('max-height', manualH + 'px', 'important')
       el.style.overflowY = 'auto'
       return
@@ -139,7 +139,6 @@ export default function CanvasHome(P) {
     if (!lh || Number.isNaN(lh)) lh = 26
     const pad = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0)
     const maxH = Math.ceil(lh * 15 + pad)
-    el.style.setProperty('height', 'auto', 'important')
     const sh = el.scrollHeight
     const target = Math.max(150, Math.min(sh, maxH))
     el.style.setProperty('height', target + 'px', 'important')
@@ -155,6 +154,7 @@ export default function CanvasHome(P) {
   const startGripDrag = (e) => {
     if (!taRef.current) return
     e.preventDefault()
+    if (taRef.current) taRef.current.classList.add('is-dragging')
     const startY = e.clientY
     const startH = taRef.current.getBoundingClientRect().height
     const maxH = Math.round(window.innerHeight * 0.6)
@@ -163,6 +163,7 @@ export default function CanvasHome(P) {
       setManualH(nh)
     }
     const up = () => {
+      if (taRef.current) taRef.current.classList.remove('is-dragging')
       window.removeEventListener('mousemove', move)
       window.removeEventListener('mouseup', up)
       dragRef.current = null

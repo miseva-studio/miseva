@@ -1008,7 +1008,7 @@ body.light .cvs-board .cvs-new:hover .cvs-plus { background: #0284c7; color: #ff
 .cvs-composer-wrap .cvs-composer { width: 780px; max-width: 100%; transition: width .4s cubic-bezier(.22, .8, .26, 1), border-color .22s ease, box-shadow .3s ease, padding .32s cubic-bezier(.22, .8, .26, 1), background .22s ease; }
 .cvs-composer-wrap .cvs-composer.open { width: 1080px; padding: 16px 18px 14px; }
 .cvs-composer-wrap .cvs-composer .cvs-input-row textarea { height: 30px; min-height: 30px; max-height: 30px; transition: height .4s cubic-bezier(.22, .8, .26, 1), min-height .4s cubic-bezier(.22, .8, .26, 1), max-height .4s cubic-bezier(.22, .8, .26, 1); }
-.cvs-composer-wrap .cvs-composer.open .cvs-input-row textarea { height: 150px; min-height: 150px; max-height: 150px; }
+.cvs-composer-wrap .cvs-composer.open .cvs-input-row textarea { min-height: 150px; }
 /* 画布首页 AGENT 输入框：展开后随内容增高，最多 15 行 */
 .cvs-composer-wrap .cvs-composer.open .cvs-input-row textarea { max-height: 420px; }
 /* ===== 项目下拉浮层（右侧弹出，不撑开主菜单）精修 ===== */
@@ -1522,3 +1522,5 @@ body.light .cvs-mi-tag { background: #e8effd; color: #2563eb; border-color: #bfd
 .cvs-link { color: #38bdf8; cursor: pointer; font-size: 12px; }
 .cvs-link:hover { text-decoration: underline; }
 body.light .cvs-link { color: #2563eb; }
+
+.cvs-composer textarea.is-dragging { transition: none !important; }
