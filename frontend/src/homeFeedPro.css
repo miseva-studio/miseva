@@ -378,3 +378,4 @@ body.light .fx-bcard.hero .fx-bcard-bg { opacity: .14; filter: blur(30px) bright
 body.light .fx-bcard.hero .pill,
 body.light .fx-bcard.hero .tag-pill,
 .fx-bcard.hero .pill { color: #fff !important; background: rgba(255,255,255,.22) !important; }
+body.light .fx-bcard.hero .fx-chip, .fx-bcard.hero .fx-chip { color: #ffffff !important; background: rgba(108,124,255,0.22) !important; }
