@@ -35,9 +35,11 @@ storeFile=/root/keys/miseva-release.jks
 ```bash
 export PATH=/opt/flutter/bin:$PATH
 cd /root/miseva-studio/mobile
-flutter build apk --release
-# 产物：build/app/outputs/flutter-apk/app-release.apk
+flutter build apk --release --target-platform android-arm64
+# 产物：build/app/outputs/flutter-apk/app-release.apk（仅 arm64-v8a，约 40MB）
 ```
+
+> 说明：自 1.1.3+5 起发布包只保留 `arm64-v8a`（主流安卓真机），`android/app/build.gradle.kts` 的 release 构建已加 `abiFilters` 限制；不再打包 `armeabi-v7a` / `x86_64`，APK 从 ~80MB 降到 ~40MB；模拟器调试请用 `flutter build apk --debug`。
 
 3. 把 APK 上传到固定发布源（例如 GitHub Releases 或任意可公网 HTTPS 访问的空间），
    同时更新同目录下的 `version.json`。
@@ -115,8 +117,8 @@ iOS 不下载 IPA 安装（遵守苹果规则）：若 `version.json` 提供 `io
    ```bash
    export PATH=/opt/flutter/bin:$PATH
    cd /root/miseva-studio/mobile
-   flutter build apk --release
-   # 产物：build/app/outputs/flutter-apk/app-release.apk
+   flutter build apk --release --target-platform android-arm64
+   # 产物：build/app/outputs/flutter-apk/app-release.apk（仅 arm64-v8a）
    ```
 3. 把 APK 上传到固定 HTTPS 发布源（例如 GitHub Releases / 自己的 OSS / 服务器静态目录）。本地镜像示例：复制到 `/opt/aistudio/data/assets/mobile/miseva-latest.apk`（桌面「手机连接」扫码下载会自动列出最新 APK）。
 4. 生成 `version.json` 并上传到同目录：

@@ -68,3 +68,14 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+// 正式发布包只保留 arm64-v8a（主流安卓真机），排除插件自带的其他 ABI native 库（barhopper 等），
+// debug 包不受影响。
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.packaging.jniLibs.excludes.addAll(
+            "lib/armeabi-v7a/**",
+            "lib/x86_64/**"
+        )
+    }
+}
