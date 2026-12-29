@@ -2,7 +2,6 @@
 import CanvasNewFx from './CanvasNewFx.jsx'
 import SkillsPanel from './SkillsPanel.jsx'
 import AmbientBg from './AmbientBg.jsx'
-import { useAutoGrow } from '../autoGrow.js'
 import { cvOpen, cvNodes } from '../canvasStore.js'
 import '../homeShowcase.css'
 import '../canvasHomeHeroPro.css'
@@ -124,7 +123,29 @@ export default function CanvasHome(P) {
   const submitRename = (id) => { if (renameCanvas) renameCanvas(id, renameText); setRenaming(null) }
   const [manualH, setManualH] = useState(null)
   const dragRef = useRef(null)
-  useAutoGrow(taRef, text, 15, expanded && !manualH)
+  useEffect(() => {
+    const el = taRef.current
+    if (!el) return
+    if (!expanded) { el.style.removeProperty('height'); el.style.removeProperty('min-height'); el.style.removeProperty('max-height'); return }
+    if (manualH) {
+      el.style.setProperty('height', manualH + 'px', 'important')
+      el.style.setProperty('min-height', manualH + 'px', 'important')
+      el.style.setProperty('max-height', manualH + 'px', 'important')
+      el.style.overflowY = 'auto'
+      return
+    }
+    const cs = window.getComputedStyle(el)
+    let lh = parseFloat(cs.lineHeight)
+    if (!lh || Number.isNaN(lh)) lh = 26
+    const pad = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0)
+    const maxH = Math.ceil(lh * 15 + pad)
+    el.style.setProperty('height', 'auto', 'important')
+    const sh = el.scrollHeight
+    const target = Math.max(150, Math.min(sh, maxH))
+    el.style.setProperty('height', target + 'px', 'important')
+    el.style.setProperty('max-height', maxH + 'px', 'important')
+    el.style.overflowY = sh > target + 2 ? 'auto' : 'hidden'
+  }, [text, expanded, manualH])
   useEffect(() => () => {
     if (dragRef.current) {
       window.removeEventListener('mousemove', dragRef.current.move)
@@ -201,7 +222,6 @@ export default function CanvasHome(P) {
                   </div>
                 )}
                 <textarea ref={taRef} value={text} rows={1}
-                  style={manualH ? { height: manualH + 'px', minHeight: manualH + 'px', maxHeight: manualH + 'px', overflowY: 'auto' } : undefined}
                   placeholder="输入想法、剧本或上传参考，支持 / 使用技能、@ 添加主体，和 Agent 一起创作"
                   onFocus={() => setExpanded(true)}
                   onChange={e => setText(e.target.value)}

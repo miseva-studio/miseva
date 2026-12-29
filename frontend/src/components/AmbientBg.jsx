@@ -1,346 +1,240 @@
 import React, { useEffect, useRef, useState } from 'react'
-import ParticleBg from '../ParticleBg.jsx'
 
+/* 纯无彩色（黑白灰）背景特效方案 + 临时切换按钮（选定后移除切换按钮并固定默认款） */
 export const BG_OPTIONS = [
-  { id: 'aurora', name: '极光天幕' },
-  { id: 'silk', name: '流光丝绸' },
-  { id: 'starflow', name: '星际穿梭' },
-  { id: 'hex', name: '蜂巢脉冲' },
-  { id: 'particles', name: '原粒子连线' },
+  { id: 'dust', name: '星尘薄雾' },
+  { id: 'contour', name: '拓扑波纹' },
+  { id: 'beam', name: '光影斜束' },
+  { id: 'ripple', name: '网格涟漪' },
+  { id: 'none', name: '纯净无背景' },
 ]
 const VALID_IDS = BG_OPTIONS.map(o => o.id)
 const STORE_KEY = 'aistudio_bg_variant'
-const PREVIEW_KEY = 'aistudio_bg_preview_on'
+const CHANGE_EVT = 'ambient-bg-change'
 
-function readUrlParam(key) {
+function getSavedVariant() {
   try {
-    const sp = new URLSearchParams(window.location.search)
-    if (sp.get(key)) return sp.get(key)
-    const h = window.location.hash || ''
-    const qi = h.indexOf('?')
-    if (qi >= 0) return new URLSearchParams(h.slice(qi + 1)).get(key) || ''
-  } catch (e) {}
-  return ''
-}
-
-function getInitialVariant() {
-  const u = readUrlParam('bg')
-  if (u && VALID_IDS.includes(u)) return u
-  try {
+    const u = new URLSearchParams(window.location.search).get('bg') || new URLSearchParams((window.location.hash.split('?')[1] || '')).get('bg')
+    if (u && VALID_IDS.includes(u)) return u
     const s = localStorage.getItem(STORE_KEY)
     if (s && VALID_IDS.includes(s)) return s
   } catch (e) {}
-  return 'aurora'
+  return 'dust'
 }
 
-/* 主题强调色提取（支持 #hex 或 rgb 字符串） */
-function parseRgb(str, fallback) {
-  if (!str) return fallback
-  const t = str.trim()
-  if (t.startsWith('#')) {
-    const n = parseInt(t.slice(1), 16)
-    if (!Number.isNaN(n)) return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
-  }
-  const m = t.match(/(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/)
-  if (m) return [Number(m[1]), Number(m[2]), Number(m[3])]
-  return fallback
-}
-
-function mixColor(a, b, t) {
-  return [Math.round(a[0] + (b[0] - a[0]) * t), Math.round(a[1] + (b[1] - a[1]) * t), Math.round(a[2] + (b[2] - a[2]) * t)]
-}
-const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`
-
-/* 极光天幕：低分辨率离屏绘制 + CSS 大半径模糊，柔和流动光幕 + 星尘微闪 */
-function runAurora(ctx, canvas, opts) {
-  const off = document.createElement('canvas')
-  const octx = off.getContext('2d')
-  let w = 0, h = 0
-  const stars = Array.from({ length: 65 }, () => ({ x: Math.random(), y: Math.random(), r: 0.6 + Math.random() * 1.2, ph: Math.random() * 6.28, sp: 0.4 + Math.random() * 0.9 }))
+/* 1. 星尘薄雾：极细灰白浮尘缓慢漂浮、明暗呼吸（纯黑白灰） */
+function makeDust() {
+  let pts = []
   return {
-    resize(W, H) {
-      w = Math.max(160, Math.floor(W / 4)); h = Math.max(120, Math.floor(H / 4))
-      off.width = w; off.height = h
-      canvas.style.filter = 'blur(42px)'
+    init(W, H) {
+      const n = Math.min(110, Math.max(45, Math.floor(W * H / 16000)))
+      pts = Array.from({ length: n }, () => ({ x: Math.random() * W, y: Math.random() * H, r: 0.6 + Math.random() * 1.3, vx: (Math.random() - 0.5) * 0.12, vy: -0.04 - Math.random() * 0.12, ph: Math.random() * 6.28, sp: 0.6 + Math.random() * 0.9 }))
     },
-    draw(t, c, light) {
-      const T = t * 0.00022
-      octx.clearRect(0, 0, w, h)
-      const cols = [c.c1, mixColor(c.c1, c.c2, 0.5), c.c2, c.c3]
-      for (let i = 0; i < 4; i++) {
-        const col = cols[i]
-        const baseY = h * (0.24 + i * 0.15)
-        octx.beginPath()
-        octx.moveTo(0, h)
-        for (let x = 0; x <= w; x += 8) {
-          const nx = x / w
-          const y = baseY
-            + Math.sin(nx * 4.2 + T * (1.4 + i * 0.3) + i * 1.7) * h * 0.13
-            + Math.cos(nx * 7.5 - T * (1.1 + i * 0.2)) * h * 0.07
-          octx.lineTo(x, y)
-        }
-        octx.lineTo(w, h)
-        octx.closePath()
-        const g = octx.createLinearGradient(0, baseY - h * 0.22, 0, baseY + h * 0.36)
-        const peak = light ? 0.34 : 0.62
-        g.addColorStop(0, rgba(col, 0))
-        g.addColorStop(0.42, rgba(col, peak))
-        g.addColorStop(0.75, rgba(col, peak * 0.32))
-        g.addColorStop(1, rgba(col, 0))
-        octx.fillStyle = g
-        octx.fill()
+    draw(ctx, W, H, t, light) {
+      for (const p of pts) {
+        p.x += p.vx; p.y += p.vy
+        if (p.y < -8) { p.y = H + 8; p.x = Math.random() * W }
+        if (p.x < -8) p.x = W + 8
+        if (p.x > W + 8) p.x = -8
+        const tw = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 0.001 * p.sp + p.ph))
+        ctx.fillStyle = light ? `rgba(60,70,90,${(0.13 * tw).toFixed(3)})` : `rgba(235,240,250,${(0.26 * tw).toFixed(3)})`
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.283); ctx.fill()
       }
-      ctx.drawImage(off, 0, 0, canvas._cssW, canvas._cssH)
-      // 极光上方的清晰星尘（用独立清晰画布层会多一个元素，这里直接清掉模糊后补绘微星）
     },
   }
 }
 
-/* 流光丝绸：多条细腻正弦光带交织流动 */
-function runSilk(ctx, canvas, opts) {
+/* 2. 拓扑波纹：细腻等高线线条缓慢流动（纯灰线） */
+function makeContour() {
   return {
-    resize() { canvas.style.filter = 'none' },
-    draw(t, c, light) {
-      const W = canvas._cssW, H = canvas._cssH
-      const T = t * 0.00042
-      ctx.clearRect(0, 0, W, H)
-      const N = 7
-      for (let i = 0; i < N; i++) {
-        const f = i / (N - 1)
-        const col = i % 3 === 0 ? c.c1 : (i % 3 === 1 ? c.c2 : c.c3)
-        const alpha = (light ? 0.11 : 0.16) * (1 - Math.abs(f - 0.5) * 0.7)
+    init() {},
+    draw(ctx, W, H, t, light) {
+      const T = t * 0.00028
+      const rows = 14
+      for (let i = 0; i < rows; i++) {
+        const f = i / (rows - 1)
+        const baseY = H * (0.06 + f * 0.88)
         ctx.beginPath()
-        const baseY = H * (0.18 + f * 0.66)
-        for (let x = -20; x <= W + 20; x += 16) {
+        for (let x = 0; x <= W; x += 14) {
           const nx = x / W
           const y = baseY
-            + Math.sin(nx * 3.1 + T * (1.2 + f * 0.4) + i * 0.85) * H * 0.14
-            + Math.cos(nx * 6.4 - T * 0.9 + i * 0.5) * H * 0.045
-          if (x === -20) ctx.moveTo(x, y); else ctx.lineTo(x, y)
+            + Math.sin(nx * 4.5 + T * (1.2 + f * 0.5) + i * 0.55) * (18 + 22 * Math.sin(f * Math.PI))
+            + Math.cos(nx * 9.2 - T * 1.4 + i * 0.35) * 8
+          if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y)
         }
-        ctx.strokeStyle = rgba(col, alpha * 0.45)
-        ctx.lineWidth = 14 + Math.sin(T + i) * 5
-        ctx.stroke()
-        ctx.strokeStyle = rgba(col, alpha * 2.2)
-        ctx.lineWidth = 1.4
-        ctx.stroke()
-      }
-    },
-  }
-}
-
-/* 星际穿梭：纵深星云推进 + 柔和拖尾星流 */
-function runStarflow(ctx, canvas, opts) {
-  let stars = []
-  const N = 190
-  const spawn = (init) => ({
-    x: (Math.random() - 0.5) * 2,
-    y: (Math.random() - 0.5) * 2,
-    z: init ? 0.08 + Math.random() * 0.92 : 1,
-    pz: 1,
-    bright: 0.4 + Math.random() * 0.6,
-    warm: Math.random() < 0.25,
-  })
-  return {
-    resize() { canvas.style.filter = 'none'; stars = Array.from({ length: N }, () => spawn(true)) },
-    draw(t, c, light) {
-      const W = canvas._cssW, H = canvas._cssH
-      const cx = W * 0.5, cy = H * 0.36
-      ctx.clearRect(0, 0, W, H)
-      // 中心深空光晕
-      const neb = ctx.createRadialGradient(cx, cy, 10, cx, cy, Math.max(W, H) * 0.55)
-      neb.addColorStop(0, rgba(c.c2, light ? 0.12 : 0.16))
-      neb.addColorStop(0.45, rgba(c.c1, light ? 0.05 : 0.08))
-      neb.addColorStop(1, rgba(c.c1, 0))
-      ctx.fillStyle = neb
-      ctx.fillRect(0, 0, W, H)
-
-      const dt = 0.0042
-      const f = Math.min(W, H) * 0.55
-      for (const s of stars) {
-        s.pz = s.z
-        s.z -= dt
-        if (s.z <= 0.03) { Object.assign(s, spawn(false)); continue }
-        const sx = cx + (s.x / s.z) * f * 0.42
-        const sy = cy + (s.y / s.z) * f * 0.42
-        const px = cx + (s.x / s.pz) * f * 0.42
-        const py = cy + (s.y / s.pz) * f * 0.42
-        if (sx < -40 || sx > W + 40 || sy < -40 || sy > H + 40) { Object.assign(s, spawn(false)); continue }
-        const depth = 1 - s.z
-        const alpha = Math.min(1, depth * 1.5) * s.bright * (light ? 0.24 : 0.52)
-        const col = s.warm ? mixColor(c.c3, [255, 236, 200], 0.5) : mixColor(c.c1, c.c2, s.bright)
-        ctx.strokeStyle = rgba(col, alpha)
-        ctx.lineWidth = Math.max(0.6, (1 - s.z) * 2.1)
-        ctx.lineCap = 'round'
-        ctx.beginPath()
-        ctx.moveTo(px, py)
-        ctx.lineTo(sx, sy)
+        const edgeFade = Math.sin(f * Math.PI) * 0.6 + 0.4
+        const a = light ? 0.11 * edgeFade : 0.085 * edgeFade
+        ctx.strokeStyle = light ? `rgba(50,60,80,${a.toFixed(3)})` : `rgba(220,228,245,${a.toFixed(3)})`
+        ctx.lineWidth = 1
         ctx.stroke()
       }
     },
   }
 }
 
-/* 蜂巢脉冲：六边形精密网格 + 能量波扩散点亮 */
-function runHex(ctx, canvas, opts) {
-  let pulses = []
-  let lastSpawn = 0
-  let mx = -9999, my = -9999
-  const onMove = (e) => {
-    const r = canvas.getBoundingClientRect()
-    mx = e.clientX - r.left; my = e.clientY - r.top
-  }
-  window.addEventListener('mousemove', onMove, { passive: true })
-  opts._cleanup.push(() => window.removeEventListener('mousemove', onMove))
+/* 3. 光影斜束：柔和灰白光束缓慢扫掠呼吸（无彩色光感） */
+function makeBeam() {
   return {
-    resize() { canvas.style.filter = 'none'; pulses = [] },
-    draw(t, c, light) {
-      const W = canvas._cssW, H = canvas._cssH
-      ctx.clearRect(0, 0, W, H)
-      if (t - lastSpawn > 2100 && pulses.length < 5) {
-        lastSpawn = t
-        pulses.push({ x: W * (0.15 + Math.random() * 0.7), y: H * (0.1 + Math.random() * 0.75), born: t })
+    init() {},
+    draw(ctx, W, H, t, light) {
+      const T = t * 0.00018
+      for (let i = 0; i < 3; i++) {
+        const cx = W * (0.2 + i * 0.3) + Math.sin(T * (1 + i * 0.3) + i * 2.1) * W * 0.16
+        const wBeam = W * (0.11 + i * 0.03)
+        const g = ctx.createLinearGradient(cx - wBeam, 0, cx + wBeam, H * 0.7)
+        const peak = (light ? 0.055 : 0.05) * (0.7 + 0.3 * Math.sin(T * 2 + i * 1.7))
+        if (light) {
+          g.addColorStop(0, 'rgba(90,100,120,0)')
+          g.addColorStop(0.5, `rgba(90,100,120,${peak.toFixed(3)})`)
+          g.addColorStop(1, 'rgba(90,100,120,0)')
+        } else {
+          g.addColorStop(0, 'rgba(235,240,255,0)')
+          g.addColorStop(0.5, `rgba(235,240,255,${peak.toFixed(3)})`)
+          g.addColorStop(1, 'rgba(235,240,255,0)')
+        }
+        ctx.save()
+        ctx.translate(cx, H * 0.3)
+        ctx.rotate(-0.32 + Math.sin(T + i) * 0.04)
+        ctx.translate(-cx, -H * 0.3)
+        ctx.fillStyle = g
+        ctx.fillRect(cx - wBeam * 2, -H * 0.3, wBeam * 4, H * 1.8)
+        ctx.restore()
       }
-      pulses = pulses.filter(p => t - p.born < 5200)
-      const R = 30, dx = R * 1.5, dy = R * Math.sqrt(3)
-      const cols = Math.ceil(W / dx) + 2, rows = Math.ceil(H / dy) + 2
+    },
+  }
+}
+
+/* 4. 网格涟漪：极淡灰白细方格 + 中性白光环缓慢扩散 */
+function makeRipple() {
+  let rings = []
+  let last = 0
+  return {
+    init(W, H) { rings = [{ x: W * 0.5, y: H * 0.3, born: performance.now() - 1200 }] },
+    draw(ctx, W, H, t, light) {
+      const step = 44
+      ctx.strokeStyle = light ? 'rgba(50,60,80,0.055)' : 'rgba(220,228,245,0.04)'
       ctx.lineWidth = 1
-      for (let col = -1; col < cols; col++) {
-        for (let row = -1; row < rows; row++) {
-          const cx = col * dx
-          const cy = row * dy + (col % 2 ? dy / 2 : 0)
-          let glow = 0
-          for (const p of pulses) {
-            const age = (t - p.born) / 1000
-            const radius = age * 145
-            const dist = Math.hypot(cx - p.x, cy - p.y)
-            const band = Math.abs(dist - radius)
-            const fade = Math.max(0, 1 - age / 5.2)
-            if (band < 46) glow = Math.max(glow, (1 - band / 46) * fade)
-          }
-          const md = Math.hypot(cx - mx, cy - my)
-          if (md < 130) glow = Math.max(glow, (1 - md / 130) * 0.75)
-          const baseA = light ? 0.055 : 0.075
-          const a = baseA + glow * (light ? 0.2 : 0.32)
-          const colr = mixColor(c.c1, c.c2, Math.min(1, glow * 1.4))
-          ctx.strokeStyle = rgba(colr, a)
-          ctx.beginPath()
-          for (let k = 0; k < 6; k++) {
-            const ang = Math.PI / 3 * k
-            const px = cx + R * 0.92 * Math.cos(ang)
-            const py = cy + R * 0.92 * Math.sin(ang)
-            if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py)
-          }
-          ctx.closePath()
-          ctx.stroke()
-          if (glow > 0.35) {
-            ctx.fillStyle = rgba(colr, glow * (light ? 0.12 : 0.22))
-            ctx.fill()
-          }
-        }
+      ctx.beginPath()
+      for (let x = (W / 2) % step; x < W; x += step) { ctx.moveTo(x, 0); ctx.lineTo(x, H) }
+      for (let y = (H / 2) % step; y < H; y += step) { ctx.moveTo(0, y); ctx.lineTo(W, y) }
+      ctx.stroke()
+
+      if (t - last > 3400 && rings.length < 4) {
+        last = t
+        rings.push({ x: W * (0.2 + Math.random() * 0.6), y: H * (0.15 + Math.random() * 0.65), born: t })
+      }
+      rings = rings.filter(r => t - r.born < 7000)
+      for (const r of rings) {
+        const age = (t - r.born) / 1000
+        const rad = 20 + age * 58
+        const fade = Math.max(0, 1 - age / 7)
+        const a = (light ? 0.12 : 0.14) * fade
+        ctx.strokeStyle = light ? `rgba(45,55,75,${a.toFixed(3)})` : `rgba(235,240,250,${a.toFixed(3)})`
+        ctx.lineWidth = 1.2
+        ctx.beginPath(); ctx.arc(r.x, r.y, rad, 0, 6.283); ctx.stroke()
+        ctx.strokeStyle = light ? `rgba(45,55,75,${(a * 0.4).toFixed(3)})` : `rgba(235,240,250,${(a * 0.4).toFixed(3)})`
+        ctx.beginPath(); ctx.arc(r.x, r.y, rad * 0.78, 0, 6.283); ctx.stroke()
       }
     },
   }
 }
 
-export default function AmbientBg() {
-  const ref = useRef(null)
-  const [variant, setVariant] = useState(getInitialVariant)
-  const [previewOn, setPreviewOn] = useState(() => {
-    if (readUrlParam('bgpreview') === '1') {
-      try { sessionStorage.setItem(PREVIEW_KEY, '1') } catch (e) {}
-      return true
-    }
-    try { return sessionStorage.getItem(PREVIEW_KEY) === '1' } catch (e) { return false }
-  })
+const MAKERS = { dust: makeDust, contour: makeContour, beam: makeBeam, ripple: makeRipple }
 
+function BgSwitcher() {
+  const [open, setOpen] = useState(false)
+  const [cur, setCur] = useState(getSavedVariant)
+  const wrapRef = useRef(null)
+  useEffect(() => {
+    const onC = (e) => { if (e.detail) setCur(e.detail) }
+    window.addEventListener(CHANGE_EVT, onC)
+    const onDoc = (e) => { if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false) }
+    document.addEventListener('mousedown', onDoc)
+    return () => { window.removeEventListener(CHANGE_EVT, onC); document.removeEventListener('mousedown', onDoc) }
+  }, [])
+  const pick = (id) => {
+    try { localStorage.setItem(STORE_KEY, id) } catch (e) {}
+    window.dispatchEvent(new CustomEvent(CHANGE_EVT, { detail: id }))
+    setCur(id)
+    setOpen(false)
+  }
+  const curName = (BG_OPTIONS.find(o => o.id === cur) || BG_OPTIONS[0]).name
+  return (
+    <div ref={wrapRef} className="bg-switcher">
+      {open && (
+        <div className="bg-switcher-menu">
+          <div className="bg-switcher-title">背景特效 · 临时切换</div>
+          {BG_OPTIONS.map(o => (
+            <button key={o.id} type="button" className={'bg-switcher-item' + (cur === o.id ? ' on' : '')} onClick={() => pick(o.id)}>
+              <span>{o.name}</span><i />
+            </button>
+          ))}
+        </div>
+      )}
+      <button type="button" className={'bg-switcher-btn' + (open ? ' open' : '')} onClick={() => setOpen(v => !v)} title="切换背景特效方案（临时按钮）">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1" /></svg>
+        <span>背景 · {curName}</span>
+        <em>▾</em>
+      </button>
+    </div>
+  )
+}
+
+export default function AmbientBg({ switcher = true }) {
+  const ref = useRef(null)
+  const [variant, setVariant] = useState(getSavedVariant)
   useEffect(() => {
     const onChange = (e) => { if (e.detail && VALID_IDS.includes(e.detail)) setVariant(e.detail) }
-    window.addEventListener('ambient-bg-change', onChange)
+    window.addEventListener(CHANGE_EVT, onChange)
     const onStorage = (e) => { if (e.key === STORE_KEY && e.newValue && VALID_IDS.includes(e.newValue)) setVariant(e.newValue) }
     window.addEventListener('storage', onStorage)
-    return () => { window.removeEventListener('ambient-bg-change', onChange); window.removeEventListener('storage', onStorage) }
+    return () => { window.removeEventListener(CHANGE_EVT, onChange); window.removeEventListener('storage', onStorage) }
   }, [])
 
   useEffect(() => {
-    if (variant === 'particles') return undefined
+    if (variant === 'none') return undefined
     const canvas = ref.current
     if (!canvas) return undefined
     const ctx = canvas.getContext('2d')
     if (!ctx) return undefined
     let w = 1, h = 1, raf = 0, running = true
-    const cleanup = []
-    const opts = { _cleanup: cleanup }
     const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    const modes = { aurora: runAurora, silk: runSilk, starflow: runStarflow, hex: runHex }
-    const mode = (modes[variant] || runAurora)(ctx, canvas, opts)
-
-    const palette = () => {
-      const root = getComputedStyle(document.documentElement)
-      const c1 = parseRgb(root.getPropertyValue('--ac1'), [96, 165, 250])
-      const c2 = parseRgb(root.getPropertyValue('--ac2'), [139, 92, 246])
-      const rgbVar = (root.getPropertyValue('--ac-rgb') || '').trim()
-      const base = parseRgb(rgbVar, c1)
-      const c3 = variant === 'aurora' ? [52, 211, 153] : mixColor(c2, [255, 214, 140], 0.45)
-      return { c1: base || c1, c2: c2, c3, light: document.body.classList.contains('light') }
-    }
-
+    const mode = (MAKERS[variant] || makeDust)()
     const resize = () => {
       const rect = canvas.getBoundingClientRect()
-      w = Math.max(1, rect.width); h = Math.max(1, rect.height || 700)
+      w = Math.max(1, rect.width); h = Math.max(1, rect.height || 760)
       const dpr = Math.min(window.devicePixelRatio || 1, 2)
       canvas.width = Math.floor(w * dpr); canvas.height = Math.floor(h * dpr)
-      canvas._cssW = w; canvas._cssH = h
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-      mode.resize(w, h)
+      mode.init(w, h)
     }
     resize()
-
-    const loop = (t) => {
-      if (!running) return
-      mode.draw(t, palette(), document.body.classList.contains('light'))
-      if (!reduce) raf = requestAnimationFrame(loop)
+    const draw = (t) => {
+      ctx.clearRect(0, 0, w, h)
+      mode.draw(ctx, w, h, t, document.body.classList.contains('light'))
+      if (!reduce) raf = requestAnimationFrame(draw)
     }
-    if (reduce) mode.draw(1000, palette(), document.body.classList.contains('light'))
-    else raf = requestAnimationFrame(loop)
-
-    const ro = window.ResizeObserver ? new ResizeObserver(() => { resize(); if (reduce) mode.draw(1000, palette(), document.body.classList.contains('light')) }) : null
+    if (reduce) mode.draw(ctx, w, h, 2000, document.body.classList.contains('light'))
+    else raf = requestAnimationFrame(draw)
+    const ro = window.ResizeObserver ? new ResizeObserver(resize) : null
     if (ro) ro.observe(canvas)
     const onVis = () => {
       if (document.hidden) { running = false; cancelAnimationFrame(raf) }
-      else if (!reduce) { running = true; cancelAnimationFrame(raf); raf = requestAnimationFrame(loop) }
+      else if (!reduce) { running = true; cancelAnimationFrame(raf); raf = requestAnimationFrame(draw) }
     }
     document.addEventListener('visibilitychange', onVis)
-
     return () => {
       running = false
       cancelAnimationFrame(raf)
       if (ro) ro.disconnect()
       document.removeEventListener('visibilitychange', onVis)
-      cleanup.forEach(fn => { try { fn() } catch (e) {} })
-      canvas.style.filter = ''
     }
   }, [variant])
 
-  const pickVariant = (id) => {
-    try { localStorage.setItem(STORE_KEY, id) } catch (e) {}
-    window.dispatchEvent(new CustomEvent('ambient-bg-change', { detail: id }))
-  }
-
-  const previewBar = previewOn ? (
-    <div className="bg-preview-bar">
-      <span className="bg-preview-label">背景特效预览</span>
-      {BG_OPTIONS.map(o => (
-        <button key={o.id} type="button" className={'bg-preview-btn' + (variant === o.id ? ' on' : '')} onClick={() => pickVariant(o.id)}>{o.name}</button>
-      ))}
-    </div>
-  ) : null
-
-  if (variant === 'particles') return <><ParticleBg />{previewBar}</>
   return (
     <>
-      <canvas ref={ref} className="particle-bg ambient-bg" aria-hidden="true" />
-      {previewBar}
+      {variant !== 'none' && <canvas ref={ref} className="particle-bg ambient-bg-mono" aria-hidden="true" />}
+      {switcher && <BgSwitcher />}
     </>
   )
 }
