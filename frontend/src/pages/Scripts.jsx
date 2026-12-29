@@ -10,11 +10,12 @@ const pad2 = (n) => String(n).padStart(2, '0')
 
 /* 仅做外层视觉与步骤归类：10 个原生 tab key 原封不动，切换仍走原生的 setTab */
 const STAGE_GROUPS = [
-  { title: '立项与剧本', sub: '项目概览 · 剧本编辑 · 创作方案', tabs: ['overview', 'script', 'plan'], tip: '小贴士：在「剧本」页新建或上传剧本后，可直接点「AI 分集/分析」生成创作方案，右侧剧本医生随时帮你打磨剧情钩子。' },
-  { title: '设定与衔接', sub: '故事圣经档案 · 镜头衔接逻辑', tabs: ['bible', 'links'], tip: '小贴士：先补全「故事档案」里的世界观、人物设定与场景锚点，再检查「镜头衔接」的前后因果与画面连贯性。' },
-  { title: '素材与导演台', sub: '角色场景道具 · 分镜导演调度', tabs: ['assets', 'director'], tip: '小贴士：在「素材」里备好主角定妆图与场景图，进「导演台」逐镜定机位、构图与运镜，角色一致性最稳。' },
-  { title: '分工与后期', sub: '团队协作分工 · 后期剪辑精修', tabs: ['team', 'post'], tip: '小贴士：单人也可用「后期工作台」做配音、字幕与成片剪辑；多人协作时在「项目分工」派任务追进度。' },
-  { title: '审片与交付', sub: '成片审片质检 · 多格式交付导出', tabs: ['deliver'], tip: '小贴士：交付前建议用右侧「剧本医生」或审片检查过一遍成片质量，确认无误后导出发布包。' },
+  { title: '立项与剧本', sub: '项目概览 · 剧本编辑 · 创作方案', icon: '📝', tabs: ['overview', 'script', 'plan'], tip: '在「剧本」页新建或上传剧本后，可直接点「AI 分集/分析」生成创作方案，右侧剧本医生随时帮你打磨剧情钩子。' },
+  { title: '设定与衔接', sub: '故事圣经档案 · 镜头衔接逻辑', icon: '🧭', tabs: ['bible', 'links'], tip: '先补全「故事档案」里的世界观、人物设定与场景锚点，再检查「镜头衔接」的前后因果与画面连贯性。' },
+  { title: '素材库', sub: '角色 · 场景 · 道具设定卡与参考图', icon: '🖼️', tabs: ['assets'], tip: '在这里集中准备主角定妆图、场景空镜与道具参考图，补齐素材后再进导演台逐镜出图更稳。' },
+  { title: '导演台', sub: '分镜排镜 · 机位构图 · 画面生成', icon: '🎬', tabs: ['director'], tip: '逐镜确认景别、机位、运镜与提示词，一键生成分镜画面并衔接画布精修。' },
+  { title: '分工与后期', sub: '团队协作分工 · 后期剪辑精修', icon: '🎞️', tabs: ['team', 'post'], tip: '单人也可用「后期工作台」做配音、字幕与成片剪辑；多人协作时在「项目分工」派任务追进度。' },
+  { title: '审片与交付', sub: '成片审片质检 · 多格式交付导出', icon: '🚀', tabs: ['deliver'], tip: '交付前建议先审片检查一遍成片质量，确认无误后导出发布包。' },
 ]
 
 export default function Scripts({ pid, now, query, projects, project, setProject, newProject, openWizard, settings }) {
@@ -79,7 +80,7 @@ export default function Scripts({ pid, now, query, projects, project, setProject
           <div className="ssp-empty-card">
             <div className="ssp-empty-ic">🎬</div>
             <div className="ssp-empty-title">开始你的短剧项目</div>
-            <div className="ssp-empty-desc">先在左侧新建或选择一个项目，或者在下方直接选择已有项目、创建全新短剧项目。<br />项目就绪后，这里将开启从剧本到成片交付的 5 步全流程工作台。</div>
+            <div className="ssp-empty-desc">先在左侧新建或选择一个项目，或者在下方直接选择已有项目、创建全新短剧项目。<br />项目就绪后，这里将开启从剧本到成片交付的 6 步全流程工作台。</div>
             <div className="ssp-empty-row">
               <select className="ssp-empty-sel" value="" onChange={e => { const v = e.target.value; if (v && setProject) setProject(v) }}>
                 <option value="">选择已有项目进入…</option>
@@ -150,7 +151,7 @@ export default function Scripts({ pid, now, query, projects, project, setProject
           </div>
           <div className="ssp-hero-right">
             <div className="ssp-stage-ring" style={{ '--ssp-pct': Math.round(((activeStage + 1) / STAGE_GROUPS.length) * 100) }}>
-              <b>{activeStage + 1}/5</b>
+              <b>{activeStage + 1}/{STAGE_GROUPS.length}</b>
               <span>阶段</span>
             </div>
             <div className="ssp-hero-meta">
@@ -167,9 +168,14 @@ export default function Scripts({ pid, now, query, projects, project, setProject
           <ScriptsHeader {...{ askRemove, content, create: studio.create, cur, doResplit: studio.doResplit, fileRef, list: studio.list, menuOpen: studio.menuOpen, menuRef: studio.menuRef, newProject, openWizard, onPickFile: studio.onPickFile, open: studio.open, pid, project, projects, resplitting: studio.resplitting, setMenuOpen: studio.setMenuOpen, setProject, setResplitAsk: studio.setResplitAsk, settings, tab, uploading, kbInfo: studio.kbInfo, fs, onToggleFs: toggleFs }} />
         </div>
         <div className="ssp-subtabs">
-          {curStage.tabs.map(k => (
+          {curStage.tabs.length > 1 ? curStage.tabs.map(k => (
             <button key={k} type="button" className={'ssp-subtab' + (tab === k ? ' active' : '')} onClick={() => setTab(k)}>{tabLabel[k] || k}</button>
-          ))}
+          )) : (
+            <div className="ssp-current-only">
+              <span className="ssp-cur-badge">{curStage.icon} 当前菜单：{tabLabel[curStage.tabs[0]] || curStage.title}</span>
+              <span className="ssp-cur-desc">{curStage.sub}</span>
+            </div>
+          )}
         </div>
         {!fs && (
           <button type="button" className={'ssp-btn ssp-btn-sm ssp-doc-toggle' + (docOff ? ' off' : '')} onClick={() => setDocOff(v => !v)} title={docOff ? '展开右侧剧本医生面板' : '收起右侧剧本医生面板，让主工作区横向多出 320px（草稿状态不丢失）'}>
