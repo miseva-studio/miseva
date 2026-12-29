@@ -65,7 +65,7 @@ function hashSeed(str) {
 
 function createHumanRig(root, oid) {
   const byName = {}
-  root.traverse(o => { if (o.isBone) byName[o.name] = o })
+  root.traverse(o => { if (o.isBone) { byName[o.name] = o; byName[o.name.replace(/\./g, '')] = o } })
   const restList = []
   Object.keys(byName).forEach(n => {
     const b = byName[n]
@@ -83,6 +83,36 @@ function rotHumanWorld(b, wx, wy, wz, deg) {
 }
 
 /* 真人骨骼 6 种动作实时程序驱动：每帧先恢复 rest 姿态再叠加世界轴增量旋转，永不漂移 */
+const _curlQ = typeof THREE !== 'undefined' ? new THREE.Quaternion() : null
+const _xAxisV = typeof THREE !== 'undefined' ? new THREE.Vector3(1, 0, 0) : null
+function curlHumanFingers(bn, grip, spreadAmt) {
+  // grip 0 = 自然放松微曲, 1 = 紧握拳；局部 -X 轴旋转为向手心内扣（左右手一致）
+  for (let f = 1; f <= 5; f++) {
+    for (let sideIdx = 0; sideIdx < 2; sideIdx++) {
+      const side = sideIdx === 0 ? 'L' : 'R'
+      for (let seg = 1; seg <= 3; seg++) {
+        const b = bn['finger' + f + '-' + seg + '.' + side] || bn['finger' + f + '-' + seg + side]
+        if (!b) continue
+        const base = f === 1 ? 18 : (20 + (spreadAmt || 0))
+        const d1 = base + grip * (f === 1 ? 38 : 48)
+        const d2 = base + 4 + grip * (f === 1 ? 28 : 50)
+        const d3 = base * 0.6 + grip * 26
+        const deg = seg === 1 ? d1 : (seg === 2 ? d2 : d3)
+        b.quaternion.multiply(_curlQ.setFromAxisAngle(_xAxisV, -deg * Math.PI / 180))
+      }
+    }
+  }
+}
+function calibrateHumanArms(bn, grip, spreadAmt) {
+  // 模型 rest 为「前臂前抬 44°、手腕前伸、五指张开」，先校准为自然垂落身侧的标准姿态
+  for (const side of ['L', 'R']) {
+    const sgn = side === 'L' ? 1 : -1
+    rotHumanWorld(bn['upperarm01.' + side], 0, 0, 1, sgn * 10)
+    rotHumanWorld(bn['lowerarm01.' + side], 1, 0, 0, 35)
+    rotHumanWorld(bn['wrist.' + side], 1, 0, 0, 24)
+  }
+  curlHumanFingers(bn, grip, spreadAmt)
+}
 function animateHumanRig(rig, anim, t) {
   if (!rig || !rig.restList) return
   for (let i = 0; i < rig.restList.length; i++) {
@@ -94,117 +124,130 @@ function animateHumanRig(rig, anim, t) {
   const bn = rig.byName
   const rootB = rig.rootBone
   const tt = t + (rig.seed || 0)
-  const R = (name, wx, wy, wz, deg) => { if (bn[name]) rotHumanWorld(bn[name], wx, wy, wz, deg) }
+  const R = (name, wx, wy, wz, deg) => { const b = bn[name]; if (b) rotHumanWorld(b, wx, wy, wz, deg) }
 
   if (anim === 'idle') {
     const s = Math.sin(tt * 1.15)
+    calibrateHumanArms(bn, 0.08, 0)
     if (rootB) rootB.position.y += Math.sin(tt * 2.3) * 0.0035
     R('spine02', 1, 0, 0, 1.2 + Math.sin(tt * 2.3) * 1.2)
     R('head', 0, 1, 0, Math.sin(tt * 0.65) * 5.5)
     R('neck01', 0, 1, 0, Math.sin(tt * 0.5 + 1) * 2.5)
     R('spine01', 0, 0, 1, s * 1.2)
+    R('upperarm01L', 1, 0, 0, Math.sin(tt * 1.7) * 1.8)
+    R('upperarm01R', 1, 0, 0, -Math.sin(tt * 1.7) * 1.8)
   } else if (anim === 'walk') {
+    calibrateHumanArms(bn, 0.12, 0)
     const w = t * 4.8 + (rig.seed || 0)
     const s = Math.sin(w), c = Math.cos(w)
     if (rootB) rootB.position.y += Math.abs(c) * 0.026 - 0.013
-    R('upperleg01L', 1, 0, 0, -s * 34)
-    R('upperleg01R', 1, 0, 0, s * 34)
-    R('lowerleg01L', 1, 0, 0, Math.max(0, c) * 42 + 6)
-    R('lowerleg01R', 1, 0, 0, Math.max(0, -c) * 42 + 6)
-    R('upperarm01L', 1, 0, 0, -s * 26)
-    R('upperarm01R', 1, 0, 0, s * 26)
-    R('lowerarm01L', 1, 0, 0, -18 - Math.max(0, -s) * 12)
-    R('lowerarm01R', 1, 0, 0, -18 - Math.max(0, s) * 12)
+    R('upperleg01L', 1, 0, 0, -s * 32)
+    R('upperleg01R', 1, 0, 0, s * 32)
+    R('lowerleg01L', 1, 0, 0, Math.max(0, c) * 40 + 5)
+    R('lowerleg01R', 1, 0, 0, Math.max(0, -c) * 40 + 5)
+    R('upperarm01L', 1, 0, 0, -s * 24)
+    R('upperarm01R', 1, 0, 0, s * 24)
+    R('lowerarm01L', 1, 0, 0, -12 - Math.max(0, -s) * 14)
+    R('lowerarm01R', 1, 0, 0, -12 - Math.max(0, s) * 14)
     R('spine02', 0, 1, 0, -s * 3.5)
     R('spine01', 1, 0, 0, 3)
   } else if (anim === 'run') {
+    calibrateHumanArms(bn, 0.8, 0)
     const w = t * 8.8 + (rig.seed || 0)
     const s = Math.sin(w), c = Math.cos(w)
     if (rootB) rootB.position.y += Math.abs(c) * 0.06 - 0.045
     R('spine01', 1, 0, 0, 14)
-    R('upperleg01L', 1, 0, 0, -s * 48 - 8)
-    R('upperleg01R', 1, 0, 0, s * 48 - 8)
-    R('lowerleg01L', 1, 0, 0, Math.max(0, c) * 86 + 14)
-    R('lowerleg01R', 1, 0, 0, Math.max(0, -c) * 86 + 14)
-    R('upperarm01L', 1, 0, 0, -s * 40 - 8)
-    R('upperarm01R', 1, 0, 0, s * 40 - 8)
-    R('lowerarm01L', 1, 0, 0, -78)
-    R('lowerarm01R', 1, 0, 0, -78)
+    R('upperleg01L', 1, 0, 0, -s * 46 - 8)
+    R('upperleg01R', 1, 0, 0, s * 46 - 8)
+    R('lowerleg01L', 1, 0, 0, Math.max(0, c) * 84 + 14)
+    R('lowerleg01R', 1, 0, 0, Math.max(0, -c) * 84 + 14)
+    R('upperarm01L', 1, 0, 0, -s * 38 - 14)
+    R('upperarm01R', 1, 0, 0, s * 38 - 14)
+    R('lowerarm01L', 1, 0, 0, -66)
+    R('lowerarm01R', 1, 0, 0, -66)
   } else if (anim === 'wave') {
-    R('upperarm01R', 0, 0, 1, -112)
-    R('lowerarm01R', 0, 0, 1, -26)
-    R('lowerarm01R', 0, 0, 1, Math.sin(t * 7.5 + (rig.seed || 0)) * 14)
-    R('lowerarm01R', 1, 0, 0, -8)
+    calibrateHumanArms(bn, 0.0, 4)
+    const wv = Math.sin(t * 7.5 + (rig.seed || 0))
+    R('upperarm01R', 0, 0, 1, -108)
+    R('lowerarm01R', 0, 0, 1, -(24 + wv * 20))
+    R('lowerarm01R', 1, 0, 0, -10)
     R('head', 0, 0, 1, 7)
   } else if (anim === 'arms') {
-    R('upperarm01L', 0, 0, 1, 116)
-    R('upperarm01R', 0, 0, 1, -116)
-    R('lowerarm01L', 0, 0, 1, 12)
-    R('lowerarm01R', 0, 0, 1, -12)
+    calibrateHumanArms(bn, 0.05, 2)
+    R('upperarm01L', 0, 0, 1, 125)
+    R('upperarm01R', 0, 0, 1, -125)
+    R('lowerarm01L', 0, 0, 1, 14)
+    R('lowerarm01R', 0, 0, 1, -14)
     R('head', 1, 0, 0, -8)
   } else if (anim === 'sit') {
+    calibrateHumanArms(bn, 0.22, 0)
     if (rootB) { rootB.position.y -= 0.43; rootB.position.z -= 0.02 }
     R('upperleg01L', 1, 0, 0, -86)
     R('upperleg01R', 1, 0, 0, -86)
     R('lowerleg01L', 1, 0, 0, 86)
     R('lowerleg01R', 1, 0, 0, 86)
     R('spine01', 1, 0, 0, 4)
-    R('upperarm01L', 1, 0, 0, -26)
-    R('upperarm01R', 1, 0, 0, -26)
-    R('lowerarm01L', 1, 0, 0, -22)
-    R('lowerarm01R', 1, 0, 0, -22)
+    R('upperarm01L', 1, 0, 0, -20)
+    R('upperarm01R', 1, 0, 0, -20)
+    R('lowerarm01L', 1, 0, 0, -30)
+    R('lowerarm01R', 1, 0, 0, -30)
     R('head', 0, 1, 0, Math.sin(tt * 0.8) * 4)
   } else if (anim === 'punch') {
+    calibrateHumanArms(bn, 1.0, 0)
     const w = t * 6.8 + (rig.seed || 0)
     const pl = Math.max(0, Math.sin(w)), pr = Math.max(0, -Math.sin(w))
     R('spine01', 1, 0, 0, 6)
-    R('spine02', 0, 1, 0, pl * 16 - pr * 16)
-    R('upperarm01L', 1, 0, 0, -(32 + pl * 56))
-    R('lowerarm01L', 1, 0, 0, -(92 - pl * 86))
-    R('upperarm01R', 1, 0, 0, -(32 + pr * 56))
-    R('lowerarm01R', 1, 0, 0, -(92 - pr * 86))
+    R('spine02', 0, 1, 0, pl * 14 - pr * 14)
+    R('upperarm01L', 1, 0, 0, -(38 + pl * 48))
+    R('lowerarm01L', 1, 0, 0, (-66 + pl * 68))
+    R('upperarm01R', 1, 0, 0, -(38 + pr * 48))
+    R('lowerarm01R', 1, 0, 0, (-66 + pr * 68))
     R('upperleg01L', 1, 0, 0, -14); R('upperleg01R', 1, 0, 0, 8)
+    R('lowerleg01L', 1, 0, 0, 16); R('lowerleg01R', 1, 0, 0, 12)
     R('head', 1, 0, 0, -4)
   } else if (anim === 'kick') {
+    calibrateHumanArms(bn, 0.65, 0)
     const w = t * 5.2 + (rig.seed || 0)
     const k = Math.max(0, Math.sin(w))
     R('spine01', 1, 0, 0, -6 - k * 9)
-    R('spine02', 0, 1, 0, -k * 16)
-    R('upperleg01R', 1, 0, 0, -(12 + k * 104))
-    R('lowerleg01R', 1, 0, 0, (1 - k) * 62)
+    R('spine02', 0, 1, 0, -k * 14)
+    R('upperleg01R', 1, 0, 0, -(12 + k * 100))
+    R('lowerleg01R', 1, 0, 0, (1 - k) * 58)
     R('upperleg01L', 1, 0, 0, -6)
-    R('upperarm01L', 0, 0, 1, 50 + k * 14)
-    R('upperarm01R', 1, 0, 0, -28 - k * 32)
-    R('lowerarm01R', 1, 0, 0, -52)
+    R('upperarm01L', 0, 0, 1, 36 + k * 10)
+    R('upperarm01R', 1, 0, 0, -24 - k * 20)
+    R('lowerarm01R', 1, 0, 0, -48)
     R('head', 1, 0, 0, 8)
   } else if (anim === 'fly') {
+    calibrateHumanArms(bn, 0.16, 0)
     if (rig.innerRoot) rig.innerRoot.position.y = rig.baseInnerY + 0.78 + Math.sin(tt * 1.7) * 0.11
-    R('root', 1, 0, 0, 22)
-    R('spine01', 1, 0, 0, 7)
-    R('head', 1, 0, 0, -25)
+    R('root', 1, 0, 0, 20)
+    R('spine01', 1, 0, 0, 6)
+    R('head', 1, 0, 0, -24)
     R('upperleg01L', 1, 0, 0, 16)
     R('upperleg01R', 1, 0, 0, 24)
     R('lowerleg01L', 1, 0, 0, 24)
     R('lowerleg01R', 1, 0, 0, 32)
-    R('upperarm01R', 1, 0, 0, -72)
-    R('lowerarm01R', 1, 0, 0, -8)
-    R('upperarm01L', 0, 0, 1, 38)
-    R('upperarm01L', 1, 0, 0, 20)
+    R('upperarm01R', 1, 0, 0, -62)
+    R('lowerarm01R', 1, 0, 0, -4)
+    R('upperarm01L', 0, 0, 1, 34)
+    R('upperarm01L', 1, 0, 0, 16)
   } else if (anim === 'jump') {
+    calibrateHumanArms(bn, 0.28, 0)
     const ph = ((t * 1.25 + (rig.seed || 0)) % 1 + 1) % 1
     const air = Math.sin(ph * Math.PI)
     if (rig.innerRoot) rig.innerRoot.position.y = rig.baseInnerY + air * 0.9
-    R('upperleg01L', 1, 0, 0, -22 - air * 36)
-    R('upperleg01R', 1, 0, 0, -22 - air * 36)
-    R('lowerleg01L', 1, 0, 0, 18 + air * 68)
-    R('lowerleg01R', 1, 0, 0, 18 + air * 68)
-    R('upperarm01L', 0, 0, 1, 40 + air * 82)
-    R('upperarm01R', 0, 0, 1, -(40 + air * 82))
+    R('upperleg01L', 1, 0, 0, -22 - air * 34)
+    R('upperleg01R', 1, 0, 0, -22 - air * 34)
+    R('lowerleg01L', 1, 0, 0, 18 + air * 64)
+    R('lowerleg01R', 1, 0, 0, 18 + air * 64)
+    R('upperarm01L', 0, 0, 1, 30 + air * 105)
+    R('upperarm01R', 0, 0, 1, -(30 + air * 105))
     R('spine01', 1, 0, 0, -air * 8)
+  } else {
+    calibrateHumanArms(bn, 0.08, 0)
   }
 }
-const SCENE_TEMPLATES = [['portrait', '影棚人像'], ['rain', '雨夜街头'], ['forest', '森林空地'], ['interior', '室内对话']]
-
 function makeCharacter(color) {
   const g = new THREE.Group()
   const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(color || '#8f9bb3'), roughness: .72, metalness: .05 })
@@ -616,6 +659,8 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
     const fillL = new THREE.DirectionalLight('#ffffff', 2)
     const rimL = new THREE.DirectionalLight('#ffffff', 1)
     scene.add(ambient, keyL, keyL.target, fillL, fillL.target, rimL, rimL.target)
+    const clayMat = new THREE.MeshStandardMaterial({ color: 0xccd1dc, roughness: 0.88, metalness: 0.03 })
+    const clayState = { on: false }
     const objGroup = new THREE.Group()
     scene.add(objGroup)
     let outline = null
@@ -743,6 +788,7 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
             if (x.isMesh) { x.castShadow = true; x.receiveShadow = true; x.frustumCulled = false }
           })
           g.add(inst)
+          if (clayState.on) inst.traverse(m => { if (m.isMesh && !m.userData._origMat) { m.userData._origMat = m.material; m.material = clayMat } })
           if (outline && selRef.current && selRef.current.kind === 'object' && selRef.current.id === oid) setOutline(oid)
         }).catch(() => {})
         return g
@@ -810,7 +856,8 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
         }
       })
       oldList.forEach(c => { if (!keepSet.has(c)) disposeGroupOf(c) })
-      nextList.forEach(g => { if (g.parent !== objGroup || objGroup.children[objGroup.children.length - 1] !== g) objGroup.add(g) })
+      nextList.forEach(g => { if (g.parent !== objGroup || objGroup.children[objGroup.children.length - 1] !== g) if (clayState.on) { g.traverse(m => { if (m.isMesh && !m.userData._origMat) { m.userData._origMat = m.material; m.material = clayMat } }) }
+      objGroup.add(g) })
       // 精确对齐 children 顺序（Three.js add 已保证引用与 parent 正确）
       const aligned = []
       nextList.forEach(g => { if (!aligned.includes(g)) aligned.push(g) })
@@ -859,6 +906,10 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
       const dtF = Math.min(0.05, Math.max(0.001, (now - prevT) / 1000))
       for (let mi = 0; mi < mixers.length; mi++) { try { mixers[mi].mixer.update(dtF) } catch (e) {} }
       const so = scRef.current.objects || []
+      if (clayState.on) {
+        renderFrame._clayTick = (renderFrame._clayTick || 0) + 1
+        if (renderFrame._clayTick % 15 === 0) objGroup.traverse(m => { if (m.isMesh && !m.userData._origMat) { m.userData._origMat = m.material; m.material = clayMat } })
+      }
       const tlLive = tlLiveRef.current
       const tlD = (engine && engine._tlCache && engine._tlCache.src === scRef.current.timeline) ? engine._tlCache.val : d3GetTl(scRef.current)
       if (engine) engine._tlCache = { src: scRef.current.timeline, val: tlD }
@@ -1108,6 +1159,20 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
         orbit.az = Math.atan2(d.x, d.z)
       },
       restartDynamic: () => { dynStart = performance.now() },
+      setClayMode: (on) => {
+        clayState.on = !!on
+        objGroup.traverse(m => {
+          if (m.isMesh) {
+            if (clayState.on) {
+              if (!m.userData._origMat) m.userData._origMat = m.material
+              m.material = clayMat
+            } else if (m.userData._origMat) {
+              m.material = m.userData._origMat
+              delete m.userData._origMat
+            }
+          }
+        })
+      },
       renderPoseAt: (camPose, charStates, animT, W, H) => {
         const prevPR = renderer.getPixelRatio()
         const prevSize = new THREE.Vector2(); renderer.getSize(prevSize)
@@ -1784,7 +1849,10 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
   }
 
   /* ---------------- 时间轴与运镜系统（人物关键帧 + 运镜片段 + 实时预演 + 按段导出视频分镜） ---------------- */
+  const [clayMode, setClayMode] = useState(false)
   const [tlOpen, setTlOpen] = useState(false)
+  const [recTl, setRecTl] = useState(false)
+  const recTlRef = useRef(null)
   const [tlCamView, setTlCamView] = useState(true)   // 预览运镜时镜头是否按时间轴机位取景
   const [playing, setPlaying] = useState(false)
   const [playT, setPlayT] = useState(0)
@@ -1816,6 +1884,11 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
     // 组件卸载或关闭导演台时确保时间轴循环不残留状态
     if (!tlOpen) { tlLiveRef.current.playing = false; tlLiveRef.current.preview = false; setPlaying(false) }
   }, [tlOpen])
+
+  useEffect(() => {
+    const E = engineRef.current
+    if (E && E.setClayMode) E.setClayMode(clayMode)
+  }, [clayMode])
 
   const saveTl = (nextTl) => update(s => ({ ...s, timeline: nextTl }))
 
@@ -2015,6 +2088,60 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
     setBusy(false)
   }
 
+  /* 录制时间轴运镜与人物动作视频（WebM），用于动作参考视频或视频生视频 */
+  const stopRecordTimeline = () => {
+    const r = recTlRef.current
+    if (r && r.rec && r.rec.state !== 'inactive') { try { r.rec.stop() } catch (e) {} }
+  }
+  const startRecordTimeline = () => {
+    if (recTlRef.current) { stopRecordTimeline(); return }
+    const cv = mountRef.current && mountRef.current.querySelector('canvas')
+    if (!cv || typeof MediaRecorder === 'undefined') { setStatus('当前浏览器不支持画布视频录制'); return }
+    const dur = d3GetTl(scRef.current).duration
+    setMode('static'); setSplit(false)
+    setTlOpen(true); setTlCamView(true)
+    tlLiveRef.current = { ...tlLiveRef.current, playing: true, t: 0, preview: true, camPreview: true }
+    setPlayT(0); setPlaying(true)
+    const stream = cv.captureStream(30)
+    const types = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4']
+    const mime = types.find(tp => MediaRecorder.isTypeSupported(tp)) || ''
+    let rec
+    try { rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 8000000 } : undefined) }
+    catch (e) { setStatus('启动录制失败：' + (e.message || e)); return }
+    const chunks = []
+    rec.ondataavailable = (ev) => { if (ev.data && ev.data.size) chunks.push(ev.data) }
+    rec.onstop = () => {
+      const st = recTlRef.current
+      if (st && st.timer) clearInterval(st.timer)
+      if (st && st.t0timer) clearInterval(st.t0timer)
+      recTlRef.current = null
+      setRecTl(false)
+      try { tlLiveRef.current.playing = false; setPlaying(false) } catch (e) {}
+      const blob = new Blob(chunks, { type: mime || 'video/webm' })
+      if (blob.size < 1024) { setStatus('录制的视频为空，请重试'); return }
+      const ext = mime.includes('mp4') ? 'mp4' : 'webm'
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url; a.download = `导演台${clayMode ? '白模' : '真人'}动作运镜-${dur}s.${ext}`
+      document.body.appendChild(a); a.click()
+      setTimeout(() => { try { document.body.removeChild(a); URL.revokeObjectURL(url) } catch (e) {} }, 4000)
+      setStatus(`已录好 ${dur} 秒${clayMode ? '白模' : '动作'}运镜视频（约 ${(blob.size / 1024 / 1024).toFixed(1)}MB）并开始下载！可直接拖入画布或作为「动作参考/参考视频」使用`)
+    }
+    recTlRef.current = { rec }
+    setRecTl(true)
+    setStatus(`开始录制 0~${dur} 秒${clayMode ? '白模' : ''}时间轴画面…录制期间请保持窗口在前台不要切走，播完一遍自动保存下载（也可随时点「停止并保存」）`)
+    rec.start(200)
+    const timer = setInterval(() => {
+      if (tlLiveRef.current.t >= dur - 0.06 || tlLiveRef.current.t < 0.15) {
+        // 播完一轮（t 回到开头说明循环了一次）
+        if (tlLiveRef.current.t < 0.15 && performance.now() - (recTlRef.current?._startTs || 0) > 800) stopRecordTimeline()
+        else if (tlLiveRef.current.t >= dur - 0.06) stopRecordTimeline()
+      }
+    }, 80)
+    recTlRef.current._startTs = performance.now()
+    recTlRef.current.timer = timer
+  }
+
   /* 拖动时间标尺移动游标 */
   const startScrub = (ev) => {
     ev.preventDefault(); ev.stopPropagation()
@@ -2143,6 +2270,7 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
           <option value="9:16">竖屏 9:16</option>
           <option value="1:1">方图 1:1</option>
         </select>
+        <button className={'cxe-d3-btn' + (clayMode ? ' on' : '')} onClick={() => setClayMode(v => !v)} title="开启后人物与道具全部变成统一哑光浅灰白模（去掉服装颜色与发色干扰，仅保留体积光影），专门用来录动作/运镜参考视频；关闭即恢复彩色真人">◐ 白模预览</button>
         <label className="cxe-d3-btn" style={{ display: 'flex', alignItems: 'center', gap: 5, cursor: 'pointer', userSelect: 'none' }} title="勾选后只把 3D 参考截图放到画布；不勾会同时生成带提示词与参考图连线的视频镜头节点">
           <input type="checkbox" checked={onlyImage} onChange={e => setOnlyImage(e.target.checked)} style={{ margin: 0 }} /> 只出参考图
         </label>
@@ -2458,7 +2586,8 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
                 <label className="d3x-tl-lab">总时长<input className="d3x-tl-num" type="number" min={4} max={60} value={tlData.duration} onChange={e => saveTl({ ...tlData, duration: Math.max(4, Math.min(60, Number(e.target.value) || 10)) })} />秒</label>
                 <label className="d3x-tl-chk" title="勾选后画面实时按时间轴运镜镜头取景；取消勾选可一边看时间轴一边自由转视角看人物走位"><input type="checkbox" checked={tlCamView} onChange={e => { setTlCamView(e.target.checked); tlLiveRef.current.camPreview = e.target.checked }} />运镜取景</label>
                 <button type="button" className="d3x-tl-b" onClick={autoDemoTimeline} title="一键生成 12 秒示范人物动作与三段连续运镜">✦ 一键排戏</button>
-                <button type="button" className="d3x-tl-b" onClick={applyFrameToScene} title="把当前游标所在秒的人物位置与动作写回场景">◎ 应用此帧站位</button>
+                <button type="button" className="d3x-tl-b" onClick={applyFrameToScene} title="把当前游标所在秒的人物位置与动作写回场景">◎ 应用此帧</button>
+                <button type="button" className={'d3x-tl-b' + (recTl ? ' del' : '')} onClick={startRecordTimeline} title={recTl ? '点击提前停止并保存已录制的视频' : '把当前时间轴从 0 秒完整录制成视频文件下载（配合顶部「白模预览」即可录白模动作视频，用于动作参考或视频生视频）'}>{recTl ? '■ 停止并保存' : '⬇ 录视频'}</button>
                 <button type="button" className="d3x-tl-exp" disabled={busy} onClick={doExportTimeline} title={onlyImage ? '按运镜段拆成参考图节点到画布' : '按运镜段拆成「参考图节点 → 视频镜头节点」到画布，自带运镜英文提示词、分秒动作时间表与对应时长'}>{busy ? '导出中…' : (onlyImage ? '⇪ 按时间轴出参考图' : '⇪ 按时间轴出分镜段')}</button>
                 <button type="button" className="d3x-tl-close" onClick={closeTimeline} title="收起时间轴并恢复场景摆放">×</button>
               </div>
