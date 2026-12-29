@@ -56,13 +56,14 @@ export default function useCanvasHome({ settings, pid, canvases, active, setActi
   useEffect(() => {
     const h = (e) => {
       if (wrapRef.current && !wrapRef.current.contains(e.target)) {
+        const hadMenu = !!menu
         setMenu(null)
-        if (!text.trim() && !refs.length) setExpanded(false)
+        if (!hadMenu && !text.trim() && !refs.length) setExpanded(false)
       }
     }
     document.addEventListener('mousedown', h)
     return () => document.removeEventListener('mousedown', h)
-  }, [text, refs])
+  }, [text, refs, menu])
 
   const llmOptions = []
   apiLlmProviders(providers).filter(p => (p.test_ok || p.api_key)).forEach(p => {
