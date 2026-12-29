@@ -1,0 +1,107 @@
+/* ==========================================================================
+   全系统页面外壳与卡片尺寸统一规范（不改动内部组件功能与画布/项目编辑器/短剧沉浸布局）
+   规范：
+   1. 常规页面统一由页面根承载滚动或内部面板滚动，消除 .main 默认 28px 底部内边距叠加。
+   2. 面板工作区型页面：主面板撑满到底，底部距底栏统一 12px。
+   3. 自然流页面：内部滚动，滚到底最后一张卡片距底栏精确 12px，末元素 margin-bottom 清零。
+   4. 常规页 Hero 横幅统一 84px 紧凑规格，左右边距统一 20px。
+   ========================================================================== */
+
+/* ---- 1. 常规页面 main 外壳统一（精确圈定，不碰画布 / 项目编辑器 .psys / 短剧 .scr-page） ---- */
+main.main:has(.kb-page, .lib-page, .sk-page, .home2, .tc-page, .dp-page, .chat-page, .ac-page) {
+  display: flex !important; flex-direction: column !important;
+  overflow: hidden !important; padding: 0 !important; margin: 0 !important;
+}
+main.main:has(.kb-page) > .kb-page,
+main.main:has(.lib-page) > .lib-page,
+main.main:has(.sk-page) > .sk-page,
+main.main:has(.home2) > .home2,
+main.main:has(.tc-page) > .tc-page,
+main.main:has(.dp-page) > .dp-page,
+main.main:has(.chat-page) > .chat-page,
+main.main:has(.ac-page) > .ac-page {
+  flex: 1 1 auto !important; min-height: 0 !important; width: 100% !important;
+  max-width: none !important; margin: 0 !important; box-sizing: border-box !important;
+}
+
+/* ---- 2. 自然流滚动型页面（首页 / 任务中心 / 智能调度 / 服务与接口） ---- */
+main.main > .home2, main.main > .tc-page, main.main > .dp-page, main.main > .ac-page {
+  display: block !important; overflow-y: auto !important; overflow-x: hidden !important;
+  height: 100% !important; max-height: none !important; min-height: 0 !important;
+  padding: 14px 20px 12px !important;
+}
+main.main > .home2 > :first-child, main.main > .tc-page > :first-child,
+main.main > .dp-page > :first-child, main.main > .ac-page > :first-child { margin-top: 0 !important; }
+main.main > .home2 > :last-child, main.main > .tc-page > :last-child,
+main.main > .dp-page > :last-child, main.main > .ac-page > :last-child { margin-bottom: 0 !important; }
+
+/* ---- 3. 面板撑满型页面（项目库 / 素材库 / 专家 SKILL / 觅验助手） ---- */
+main.main > .kb-page, main.main > .sk-page, main.main > .lib-page {
+  display: flex !important; flex-direction: column !important;
+  overflow: hidden !important; padding: 14px 20px 12px !important; margin: 0 !important;
+}
+/* 项目库 / 专家 SKILL 主双栏卡片撑满剩余高度（清掉原 min-height 620px 防溢出） */
+main.main > .kb-page .kb-card, main.main > .sk-page .sk-card {
+  flex: 1 1 auto !important; min-height: 0 !important; height: auto !important; margin-bottom: 0 !important;
+}
+main.main > .kb-page .kb-head, main.main > .sk-page .sk-head { flex-shrink: 0 !important; margin-bottom: 12px !important; }
+
+/* 素材库：上传卡固定不缩，在册资产卡撑满剩余高度，内部工具栏固定、列表滚动 */
+main.main > .lib-page { gap: 12px !important; }
+main.main > .lib-page .lib-card.lib-topbar { flex-shrink: 0 !important; margin: 0 !important; }
+main.main > .lib-page > .lib-card:not(.lib-topbar) {
+  flex: 1 1 auto !important; min-height: 0 !important; height: auto !important; margin: 0 !important;
+  display: flex !important; flex-direction: column !important; overflow: hidden !important;
+}
+main.main > .lib-page > .lib-card:not(.lib-topbar) > * { flex-shrink: 0 !important; }
+main.main > .lib-page > .lib-card:not(.lib-topbar) > .lib-grid,
+main.main > .lib-page > .lib-card:not(.lib-topbar) > .lib-empty,
+main.main > .lib-page > .lib-card:not(.lib-topbar) > .lib-table,
+main.main > .lib-page > .lib-card:not(.lib-topbar) > .lib-table-wrap,
+main.main > .lib-page > .lib-card:not(.lib-topbar) > .lib-list {
+  flex: 1 1 auto !important; min-height: 0 !important; overflow-y: auto !important;
+}
+/* 若列表类名不在上述列表内，让面板最后一个非分页子块兜底撑满 */
+main.main > .lib-page > .lib-card:not(.lib-topbar) > :nth-last-child(2) { flex: 1 1 auto; }
+
+/* 觅验助手：底部输入舱距底栏统一 12px */
+main.main > .chat-page.jm-chat { height: auto !important; overflow: hidden !important; padding: 14px 20px 12px !important; }
+
+/* ---- 4. 素材库 / 任务中心 Hero 统一为 84px 紧凑横幅（与在线生成同款） ---- */
+.lib-page .ogp-hero.libpro-hero, .tc-page .ogp-hero.tcpro-hero {
+  height: 84px !important; min-height: 84px !important; max-height: 84px !important;
+  padding: 0 18px !important; border-radius: 16px !important; margin-bottom: 0 !important;
+  display: flex !important; flex-direction: row !important; align-items: center !important; justify-content: space-between !important;
+  flex-shrink: 0 !important; gap: 16px !important;
+}
+.tc-page .ogp-hero.tcpro-hero { margin-bottom: 12px !important; }
+.libpro-hero::before, .tcpro-hero::before {
+  content: '🗂️'; width: 46px; height: 46px; border-radius: 13px; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center; font-size: 22px;
+  background: var(--ac-grad, linear-gradient(135deg,#6c7cff,#a855f7)); color: #fff; box-shadow: 0 6px 16px rgba(0,0,0,.22);
+}
+.tcpro-hero::before { content: '☰'; }
+.libpro-hero .ogp-eyebrow, .tcpro-hero .ogp-eyebrow,
+.libpro-hero .ogp-pills, .tcpro-hero .ogp-pills { display: none !important; }
+.libpro-hero .ogp-title-lg, .tcpro-hero .ogp-title-lg { font-size: 20px !important; line-height: 1.25 !important; margin: 0 0 5px !important; }
+.libpro-hero .ogp-sub, .tcpro-hero .ogp-sub { font-size: 12.5px !important; margin: 0 !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.libpro-hero .ogp-hero-right, .tcpro-hero .ogp-hero-right { flex-direction: row !important; align-items: center !important; gap: 10px !important; }
+.tcpro-hero .tcpro-stat, .libpro-hero .libpro-stat { padding: 5px 12px !important; border-radius: 999px !important; }
+.libpro-ins-btn { white-space: nowrap; }
+
+/* ---- 5. 首页「最近项目」：新建项目虚线框与左侧项目封面框尺寸像素级一致（同宽 + 3:4 同高） ---- */
+.proj-grid { align-items: start !important; }
+.proj-cover { aspect-ratio: 3 / 4 !important; }
+.proj-card.proj-new {
+  align-self: start !important; height: auto !important; min-height: 0 !important; max-height: none !important;
+  aspect-ratio: 3 / 4 !important; border-radius: 12px !important; box-sizing: border-box !important;
+  padding: 16px 12px !important; justify-content: center !important;
+}
+.proj-card.proj-new .proj-name { font-size: 13px !important; }
+.proj-card.proj-new .proj-meta { font-size: 11px !important; line-height: 1.45 !important; max-width: 92%; }
+
+/* 窄屏适配 */
+@media (max-width: 900px) {
+  main.main > .kb-page, main.main > .sk-page, main.main > .lib-page,
+  main.main > .home2, main.main > .tc-page, main.main > .dp-page, main.main > .ac-page { padding: 12px 12px 12px !important; }
+}
