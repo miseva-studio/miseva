@@ -2,6 +2,21 @@
 import CanvasNewFx from './CanvasNewFx.jsx'
 import { useAutoGrow } from '../autoGrow.js'
 import { cvOpen, cvNodes } from '../canvasStore.js'
+import '../homeShowcase.css'
+
+function FeatIcon({ name }) {
+  const p = { width: 21, height: 21, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' }
+  switch (name) {
+    case 'split': return <svg {...p}><rect x="3" y="4" width="8" height="16" rx="1.8" /><rect x="13" y="4" width="8" height="16" rx="1.8" /><path d="M7 8v8M17 8v8" strokeOpacity=".55" /></svg>
+    case 'nodes': return <svg {...p}><rect x="3" y="4" width="6" height="5.5" rx="1.5" /><rect x="15" y="14.5" width="6" height="5.5" rx="1.5" /><rect x="15" y="3" width="6" height="5" rx="1.5" /><path d="M9 6.8h6M6 9.5v7.8a2 2 0 002 2h7" /></svg>
+    case 'cube': return <svg {...p}><path d="M12 2.8l8 4.6v9.2l-8 4.6-8-4.6V7.4z" /><path d="M4.3 7.5L12 12l7.7-4.5M12 12v9" /></svg>
+    case 'camera': return <svg {...p}><rect x="2.5" y="6.5" width="14" height="11" rx="2.2" /><path d="M16.5 10.5l5-2.8v8.6l-5-2.8" /><circle cx="7" cy="10.5" r="1.4" /></svg>
+    case 'panorama': return <svg {...p}><rect x="2.5" y="6" width="19" height="12" rx="2" /><path d="M6 15l3.5-4.5 3 3.5 2.5-3 3 4" /><path d="M8 2.5h8M8 21.5h8" /></svg>
+    case 'mask': return <svg {...p}><circle cx="10.5" cy="10.5" r="6.5" strokeDasharray="3 2.5" /><circle cx="14.5" cy="13.5" r="6.5" /><path d="M18 3l3 3M21 3l-3 3" opacity="0" /></svg>
+    case 'film': return <svg {...p}><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4" /><path d="M10.5 10l3.5 2-3.5 2z" fill="currentColor" stroke="none" /></svg>
+    default: return <svg {...p}><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>
+  }
+}
 
 export default function CanvasHome(P) {
   const [view, setView] = useState(null)
@@ -145,15 +160,17 @@ export default function CanvasHome(P) {
         </div>
 
         <section className="cvs-sec">
-          <div className="cvs-sec-h">亮点功能</div>
+          <div className="cvs-sec-h">画布特色功能 <span className="cv-show-sub">画布内置能力一览 · 新建画布后可直接使用</span></div>
           <div className="cvs-feats-grid">
             {FEATURES.map(f => (
-              <div key={f.t} className="cvs-feat" onClick={() => { location.hash = '#/' + f.go }}>
-                <div className="cvs-feat-art" style={{ background: f.g }}>{f.ic}</div>
-                <div className="cvs-feat-tx">
-                  <div className="cvs-feat-t">{f.t}</div>
-                  <div className="cvs-feat-s">{f.s} · 立即体验</div>
+              <div key={f.t} className="cv-show-feat">
+                <div className="cv-feat-top">
+                  <div className="cv-feat-ic"><FeatIcon name={f.ic} /></div>
+                  <span className="cv-feat-tag">{f.tag}</span>
                 </div>
+                <div className="cv-feat-name">{f.t}</div>
+                <div className="cv-feat-desc">{f.s}</div>
+                <div className="cv-feat-where"><b>使用入口</b><span>{f.where}</span></div>
               </div>
             ))}
           </div>

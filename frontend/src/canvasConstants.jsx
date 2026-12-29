@@ -1,14 +1,14 @@
 import React from 'react'
 
 export const FEATURES = [
-  { ic: '✦', t: '提示词反推', s: '图片 → 提示词', go: 'workflows?use=image', g: 'linear-gradient(135deg,#0ea5e9,#6366f1)' },
-  { ic: '🎬', t: '剧本分镜', s: '剧本 → 分镜 → 出图', go: 'scripts', g: 'linear-gradient(135deg,#f59e0b,#ef4444)' },
-  { ic: '🖼', t: '图片工坊', s: '文生图 / 图生图', go: 'images', g: 'linear-gradient(135deg,#10b981,#0ea5e9)' },
-  { ic: '▶', t: '视频生成', s: '文生视频 / 图生视频', go: 'video', g: 'linear-gradient(135deg,#8b5cf6,#ec4899)' },
-  { ic: '🧬', t: '工作流库', s: '内置预设工作流', go: 'workflows', g: 'linear-gradient(135deg,#06b6d4,#3b82f6)' },
-  { ic: '🗂', t: '素材库', s: '角色 / 场景 / 道具统一管理', go: 'assets', g: 'linear-gradient(135deg,#14b8a6,#22c55e)' },
-  { ic: '📚', t: '项目库', s: '剧本 / 设定 / 文档沉淀', go: 'knowledge', g: 'linear-gradient(135deg,#f97316,#f59e0b)' },
-  { ic: '💬', t: 'AI 对话', s: '对话创作 / 剧本医生', go: 'chat', g: 'linear-gradient(135deg,#6366f1,#a855f7)' },
+  { ic: 'split', t: '自由画布 × 分镜时间线', s: '项目层级节点画布与卡片式分镜时间线一键切换，分镜修改与项目分镜台实时互通。', tag: '双视图', where: '画布顶栏「自由画布 / 分镜时间线」' },
+  { ic: 'nodes', t: '节点连线工作流', s: '文本设定、角色参考与画面节点自由连线，写作模型自动读取上游素材生成提示词。', tag: '连线编排', where: '节点边缘端口拖拽至目标节点' },
+  { ic: 'cube', t: '角色三视图与主体库', s: '基于单张立绘一键生成三视图设定，自动连线归档，支持导入主体与一致性引用。', tag: '主体一致', where: '图片节点悬浮栏「◎ 三视图」' },
+  { ic: 'camera', t: 'Cinema Kit 镜头美学', s: '精细调节相机机型、镜头焦段、光圈参数，搭配专业胶片配色与视觉风格预设。', tag: '电影质感', where: '图片节点悬浮栏「🎥 Cinema」' },
+  { ic: 'panorama', t: '全景扩图与超清处理', s: '21:9 超宽全景扩展、按画幅向外扩图补全，4x UltraSharp 超清放大与 BiRefNet 抠图。', tag: '图像精修', where: '图片节点悬浮工具栏（全景/扩图/超清/抠图）' },
+  { ic: 'mask', t: '蒙版改图与并排对比', s: '画笔蒙版圈选局部区域精准重绘，多方案同屏并排对比审片，保留最佳镜头。', tag: '精准可控', where: '节点右键菜单「局部重绘 / 并排对比」' },
+  { ic: 'film', t: '视频首尾帧重拍', s: '自动拆解现有视频的首尾帧继续生成下一段视频，让长镜头与武打动作自然延续。', tag: '镜头延续', where: '视频节点悬浮栏「⟳ 重拍」' },
+  { ic: 'history', t: '版本快照与画布资产', s: '随时保存与恢复历史版本快照，支持网格视图、资产管理、JSON 导入导出与画布分享。', tag: '安全可溯', where: '画布标题菜单 / 顶栏「资产管理」' },
 ]
 
 export const SKILLS = [
