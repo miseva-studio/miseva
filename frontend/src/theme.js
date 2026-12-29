@@ -10,9 +10,16 @@ export const ACCENT_THEMES = [
 ];
 
 const STORAGE_KEY = 'aistudio_accent';
-const origInline = new WeakMap();
-const lastApplied = new WeakMap();
+const origProps = new WeakMap();   // el -> Map<prop, { val, prio }>
+const appliedProps = new WeakMap(); // el -> Map<prop, val>
 const touchedEls = new Set();
+const COLOR_PROPS = [
+  'background', 'background-color', 'background-image', 'color',
+  'border', 'border-color', 'border-top-color', 'border-bottom-color',
+  'border-left-color', 'border-right-color', 'border-top', 'border-bottom',
+  'border-left', 'border-right', 'outline', 'outline-color',
+  'box-shadow', 'text-shadow', 'fill', 'stroke', 'caret-color', 'border-image'
+];
 let currentId = 'default';
 let overrideStyleEl = null;
 let rawCssText = null;
@@ -229,16 +236,30 @@ function mapInlineString(cssText, theme) {
 }
 
 function applyInlineToEl(el, theme) {
-  if (!el || el.nodeType !== 1 || el.closest('[data-no-theme]') || el.closest('.apick')) return;
-  const cur = el.getAttribute('style');
-  if (!cur) return;
-  if (lastApplied.get(el) === cur) return;
-  origInline.set(el, cur);
-  const next = mapInlineString(cur, theme);
-  lastApplied.set(el, next);
-  touchedEls.add(el);
-  if (next !== cur) el.setAttribute('style', next);
-  else lastApplied.delete(el);
+  if (!el || el.nodeType !== 1 || el.closest('[data-no-theme]') || el.closest('[class*="apick"]')) return;
+  const map = makeColorMapper(theme);
+  let mapOrig = origProps.get(el);
+  let mapApplied = appliedProps.get(el);
+  COLOR_PROPS.forEach(prop => {
+    const cur = el.style.getPropertyValue(prop);
+    if (!cur) return;
+    const lastVal = mapApplied ? mapApplied.get(prop) : undefined;
+    if (lastVal !== undefined && cur === lastVal) return; // 仍是我们上次写入的值，跳过
+    const mapped = recolorValue(cur, map);
+    if (mapped === cur) return; // 不含可替换颜色，绝不动它
+    const prio = el.style.getPropertyPriority(prop) || '';
+    if (!mapOrig) { mapOrig = new Map(); origProps.set(el, mapOrig); }
+    if (!mapApplied) { mapApplied = new Map(); appliedProps.set(el, mapApplied); }
+    // 若外部（React）刚改过这个颜色属性（既非原值也非我们上次写的值），更新原始记录
+    if (!mapOrig.has(prop) || cur !== mapApplied.get(prop)) {
+      // 若 cur 等于已记录的原始值，无需重复存
+      if (!mapOrig.has(prop)) mapOrig.set(prop, { val: cur, prio });
+      else if (cur !== mapApplied.get(prop)) mapOrig.set(prop, { val: cur, prio });
+    }
+    mapApplied.set(prop, mapped);
+    touchedEls.add(el);
+    el.style.setProperty(prop, mapped, prio);
+  });
 }
 
 function scanInline(root, theme) {
@@ -255,10 +276,15 @@ function restoreInline() {
   applyingInline = true;
   try {
     touchedEls.forEach(el => {
-      if (el.isConnected) {
-        const orig = origInline.get(el);
-        if (orig != null) { el.setAttribute('style', orig); lastApplied.delete(el); }
+      const mapOrig = origProps.get(el);
+      if (mapOrig) {
+        mapOrig.forEach(({ val, prio }, prop) => {
+          // 只在我们写入的值未被 React 覆盖时还原该颜色属性
+          el.style.setProperty(prop, val, prio || '');
+        });
       }
+      origProps.delete(el);
+      appliedProps.delete(el);
     });
     touchedEls.clear();
   } finally {
@@ -298,7 +324,6 @@ function ensureObservers() {
     const theme = getTheme(currentId);
     for (const m of mutations) {
       if (m.type === 'attributes') {
-        if (m.target.getAttribute('style') === lastApplied.get(m.target)) continue;
         applyInlineToEl(m.target, theme);
       } else if (m.type === 'childList') {
         m.addedNodes.forEach(n => { if (n.nodeType === 1) scanInline(n, theme); });
