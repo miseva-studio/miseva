@@ -1,5 +1,6 @@
 ﻿import React, { useEffect, useState } from 'react'
 import CanvasNewFx from './CanvasNewFx.jsx'
+import SkillsPanel from './SkillsPanel.jsx'
 import { useAutoGrow } from '../autoGrow.js'
 import { cvOpen, cvNodes } from '../canvasStore.js'
 import '../homeShowcase.css'
@@ -27,7 +28,7 @@ export default function CanvasHome(P) {
     window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)
   }, [view])
-  const { Arrow, FEATURES, expertSkills, loadCanvasSkills, skillsBusy, skillsErr, assets, canvases, curAgent, delCanvas, expanded, fileRef, insertText, menu, newCanvas, onPick, ratio, refs, renameCanvas, send, setExpanded, setMenu, setRatio, setRefs, setText, subjects, taRef, text, wrapRef } = P
+  const { Arrow, FEATURES, expertSkills, loadCanvasSkills, skillsBusy, skillsErr, assets, canvases, curAgent, delCanvas, expanded, fileRef, insertText, menu, newCanvas, onPick, ratio, refs, renameCanvas, send, setExpanded, setMenu, setRatio, setRefs, setText, subjects, taRef, text, wrapRef, skillQ, setSkillQ, shownSkills, atCat, setAtCat, atItems, createSubject } = P
   const [renaming, setRenaming] = useState(null)
   const [renameText, setRenameText] = useState('')
   const mine = Array.isArray(canvases) ? canvases.slice().sort((a, b) => (b.at || 0) - (a.at || 0)) : []
@@ -100,51 +101,42 @@ export default function CanvasHome(P) {
                   }} />
               </div>
             </div>
-            <div className="cvs-tools" onMouseLeave={() => { if (menu) setMenu(null) }}>
+            <div className="cvs-tools">
                 <div className="cvs-pop-wrap">
-                  <button className={'cvs-tool' + (menu === 'set' ? ' on' : '')} onClick={() => setMenu(menu === 'set' ? null : 'set')}>⚙ 创作设置</button>
-                  {menu === 'set' && (
-                    <div className="cvs-menu">
-                      <div className="cvs-menu-t">画幅比例</div>
-                      {['16:9', '9:16', '1:1', '4:3'].map(r => (
-                        <div key={r} className={'cvs-mi' + (ratio === r ? ' active' : '')} onClick={() => { setRatio(r); setMenu(null) }}>{r}{ratio === r && <span>✓</span>}</div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                <div className="cvs-pop-wrap">
-                  <button className={'cvs-tool' + (menu === 'skill' ? ' on' : '')} onClick={() => { const next = menu === 'skill' ? null : 'skill'; setMenu(next); if (next && loadCanvasSkills) loadCanvasSkills() }}>✂ 技能</button>
+                  <button className={'cvs-tool' + (menu === 'skill' ? ' on' : '')} onClick={() => { const next = menu === 'skill' ? null : 'skill'; setMenu(next); if (next) loadCanvasSkills && loadCanvasSkills() }}>✂ 技能</button>
                   {menu === 'skill' && (
-                    <div className="cvs-menu cvs-menu-sk">
-                      <div className="cvs-menu-t">专家技能（来自 专家SKILL）</div>
-                      {(expertSkills || []).map(s => (
-                        <div key={s.id} className="cvs-mi cvs-mi-sk" title={s.desc || ''} onClick={() => {
-                          try { if (s.expert_id) localStorage.setItem('aistudio_chat_expert', s.expert_id) } catch (e) {}
-                          insertText(s.text)
-                        }}>
-                          <span className="cvs-mi-name">{s.ic} {s.name}</span>
-                          {s.expert_name && <em className="cvs-mi-tag">{s.expert_name}</em>}
-                        </div>
-                      ))}
-                      {!(expertSkills || []).length && (skillsBusy
-                        ? <div className="cvs-mi dim">正在读取专家技能…</div>
-                        : <div className="cvs-mi dim cvs-mi-empty">
-                            <span>{skillsErr || '还没有专家技能'}</span>
-                            <a className="cvs-link" onClick={() => { setMenu(null); location.hash = '#/skillpack' }}>去专家SKILL添加 →</a>
-                          </div>)}
-                    </div>
+                    <SkillsPanel
+                      insert={insertText}
+                      nav={(v) => { location.hash = '#/' + v }}
+                      setPop={(v) => setMenu(v)}
+                      setSkillQ={setSkillQ}
+                      shownSkills={shownSkills}
+                      skillQ={skillQ}
+                      loadExpertSkills={loadCanvasSkills}
+                      skillsBusy={skillsBusy}
+                      skillsErr={skillsErr}
+                    />
                   )}
                 </div>
                 <div className="cvs-pop-wrap">
                   <button className={'cvs-tool' + (menu === 'at' ? ' on' : '')} onClick={() => setMenu(menu === 'at' ? null : 'at')}>@ 主体</button>
                   {menu === 'at' && (
-                    <div className="cvs-menu">
-                      <div className="cvs-menu-t">@ 主体</div>
-                      {subjects.length ? subjects.map(s => (
-                        <div key={s.id} className="cvs-mi" onClick={() => insertText('@' + s.name + ' ')}>
-                          {s.thumb ? <img src={s.thumb} /> : '🖼'} {s.name}
-                        </div>
-                      )) : <div className="cvs-mi dim">暂无主体，可在首页 @ 主体里创建</div>}
+                    <div className="ct-menu at-panel" onMouseDown={e => e.stopPropagation()}>
+                      <div className="at-tabs">
+                        {['全部', '角色', '场景', '道具', '产品', '风格', '其他'].map(c => (
+                          <button key={c} className={'at-tab' + (atCat === c ? ' active' : '')} onClick={() => setAtCat(c)}>{c}</button>
+                        ))}
+                      </div>
+                      <div className="at-list">
+                        {atItems.length ? atItems.map((it) => (
+                          <div key={it.id} className="at-item" onClick={() => insertText('@' + it.name + ' ')}>
+                            <span className="at-thumb">{it.thumb ? <img src={it.thumb} /> : (it.ic || '🖼')}</span>
+                            <span className="at-name">{it.name}</span>
+                            <span className="at-cat">{it.cat}</span>
+                          </div>
+                        )) : <div className="agent-pop-empty">这个分类下还没有主体</div>}
+                      </div>
+                      <div className="at-create" onClick={createSubject}><span className="at-plus">＋</span> 创建主体</div>
                     </div>
                   )}
                 </div>

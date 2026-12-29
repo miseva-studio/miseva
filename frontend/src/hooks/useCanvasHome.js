@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { get } from '../api.js'
+import { uiPrompt } from '../ui.js'
 import { Arrow, FEATURES, compress } from '../canvasConstants.jsx'
 import { apiLlmProviders, isApiProvider } from '../providerUtil.js'
 
@@ -8,7 +9,11 @@ export default function useCanvasHome({ settings, pid, canvases, active, setActi
   const [assets, setAssets] = useState([])
   const [providers, setProviders] = useState([])
   const [agentModel, setAgentModel] = useState(() => { try { return JSON.parse(localStorage.getItem('aistudio_agent_model') || 'null') } catch (e) { return null } })
-  const [subjects] = useState(() => { try { return JSON.parse(localStorage.getItem('aistudio_subjects') || '[]') } catch (e) { return [] } })
+  const [subjects, setSubjects] = useState(() => { try { return JSON.parse(localStorage.getItem('aistudio_subjects') || '[]') } catch (e) { return [] } })
+  const [skillQ, setSkillQ] = useState('')
+  const [atCat, setAtCat] = useState('全部')
+  const [atAssets, setAtAssets] = useState([])
+  const [atScripts, setAtScripts] = useState([])
   const [expanded, setExpanded] = useState(false)
   const [text, setText] = useState('')
   const [refs, setRefs] = useState([])
@@ -84,6 +89,47 @@ export default function useCanvasHome({ settings, pid, canvases, active, setActi
     setMenu(null)
     setTimeout(() => taRef.current?.focus(), 20)
   }
+
+  /* @ 主体弹窗数据与首页完全同一套组装规则：参考图 + 主体库 + 当前项目剧本 + 项目素材 */
+  useEffect(() => {
+    let live = true
+    const load = async () => {
+      try {
+        const list = await get('/api/assets' + (pid ? '?project_id=' + pid : ''))
+        const arr = (Array.isArray(list) && list.length) ? list : (pid ? await get('/api/assets') : list)
+        if (live && Array.isArray(arr)) setAtAssets(arr)
+      } catch (e) {}
+      if (pid) {
+        try { const sc = await get(`/api/projects/${pid}/scripts`); if (live) setAtScripts(Array.isArray(sc) ? sc : []) } catch (e) { if (live) setAtScripts([]) }
+      } else if (live) setAtScripts([])
+    }
+    load()
+    return () => { live = false }
+  }, [pid])
+
+  const AT_CATS = ['全部', '角色', '场景', '道具', '产品', '风格', '其他']
+  const allAt = [
+    ...refs.map((r, i) => ({ id: 'ref' + i, name: '参考图' + (i + 1), cat: '角色', thumb: r.url || null, ic: r.url ? '🖼' : '📄' })),
+    ...subjects.map(s => ({ ...s })),
+    ...atScripts.map(s => ({ id: 'sc' + s.id, name: s.title || '未命名剧本', cat: '其他', thumb: null, ic: '📝' })),
+    ...atAssets.map(a => ({ id: 'as' + a.id, name: (a.prompt || a.name || '').trim().slice(0, 16), cat: a.kind === 'image' ? '场景' : '其他', thumb: a.kind === 'image' ? a.url : null, ic: a.kind === 'video' ? '🎬' : a.kind === 'audio' ? '🎵' : '🖼' })),
+  ].filter(x => x.name)
+  const atItems = allAt.filter(x => atCat === '全部' || x.cat === atCat).slice(0, 20)
+  const createSubject = async () => {
+    const name = ((await uiPrompt('主体名称（如：主角、天台场景）')) || '').trim()
+    if (!name) return
+    const cat = atCat !== '全部' ? atCat : '角色'
+    const thumb = (refs.find(r => r.url) || {}).url || null
+    const next = [...subjects, { id: 'u' + Date.now(), name, cat, thumb }]
+    setSubjects(next)
+    try { localStorage.setItem('aistudio_subjects', JSON.stringify(next)) } catch (e) {}
+    insertText('@' + name + ' ')
+  }
+  const shownSkills = expertSkills.filter(s => {
+    const q = skillQ.trim().toLowerCase()
+    if (!q) return true
+    return [s.name, s.desc, s.expert_name].join(' ').toLowerCase().includes(q)
+  })
   const send = () => {
     const t = text.trim()
     if (!t && !refs.length) return
@@ -99,5 +145,5 @@ export default function useCanvasHome({ settings, pid, canvases, active, setActi
     location.hash = '#/chat'
   }
 
-  return { Arrow, FEATURES, expertSkills, loadCanvasSkills, skillsBusy, skillsErr, assets, canvases, curAgent, delCanvas, renameCanvas, expanded, fileRef, insertText, menu, newCanvas, onPick, ratio, refs, send, setActive, setExpanded, setMenu, setRatio, setRefs, setText, subjects, taRef, text, wrapRef }
+  return { Arrow, FEATURES, expertSkills, loadCanvasSkills, skillsBusy, skillsErr, assets, canvases, curAgent, delCanvas, renameCanvas, expanded, fileRef, insertText, menu, newCanvas, onPick, ratio, refs, send, setActive, setExpanded, setMenu, setRatio, setRefs, setText, subjects, taRef, text, wrapRef, skillQ, setSkillQ, shownSkills, atCat, setAtCat, atItems, createSubject }
 }
