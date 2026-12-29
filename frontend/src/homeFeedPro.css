@@ -547,3 +547,46 @@ body.light .fx-cine-card .fx-pin-badge { color: #b45309 !important; background: 
 body.light .fx-cine-card .fx-menu-btn { color: #475569 !important; background: rgba(108,124,255,0.08) !important; border-color: rgba(108,124,255,0.18) !important; }
 body.light .fx-cine-card .fx-menu-btn:hover, body.light .fx-cine-card .fx-menu-btn.on { color: #fff !important; background: rgba(108,124,255,0.85) !important; }
 body.light .fx-cine-card .fx-3d-shadow { background: radial-gradient(ellipse, rgba(30,40,90,0.28), transparent 70%) !important; }
+
+
+/* ==========================================================================
+   精修2：左上角贴框圆弧角标、恢复书3D转正动画（统一抗锯齿防变字）、删除提示文案
+   ========================================================================== */
+.fx-cine-badges { position: absolute; top: -1px; left: -1px; z-index: 6; display: flex; align-items: flex-start; gap: 8px; }
+.fx-kind-badge {
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 6px 15px 7px 17px;
+  font-size: 10.5px; font-weight: 700; letter-spacing: 0.6px; line-height: 1.2;
+  color: #ffffff !important;
+  background: linear-gradient(135deg, #6c7cff 0%, #9568ff 52%, #a855f7 100%) !important;
+  border: none !important; border-radius: 17px 0 16px 0 !important;
+  backdrop-filter: none !important;
+  box-shadow: 0 5px 14px rgba(108, 124, 255, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.3) !important;
+}
+.fx-pin-badge { margin-top: 11px; color: #ffd479; background: rgba(245,158,11,0.18); border: 1px solid rgba(245,158,11,0.38); border-radius: 999px; font-size: 10px; padding: 2px 8px; }
+
+/* 恢复 3D 书悬停转正立起动画：只转正角度 + 整数像素上浮（无 scale 放大，字号不变），平滑缓动 */
+.fx-3d-book {
+  transform: perspective(900px) rotateY(-20deg) rotateX(5deg) !important;
+  transition: transform .52s cubic-bezier(.2,.8,.2,1) !important;
+  backface-visibility: hidden;
+}
+.fx-cine-card:hover .fx-3d-book {
+  transform: perspective(900px) rotateY(0deg) rotateX(0deg) translate3d(0, -9px, 0) !important;
+}
+
+/* 统一文字抗锯齿模式：避免 hover 触发合成层时浏览器切换子像素/灰度渲染导致字变粗变细 */
+.fx-cine-card .fx-cine-name,
+.fx-cine-card .fx-vchars span,
+.fx-cine-card .fx-meta-pills,
+.fx-cine-card .fx-cine-enter,
+.fx-cine-card .fx-kind-badge {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+body.light .fx-cine-card .fx-kind-badge {
+  color: #ffffff !important;
+  background: linear-gradient(135deg, #6c7cff 0%, #9568ff 52%, #a855f7 100%) !important;
+  box-shadow: 0 5px 14px rgba(108, 124, 255, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.3) !important;
+}
