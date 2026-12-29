@@ -37,13 +37,13 @@ main.main > .ac-page > .ac-nav,
   background: rgba(var(--ac-rgb), .08) !important; color: #f4f7ff !important;
   border-color: rgba(var(--ac-rgb), .16) !important;
 }
-.ac-page .ac-nav-item.active {
+body:not(.cvs-fixed-theme) .ac-page .ac-nav-item.active {
   background: linear-gradient(90deg, rgba(var(--ac-rgb), .24), rgba(var(--ac-rgb), .1)) !important;
   border-color: rgba(var(--ac-rgb), .42) !important;
   color: #ffffff !important; font-weight: 600;
   box-shadow: inset 3px 0 0 var(--ac1), 0 4px 14px rgba(var(--ac-rgb), .14);
 }
-.ac-page .ac-nav-item.active .ac-num {
+body:not(.cvs-fixed-theme) .ac-page .ac-nav-item.active .ac-num {
   background: linear-gradient(135deg, var(--ac1), var(--ac2)); color: #ffffff !important;
 }
 
@@ -159,7 +159,7 @@ body.light .ac-page .ac-nav-title { color: #8892b0; }
 body.light .ac-page .ac-nav-item { color: #475569; }
 body.light .ac-page .ac-nav-item .ac-num { background: rgba(var(--ac-rgb), .08); color: var(--ac1); }
 body.light .ac-page .ac-nav-item:hover { background: rgba(var(--ac-rgb), .06) !important; color: var(--ac1) !important; border-color: rgba(var(--ac-rgb), .15) !important; }
-body.light .ac-page .ac-nav-item.active {
+body.light:not(.cvs-fixed-theme) .ac-page .ac-nav-item.active {
   background: linear-gradient(90deg, rgba(var(--ac-rgb), .14), rgba(var(--ac-rgb), .06)) !important;
   border-color: rgba(var(--ac-rgb), .3) !important; color: var(--ac1) !important;
   box-shadow: inset 3px 0 0 var(--ac1);
@@ -212,3 +212,34 @@ body.light .ac-main input:focus, body.light .ac-main select:focus, body.light .a
   background: #ffffff; border-color: var(--ac1) !important; box-shadow: 0 0 0 3px rgba(var(--ac-rgb), .14) !important;
 }
 body.light .ac-main input::placeholder, body.light .ac-main textarea::placeholder { color: #94a3b8; }
+
+/* ---- 手机连接面板（覆盖组件内嵌 <style>，与其他面板统一） ---- */
+.ac-page .mp-wrap .mp-card {
+  background: linear-gradient(165deg, rgba(24, 30, 50, .9), rgba(16, 20, 36, .94));
+  border: 1px solid rgba(var(--ac-rgb), .18); border-radius: 16px;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, .2), inset 0 1px 0 rgba(255, 255, 255, .03);
+}
+.ac-page .mp-wrap .mp-btn { background: linear-gradient(135deg, var(--ac1), var(--ac2)); color: #ffffff; }
+.ac-page .mp-wrap .mp-btn:hover { filter: brightness(1.08); background: linear-gradient(135deg, var(--ac1), var(--ac2)); }
+.ac-page .mp-wrap .mp-btn.ghost { background: rgba(var(--ac-rgb), .08); color: #d7e2fa; border-color: rgba(var(--ac-rgb), .26); }
+.ac-page .mp-wrap .mp-btn.ghost:hover { background: rgba(var(--ac-rgb), .16); }
+.ac-page .mp-wrap .mp-bar { background: rgba(255, 255, 255, .08); }
+.ac-page .mp-wrap .mp-bar i { background: linear-gradient(90deg, var(--ac1), var(--ac2)); }
+
+body.light .ac-page .mp-wrap { color: #1e293b; }
+body.light .ac-page .mp-wrap .mp-card {
+  background: #ffffff !important; border-color: #e5eaf7 !important;
+  box-shadow: 0 6px 22px rgba(76, 88, 180, .06) !important;
+}
+body.light .ac-page .mp-wrap .mp-card h3 { color: #1e293b !important; }
+body.light .ac-page .mp-wrap .mp-hint, body.light .ac-page .mp-wrap .mp-empty { color: #64748b !important; }
+body.light .ac-page .mp-wrap .mp-chip { background: rgba(var(--ac-rgb), .08) !important; border-color: rgba(var(--ac-rgb), .22) !important; color: var(--ac1) !important; }
+body.light .ac-page .mp-wrap .mp-chip.ok { background: #ecfdf5 !important; border-color: #bbf7d0 !important; color: #16a34a !important; }
+body.light .ac-page .mp-wrap .mp-chip.warn { background: #fffbeb !important; border-color: #fde68a !important; color: #b45309 !important; }
+body.light .ac-page .mp-wrap .mp-dev { background: #f8faff !important; border-color: #e5eaf7 !important; }
+body.light .ac-page .mp-wrap .mp-dev .nm { color: #1e293b !important; }
+body.light .ac-page .mp-wrap .mp-dev .sub { color: #64748b !important; }
+body.light .ac-page .mp-wrap .mp-short { color: var(--ac1) !important; }
+body.light .ac-page .mp-wrap .mp-bar { background: #eef2f9 !important; }
+body.light .ac-page .mp-wrap .mp-btn.ghost { background: #f8faff !important; color: #334155 !important; border-color: #d6def0 !important; }
+body.light .ac-page .mp-wrap .mp-input { background: #f8faff !important; border-color: #d6def0 !important; color: #1e293b !important; }
