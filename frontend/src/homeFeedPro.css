@@ -498,3 +498,52 @@ body.light .fx-wave i { background: linear-gradient(180deg, rgba(108,124,255,0.8
 @media (max-width: 1200px) { .fx-audio-ph-grid { grid-template-columns: 1fr; } }
 
 body.light .fx-tab.active, body.light .fx-tabs .fx-tab.active { color: #ffffff !important; }
+
+
+/* ==========================================================================
+   精修：角标回归卡片左上角、悬停书封文字零变化、浅色模式真浅色卡片适配
+   ========================================================================== */
+.fx-cine-top { justify-content: space-between !important; }
+.fx-cine-body { padding-top: 38px; }
+
+/* 书体在悬停时保持静态角度不变，书名文字不做任何旋转/缩放/位移重绘 */
+.fx-3d-book,
+.fx-cine-card:hover .fx-3d-book {
+  transform: perspective(900px) rotateY(-20deg) rotateX(5deg) !important;
+  transition: none !important;
+}
+.fx-3d-face { isolation: isolate; }
+.fx-3d-nocover { position: relative; z-index: 5; }
+.fx-3d-face::before { z-index: 3; }
+.fx-3d-sheen { z-index: 2; }
+.fx-vchars, .fx-vchars span { transform: none !important; text-shadow: none !important; }
+
+/* 浅色模式：项目卡与占位卡一样变成干净的浅色卡片，不再突兀发黑 */
+body.light .fx-cine-card {
+  background: linear-gradient(145deg, #ffffff 0%, #f2f5ff 100%) !important;
+  border-color: #e2e6f8 !important;
+  box-shadow: 0 12px 28px rgba(76, 88, 180, 0.08) !important;
+}
+body.light .fx-cine-card:hover {
+  transform: none !important;
+  border-color: rgba(108, 124, 255, 0.48) !important;
+  box-shadow: 0 16px 34px rgba(76, 88, 180, 0.14) !important;
+}
+body.light .fx-cine-shade {
+  background: linear-gradient(115deg, rgba(255,255,255,0.95) 0%, rgba(247,249,255,0.9) 58%, rgba(238,242,255,0.92) 100%) !important;
+}
+body.light .fx-cine-card .fx-cine-name { color: #1b2340 !important; text-shadow: none !important; }
+body.light .fx-cine-card .fx-meta-pills span,
+body.light .fx-cine-card .fx-meta-pills b { color: #4f46e5 !important; }
+body.light .fx-cine-card .fx-meta-pills span {
+  background: rgba(108, 124, 255, 0.1) !important;
+  border-color: rgba(108, 124, 255, 0.2) !important;
+}
+body.light .fx-cine-card .fx-kind-badge {
+  color: #4f46e5 !important; background: rgba(108, 124, 255, 0.12) !important;
+  border-color: rgba(108, 124, 255, 0.25) !important; backdrop-filter: none;
+}
+body.light .fx-cine-card .fx-pin-badge { color: #b45309 !important; background: rgba(245,158,11,.14) !important; border-color: rgba(245,158,11,.3) !important; }
+body.light .fx-cine-card .fx-menu-btn { color: #475569 !important; background: rgba(108,124,255,0.08) !important; border-color: rgba(108,124,255,0.18) !important; }
+body.light .fx-cine-card .fx-menu-btn:hover, body.light .fx-cine-card .fx-menu-btn.on { color: #fff !important; background: rgba(108,124,255,0.85) !important; }
+body.light .fx-cine-card .fx-3d-shadow { background: radial-gradient(ellipse, rgba(30,40,90,0.28), transparent 70%) !important; }

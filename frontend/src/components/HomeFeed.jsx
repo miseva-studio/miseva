@@ -317,7 +317,10 @@ export default function HomeFeed(P) {
               {p.cover && <div className="fx-cine-bg" style={{ backgroundImage: `url("${p.cover}")` }} />}
               <div className="fx-cine-shade" />
               <div className="fx-cine-top">
-                {p.pinned ? <span className="fx-pin-top">置顶</span> : null}
+                <div className="fx-cine-badges">
+                  <span className="fx-kind-badge">{p.kind === 'novel' ? '小说 IP' : '剧本项目'}</span>
+                  {p.pinned ? <span className="fx-pin-badge">置顶</span> : null}
+                </div>
                 <CardMenu p={p} menuId={menuId} setMenuId={setMenuId} onPickCover={pickCover} onTogglePin={togglePin} onClearCover={clearCover} onDelete={delProject} />
               </div>
               <div className="fx-cine-body">
@@ -339,7 +342,6 @@ export default function HomeFeed(P) {
                           </div>
                           <div className="fx-3d-sheen" />
                         </div>
-                        <span className="fx-3d-kind">{p.kind === 'novel' ? '小说' : '剧本'}</span>
                       </div>
                     </div>
                   )}
