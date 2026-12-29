@@ -16,7 +16,7 @@ function SmartPop({ id, menu, setMenu, onToggle, btnClass, btnTitle, btnContent,
   const open = menu === id
 
   const clearLeave = () => { if (leaveRef.current) { clearTimeout(leaveRef.current); leaveRef.current = null } }
-  const delayClose = () => { clearLeave(); leaveRef.current = setTimeout(() => { setMenu(null); leaveRef.current = null }, 200) }
+  const delayClose = () => { clearLeave(); leaveRef.current = setTimeout(() => { setMenu(null); leaveRef.current = null }, 260) }
   useEffect(() => () => clearLeave(), [])
 
   useLayoutEffect(() => {
@@ -30,9 +30,12 @@ function SmartPop({ id, menu, setMenu, onToggle, btnClass, btnTitle, btnContent,
       const r = btn.getBoundingClientRect()
       const vh = window.innerHeight, vw = window.innerWidth
       const gap = 8, pad = 12
-      const below = vh - r.bottom - pad
+      const footer = document.querySelector('footer.footer')
+      const footerTop = (footer && footer.getBoundingClientRect().bottom >= vh - 4) ? footer.getBoundingClientRect().top : vh
+      const safeBottom = Math.min(vh, footerTop)
+      const below = safeBottom - r.bottom - 10
       const above = r.top - pad
-      const goUp = below < need && above > below
+      const goUp = (below < need || below < 205) && above > below
       const avail = goUp ? above : below
       const overflow = need > avail
       const style = {
@@ -70,7 +73,10 @@ function SmartPop({ id, menu, setMenu, onToggle, btnClass, btnTitle, btnContent,
   }, [open, menu])
 
   const panel = open
-    ? React.cloneElement(children, { style: { ...(children.props.style || {}), ...(pos || { visibility: 'hidden' }) } })
+    ? React.cloneElement(children, {
+        style: { ...(children.props.style || {}), ...(pos || { visibility: 'hidden' }) },
+        onMouseEnter: (e) => { clearLeave(); if (children.props.onMouseEnter) children.props.onMouseEnter(e) },
+      })
     : null
 
   return (
