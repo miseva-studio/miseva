@@ -765,7 +765,7 @@ export default function ChatRoom(P) {
       {home && home.toast && <div className="toast">{home.toast}</div>}
       <aside className="conv-col">
         <div className="conv-head">
-          <span>对话</span>
+          <div className="jm-conv-tt"><span className="jm-conv-tt-ic">💬</span><span>对话记录</span><span className="jm-conv-count">{convs.length}</span></div>
           <button className="conv-new" title="新建对话" onClick={newConv}>＋</button>
         </div>
         <div className="conv-list" onScroll={e => {
@@ -780,13 +780,20 @@ export default function ChatRoom(P) {
               <button className={'conv-more' + (menu && menu.id === c.id ? ' on' : '')} title="更多" onClick={e => openMenu(e, c)}>⋯</button>
             </div>
           ))}
-          {!convs.length && <div className="conv-empty">还没有对话<br /><span>点击右上角 ＋ 开始</span></div>}
+          {!convs.length && <div className="conv-empty"><span className="conv-empty-emoji">✨</span>还没有对话<br /><span>点击右上角 ＋ 开启第一次创作</span></div>}
           {convHasMore && <button type="button" className="conv-load-more" disabled={convLoadingMore} onClick={loadMoreConvs}>{convLoadingMore ? '加载中…' : '加载更多会话'}</button>}
         </div>
       </aside>
 
       <section className="chat-main">
         <div className="chat-head">
+          <div className="jm-head-brand">
+            <div className="jm-head-logo">✦</div>
+            <div>
+              <div className="jm-head-title">觅映助手</div>
+              <div className="jm-head-sub">你的全能创作副导演 · 支持 / 技能、@ 主体、一键归档项目库</div>
+            </div>
+          </div>
           <div className="jm-date">{curConv ? (curConv.pinned ? '置顶对话' : '今天') : dayLabel(headTs)}</div>
         </div>
 
@@ -803,9 +810,23 @@ export default function ChatRoom(P) {
                 <div className="jm-empty-t">今天想创作什么？</div>
                 <div className="jm-empty-s">输入想法、剧本或上传参考图，和 Agent 一起创作</div>
                 <div className="jm-empty-chips">
-                  {['写一个 3 分钟悬疑短剧大纲', '帮我分析当前项目剧本', '设计一个主角人物小传'].map(t => (
-                    <button key={t} onClick={() => fillInput(t)}>{t}</button>
+                  {[
+                    { t: '写一个 3 分钟悬疑短剧大纲', icon: '🎬', title: '写短剧大纲', desc: '3 分钟悬疑短剧节奏、反转与结尾钩子', cls: 'c-violet' },
+                    { t: '帮我分析当前项目剧本', icon: '🔍', title: '剧本诊断分析', desc: '拆解当前项目剧本的结构、冲突与节奏', cls: 'c-cyan' },
+                    { t: '设计一个主角人物小传', icon: '🎭', title: '角色人物小传', desc: '背景动机、性格弧光与人物关系设定', cls: 'c-amber' },
+                  ].map(c => (
+                    <button key={c.t} type="button" className={'jm-cap-card ' + c.cls} onClick={() => fillInput(c.t)}>
+                      <div className="jm-cap-card-top"><span className="jm-cap-ic">{c.icon}</span><span className="jm-cap-go">↗</span></div>
+                      <div className="jm-cap-title">{c.title}</div>
+                      <div className="jm-cap-desc">{c.desc}</div>
+                    </button>
                   ))}
+                </div>
+                <div className="jm-cap-row">
+                  <span className="jm-cap-pill"><b>/</b>调用专家技能</span>
+                  <span className="jm-cap-pill"><b>@</b>引用角色主体</span>
+                  <span className="jm-cap-pill"><b>📥</b>一键归档项目库</span>
+                  <span className="jm-cap-pill"><b>🖼️</b>参考图共同创作</span>
                 </div>
               </div>
             )}

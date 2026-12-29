@@ -35,6 +35,7 @@ const MV = lazy(() => import('./pages/MV.jsx'))
 const MusicStudio = lazy(() => import('./pages/MusicStudio.jsx'))
 import './navGroups.css'
 import './onlineStudioPro.css'
+import './chatStudioPro.css'
 
 function useRoute() {
   const parse = () => {
