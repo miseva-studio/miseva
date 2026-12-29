@@ -786,7 +786,7 @@ def _login_fail_clear(ip: str) -> None:
 @router.post("/api/auth/logout")
 def auth_logout(request: Request, response: Response):
     dev = _require_device(request)
-    db.execute("UPDATE app_devices SET revoked_at=? WHERE id=? AND revoked_at=0", (db.now(), dev["id"]))
+    db.execute("DELETE FROM app_devices WHERE id=?", (dev["id"],))
     try:
         response.delete_cookie(WEB_COOKIE, path="/")
     except Exception:
@@ -906,8 +906,8 @@ async def login_web(request: Request, response: Response):
     _login_fail_clear(ip)
     # 同一浏览器重复登录：吊销旧的 web 会话，避免无限增长
     try:
-        db.execute("UPDATE app_devices SET revoked_at=? WHERE platform='web' AND name=? AND revoked_at=0 AND last_ip=?",
-                   (db.now(), str(b.get("device_name") or "桌面网页")[:60], ip))
+        db.execute("DELETE FROM app_devices WHERE platform='web' AND name=? AND revoked_at=0 AND last_ip=?",
+                   (str(b.get("device_name") or "桌面网页")[:60], ip))
     except Exception:
         pass
     return _issue_web_session(request, response, str(b.get("device_name") or "桌面网页"))
@@ -960,7 +960,7 @@ def list_devices(request: Request):
     ensure_tables()
     dev = getattr(request.state, "device", None)
     cur_id = (dev or {}).get("id") or ""
-    rows = db.query("SELECT * FROM app_devices ORDER BY (revoked_at != 0), created_at DESC") or []
+    rows = db.query("SELECT * FROM app_devices WHERE revoked_at=0 ORDER BY created_at DESC") or []
     return {
         "items": [_device_public(r, cur_id) for r in rows],
         "current_device_id": cur_id,
@@ -1002,11 +1002,12 @@ def revoke_device(did: str, request: Request):
     dev = getattr(request.state, "device", None)
     cur_id = (dev or {}).get("id") or ""
     if cur_id == did:
-        db.execute("UPDATE app_devices SET revoked_at=? WHERE id=? AND revoked_at=0", (db.now(), did))
+        # 解绑即删除记录（不留“已解绑”残留），旧 Token 查不到设备即返回 401
+        db.execute("DELETE FROM app_devices WHERE id=?", (did,))
         return {"ok": True}
     if row.get("role") == "owner" and not row.get("revoked_at"):
         owners = int((db.one("SELECT COUNT(*) n FROM app_devices WHERE role='owner' AND revoked_at=0") or {}).get("n") or 0)
         if owners <= 1:
             raise HTTPException(400, "不能吊销最后一个未吊销的机主设备")
-    db.execute("UPDATE app_devices SET revoked_at=? WHERE id=? AND revoked_at=0", (db.now(), did))
+    db.execute("DELETE FROM app_devices WHERE id=?", (did,))
     return {"ok": True}

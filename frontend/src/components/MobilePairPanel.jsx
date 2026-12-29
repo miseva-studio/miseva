@@ -206,7 +206,6 @@ export default function MobilePairPanel() {
   }
 
   const active = devices.filter(d => !d.revoked_at)
-  const revoked = devices.filter(d => d.revoked_at)
   const expired = !!codeInfo && remain <= 0 && !paired
   const progress = codeInfo ? Math.max(0, Math.min(100, (remain / (Number(codeInfo.expires_in) || 300)) * 100)) : 0
   const shortFmt = codeInfo ? String(codeInfo.short_code || '').replace(/(.{4})/g, '$1 ').trim() : ''
@@ -328,10 +327,10 @@ export default function MobilePairPanel() {
       <div className="mp-card">
         <h3>已连接的设备</h3>
         <div className="mp-row" style={{ justifyContent: 'space-between' }}>
-          <div className="mp-hint">共 {active.length} 台在用{revoked.length ? ` · ${revoked.length} 台已解绑` : ''}</div>
+          <div className="mp-hint">共 {active.length} 台在用（解绑后会直接删除记录）</div>
           <button className="mp-btn ghost sm" disabled={!!busy || needLogin} onClick={loadDevices}>刷新</button>
         </div>
-        {!active.length && !revoked.length ? <div className="mp-empty">还没有手机连接过。点上方「生成配对二维码」，用觅映 APP 扫码即可。</div> : null}
+        {!active.length ? <div className="mp-empty">还没有手机连接过。点上方「生成配对二维码」，用觅映 APP 扫码即可。</div> : null}
         <div className="mp-list">
           {active.map(d => (
             <div className="mp-dev" key={d.id}>
@@ -358,14 +357,6 @@ export default function MobilePairPanel() {
                   </span>
                 </>
               )}
-            </div>
-          ))}
-          {revoked.map(d => (
-            <div className="mp-dev rev" key={d.id}>
-              <div>
-                <div className="nm">{d.name || '未命名设备'}</div>
-                <div className="sub">已解绑 · {ROLE_LABEL[d.role] || '机主'} · {PLATFORM_LABEL[d.platform] || d.platform || '—'}</div>
-              </div>
             </div>
           ))}
         </div>

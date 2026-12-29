@@ -253,6 +253,9 @@ def test_devices_list_patch_revoke_rules(client):
     # 设备可吊销自己
     assert client.post("/api/auth/devices/" + op["device_id"] + "/revoke", headers=hop).status_code == 200
     assert client.get("/api/auth/me", headers=hop).status_code == 401
+    # 解绑即删除记录：列表里不再保留“已解绑”条目
+    after = client.get("/api/auth/devices", headers=ho).json()["items"]
+    assert len(after) == 1 and after[0]["id"] == owner["device_id"]
     # 不能吊销最后一个 owner
     assert client.post("/api/auth/devices/" + owner["device_id"] + "/revoke", headers=ho).status_code == 200  # 吊销自己可以
     assert client.get("/api/auth/me", headers=ho).status_code == 401
