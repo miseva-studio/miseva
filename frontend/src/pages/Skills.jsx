@@ -295,8 +295,10 @@ export default function Skills() {
   return (
     <div className="sk-page">
       <div className="sk-head">
-        <h1>专家 Skill</h1>
-        <p>创建专家并挂载可复用的技能（SKILL），对话时自动携带专家能力</p>
+        <div className="sk-head-tt">
+          <h1>专家 Skill</h1>
+          <p>创建专家并挂载可复用的技能（SKILL），对话时自动携带专家能力</p>
+        </div>
       </div>
 
       <div className="sk-card">
