@@ -493,3 +493,10 @@ body.light .bg-switcher-title { color: #7d889e; }
 body.light .bg-switcher-item { color: #3d485f; }
 body.light .bg-switcher-item:hover { background: #f3f6fb; color: #182036; }
 body.light .bg-switcher-item.on { background: rgba(var(--ac-rgb), .1); color: #182036; }
+
+/* 展开后输入文字自动撑高与手动拉高立即生效，避免 height transition 把高度锁在起始值（保留 .cvs-composer 宽度展开过渡） */
+.cvs-page .cvs-composer.open .cvs-input-row textarea,
+.cvs-page .cvs-composer .cvs-input-row textarea {
+  transition-property: color, background-color !important;
+  transition-duration: .15s !important;
+}
