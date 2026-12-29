@@ -317,12 +317,13 @@ export default function App() {
     try { window.dispatchEvent(new Event('aistudio:state')) } catch (e) {}
   }
   const nav = (v) => { location.hash = '#/' + v; setMobileNav(false) }
-  // 项目子菜单点击：切换当前项目并打开该项目的剧本页（#/project?mod=script）；点击不折叠，鼠标移开才折叠
+  // 项目子菜单点击：切换当前项目并默认进入「短剧工作室」（#/scripts）；已在工作室时仅切换项目并通知刷新
   const openProject = (id) => {
     if (id) pick(id)
-    if (location.hash === '#/project?mod=script') {
-      try { window.dispatchEvent(new CustomEvent('aistudio:project-script')) } catch (e) {}
-    } else nav('project?mod=script')
+    const curPath = (location.hash || '').split('?')[0]
+    if (curPath === '#/scripts') {
+      try { window.dispatchEvent(new Event('aistudio:state')) } catch (e) {}
+    } else nav('scripts')
   }
 
   useEffect(() => {
@@ -535,17 +536,9 @@ export default function App() {
               {link('canvas', '画布', '❖')}
               {link('knowledge', '项目库', '📚')}
               {link('assets', '素材库', '🗂')}
+              {link('workflows', '在线生成', '✨', null, 'workflows', ONLINE_VIEWS)}
               {link('skillpack', '专家SKILL', '🧩')}
               {link('scripts', '短剧工作室', '🎬', <span className="badge new">NEW</span>)}
-            </div>
-          </div>
-
-          <div className="snav-group">
-            <div className="snav-group-b">
-              {link('workflows', '在线生成', '✨', null, 'workflows', ONLINE_VIEWS)}
-              {link('digital', '数字人', '🧑', <span className="badge new">NEW</span>)}
-              {link('motion', '动作模仿', '🤸', <span className="badge new">NEW</span>)}
-              {link('3d', '3D 生成', '🧊', <span className="badge new">NEW</span>)}
             </div>
           </div>
 
