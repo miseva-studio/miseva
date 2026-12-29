@@ -11,3 +11,26 @@
 body.light .snav-group-t{color:#7b869b}
 body.light .snav-group + .snav-group{border-top-color:#edf0f6}
 .dp-card.dp-focus{outline:2px solid rgba(76,141,255,.65);outline-offset:2px;border-radius:12px;transition:outline-color .3s}
+
+/* 在线生成：左侧单主菜单 + 页内顶部子标签 */
+.og-tabs {
+  position: sticky; top: 0; z-index: 30;
+  display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; overflow-x: auto;
+  padding: 10px 22px; background: rgba(10, 11, 16, 0.88); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06); scrollbar-width: none;
+}
+.og-tabs::-webkit-scrollbar { display: none; }
+.og-title { font-size: 14px; font-weight: 700; color: var(--text); margin-right: 8px; white-space: nowrap; flex-shrink: 0; }
+.og-tab {
+  display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; flex-shrink: 0;
+  padding: 6px 14px; border-radius: 999px; font-size: 13px; cursor: pointer;
+  background: var(--panel); color: #b8c1d1; border: 1px solid rgba(255, 255, 255, 0.07); transition: all .15s ease;
+}
+.og-tab:hover { background: var(--panel2); color: #fff; border-color: rgba(76, 141, 255, 0.4); }
+.og-tab.active { background: rgba(76, 141, 255, 0.16); color: #fff; border-color: var(--accent); font-weight: 600; box-shadow: 0 0 0 1px rgba(76, 141, 255, 0.15); }
+.og-tab-ic { font-size: 14px; line-height: 1; }
+.og-body .page { padding-top: 14px; min-height: calc(100vh - 170px); }
+body.light .og-tabs { background: rgba(248, 250, 255, 0.9); border-bottom-color: #e5e9f2; }
+body.light .og-tab { background: #fff; color: #475569; border-color: #e2e8f0; }
+body.light .og-tab:hover { background: #f1f5f9; color: #0f172a; }
+body.light .og-tab.active { background: rgba(76, 141, 255, 0.12); color: #1d4ed8; border-color: #4c8dff; }

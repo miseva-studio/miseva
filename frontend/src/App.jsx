@@ -51,6 +51,15 @@ const TASK_KIND_LABEL = { chat: 'AI 对话', wizard_outline: 'AI 编剧', wizard
 const taskLabel = (t) => (t && TASK_KIND_LABEL[(t.payload || {}).kind]) || TASK_LABEL[t && t.type] || (t && t.type) || '任务'
 const TASK_STATUS = { pending: '排队中', running: '进行中', done: '已完成', failed: '失败', cancelled: '已停止' }
 
+const ONLINE_TABS = [
+  { key: 'workflows', label: '工作流库', icon: '🧬', badge: <span className="badge hot">影视</span> },
+  { key: 'images', label: '图片工坊', icon: '🖼' },
+  { key: 'video', label: '视频工坊', icon: '▶' },
+  { key: 'mv', label: 'MV 工作室', icon: '🎵', badge: <span className="badge new">NEW</span> },
+  { key: 'tools', label: 'AI 工具', icon: '🧰', badge: <span className="badge hot">HOT</span> },
+]
+const ONLINE_VIEWS = ONLINE_TABS.map(x => x.key)
+
 const TOOLS = [
   { id: 'cinecore-qwen-turbo-t2i', use: 'image', ic: '✨', name: '文生图 Turbo' },
   { id: 'cinecore-qwen-turbo-edit', use: 'image', ic: '🪄', name: '图片编辑' },
@@ -386,10 +395,10 @@ export default function App() {
     </div>
   )
 
-  const link = (k, label, icon, extra, go) => {
-    const active = view === k
+  const link = (k, label, icon, extra, go, activeViews) => {
+    const active = activeViews ? activeViews.includes(view) : view === k
     return (
-      <a className={'snav-item' + (active ? ' active' : '')} onClick={() => nav(go || k)}>
+      <a title={label} className={'snav-item' + (active ? ' active' : '')} onClick={() => nav(go || k)}>
         <span className="snav-ic">{icon}</span><span className="snav-tx">{label}</span>{extra}
       </a>
     )
@@ -516,13 +525,8 @@ export default function App() {
           </div>
 
           <div className="snav-group">
-            <div className="snav-group-t">在线生成</div>
             <div className="snav-group-b">
-              {link('workflows', '工作流库', '🧬', <span className="badge hot">影视</span>)}
-              {link('images', '图片工坊', '🖼')}
-              {link('video', '视频工坊', '▶')}
-              {link('mv', 'MV 工作室', '🎵', <span className="badge new">NEW</span>)}
-              {link('tools', 'AI 工具', '🧰', <span className="badge hot">HOT</span>)}
+              {link('workflows', '在线生成', '✨', null, 'workflows', ONLINE_VIEWS)}
             </div>
           </div>
 
@@ -646,23 +650,40 @@ export default function App() {
 
         <main className="main">
           <Suspense fallback={<div className="page"><div className="hint" style={{ padding: 24 }}>页面加载中…</div></div>}>
-            {view === 'home' && <Home {...ctx} />}
-            {view === 'chat' && <Chat {...ctx} />}
-            {view === 'images' && <Images {...ctx} />}
-            {view === 'video' && <Video {...ctx} />}
-            {view === 'mv' && <MV {...ctx} />}
-            {view === 'scripts' && <Scripts {...ctx} />}
-            {view === 'storyboard' && <Storyboard {...ctx} />}
-            {view === 'canvas' && <Canvas {...ctx} />}
-            {view === 'assets' && <Assets {...ctx} />}
-            {view === 'knowledge' && <Knowledge {...ctx} />}
-            {view === 'skillpack' && <Skills />}
-            {view === 'tasks' && <Tasks {...ctx} sys={sys} />}
-            {view === 'dispatch' && <Dispatch {...ctx} sys={sys} />}
-            {view === 'project' && <ProjectSystem {...ctx} />}
-            {view === 'settings' && <ApiConfig {...ctx} />}
-            {view === 'workflows' && <Workflows {...ctx} />}
-            {view === 'tools' && <Tools {...ctx} />}
+            {ONLINE_VIEWS.includes(view) ? (
+              <div className="online-hub">
+                <div className="og-tabs">
+                  <span className="og-title">在线生成</span>
+                  {ONLINE_TABS.map(t => (
+                    <button key={t.key} type="button" className={'og-tab' + (view === t.key ? ' active' : '')} onClick={() => nav(t.key)}>
+                      <span className="og-tab-ic">{t.icon}</span><span>{t.label}</span>{t.badge}
+                    </button>
+                  ))}
+                </div>
+                <div className="og-body">
+                  {view === 'workflows' && <Workflows {...ctx} />}
+                  {view === 'images' && <Images {...ctx} />}
+                  {view === 'video' && <Video {...ctx} />}
+                  {view === 'mv' && <MV {...ctx} />}
+                  {view === 'tools' && <Tools {...ctx} />}
+                </div>
+              </div>
+            ) : (
+              <>
+                {view === 'home' && <Home {...ctx} />}
+                {view === 'chat' && <Chat {...ctx} />}
+                {view === 'scripts' && <Scripts {...ctx} />}
+                {view === 'storyboard' && <Storyboard {...ctx} />}
+                {view === 'canvas' && <Canvas {...ctx} />}
+                {view === 'assets' && <Assets {...ctx} />}
+                {view === 'knowledge' && <Knowledge {...ctx} />}
+                {view === 'skillpack' && <Skills />}
+                {view === 'tasks' && <Tasks {...ctx} sys={sys} />}
+                {view === 'dispatch' && <Dispatch {...ctx} sys={sys} />}
+                {view === 'project' && <ProjectSystem {...ctx} />}
+                {view === 'settings' && <ApiConfig {...ctx} />}
+              </>
+            )}
           </Suspense>
         </main>
 
