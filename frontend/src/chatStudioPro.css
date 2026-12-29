@@ -265,3 +265,7 @@ body.light .jm-chat.jm-chat .jm-home-composer .prompt-card {
 
 /* 弹层定位保护：输入舱及对话面板内绝不使用 backdrop-filter / filter / transform 容器化，避免破坏内部 position:fixed 弹层（AGENT 接口、模型、技能面板）的视口坐标计算 */
 .jm-chat .prompt-card, .jm-chat .prompt-card:focus-within { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; filter: none !important; }
+
+/* 觅映助手固定 Agent 模式标签：不可点击切换、无下拉箭头 */
+.ct-chip-locked { cursor: default !important; user-select: none; }
+.ct-chip-locked:hover { transform: none !important; }

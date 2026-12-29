@@ -732,6 +732,7 @@ export default function ChatRoom(P) {
   const chatGen = () => {
     if (!home) return
     return home.gen({
+      forceType: 'agent',
       onAgent: async ({ text, images }) => {
         stickRef.current = true
         const q = quote
@@ -1002,7 +1003,7 @@ export default function ChatRoom(P) {
                 <button className="jm-quote-x" title="取消引用" onClick={() => setQuote(null)}>×</button>
               </div>
             )}
-            {home && <HomePromptCard {...home} gen={chatGen} busy={busyAll} pickers={P.chatPickers} />}
+            {home && <HomePromptCard {...home} agentOnly gen={chatGen} busy={busyAll} pickers={P.chatPickers} />}
           </div>
         </div>
       </section>

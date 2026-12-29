@@ -290,7 +290,8 @@ export default function useHome({ pid, settings, ensureProject, now }) {
     if (!text || busy) return
     const onAgent = opts && typeof opts.onAgent === 'function' ? opts.onAgent : null
     const onTask = opts && typeof opts.onTask === 'function' ? opts.onTask : null
-    if (type === 'agent') {
+    const effType = (opts && opts.forceType) || type
+    if (effType === 'agent') {
       const imgRefs = refs.filter(r => r.url)
       const txtRefs = refs.filter(r => r.text)
       let draft = text
@@ -311,7 +312,7 @@ export default function useHome({ pid, settings, ensureProject, now }) {
       localStorage.removeItem('aistudio_chat_images')
       nav('chat'); return
     }
-    if (type === 'image') {
+    if (effType === 'image') {
       if (imgSel && imgSel.side === 'local' && !localReady) { flash('本地出图未开启，去「接口配置 → 图片生成与编辑」开启'); nav('settings'); return }
       if (!imgSel && !imgModel) { flash('还没有配置图片模型或本地 ComfyUI，去「接口配置」配置'); nav('settings'); return }
     }
@@ -319,7 +320,7 @@ export default function useHome({ pid, settings, ensureProject, now }) {
     try {
       const projectId = await ensureProject()
       let job = null
-      if (type === 'image') {
+      if (effType === 'image') {
         const payload = { project_id: projectId, prompt: text, aspect: imageCfg.aspect, mp: imageCfg.mp, size: calcSize(imageCfg.aspect, imageCfg.mp) }
         if (imgSel) {
           if (imgSel.side === 'local') payload.mode = 'local'
@@ -331,7 +332,7 @@ export default function useHome({ pid, settings, ensureProject, now }) {
         job = { kind: 'image', task_id: r.task_id, prompt: text, extra: { aspect: imageCfg.aspect, mp: imageCfg.mp, model: imageModelLabel } }
         if (!onTask) flash(imgRefs.length ? '参考图生图任务已提交，完成后会出现在下方作品流' : '图片任务已提交，完成后会出现在下方作品流')
         setRefs([])
-      } else if (type === 'video') {
+      } else if (effType === 'video') {
         const imgRefs = refs.filter(r => r.url).map(r => r.url)
         if (videoSel && videoSel.side === 'api') {
           const p = { project_id: projectId, prompt: text, ratio: videoCfg.aspect, duration: Number(videoCfg.seconds), provider_id: videoSel.provider_id, model: videoSel.model }
@@ -347,7 +348,7 @@ export default function useHome({ pid, settings, ensureProject, now }) {
           if (!onTask) flash(`视频任务已提交（${videoCfg.aspect} · ${videoCfg.seconds}s），可在顶栏任务里查看进度`)
         }
         setRefs([])
-      } else if (type === 'music') {
+      } else if (effType === 'music') {
         const imgRefs = refs.filter(r => r.url).map(r => r.url)
         const p = { project_id: projectId, prompt: text, seconds: Number(musicCfg.seconds) }
         if (imgRefs.length) p.images = imgRefs
@@ -355,7 +356,7 @@ export default function useHome({ pid, settings, ensureProject, now }) {
         job = { kind: 'music', task_id: r.task_id, prompt: text, extra: { seconds: Number(musicCfg.seconds) } }
         if (!onTask) flash(`音乐/音频任务已提交（${musicCfg.seconds}s），可在顶栏任务里查看进度`)
         setRefs([])
-      } else if (type === 'audio') {
+      } else if (effType === 'audio') {
         const imgRefs = refs.filter(r => r.url).map(r => r.url)
         const p = { project_id: projectId, prompt: text, seconds: Number(audioCfg.seconds) }
         if (imgRefs.length) p.images = imgRefs

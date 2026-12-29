@@ -537,6 +537,7 @@ export default function App() {
               {link('knowledge', '项目库', '📚')}
               {link('assets', '素材库', '🗂')}
               {link('workflows', '在线生成', '✨', null, 'workflows', ONLINE_VIEWS)}
+              {link('chat', '觅映助手', '💬')}
               {link('skillpack', '专家SKILL', '🧩')}
               {link('scripts', '短剧工作室', '🎬', <span className="badge new">NEW</span>)}
             </div>
@@ -547,7 +548,6 @@ export default function App() {
             <div className="snav-group-b">
               {link('tasks', '任务中心', '☰', <span className="snav-badge" title="实时任务数（进行中 + 排队）">{counts.running + counts.pending}</span>)}
               {link('dispatch', '智能调度中心', '◈')}
-              {link('chat', '觅映助手', '💬')}
               {link('settings', '服务与接口', '🔌')}
             </div>
           </div>
