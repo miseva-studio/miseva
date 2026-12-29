@@ -53,16 +53,21 @@ main.main > .lib-page > .lib-card:not(.lib-topbar) {
   flex: 1 1 auto !important; min-height: 0 !important; height: auto !important; margin: 0 !important;
   display: flex !important; flex-direction: column !important; overflow: hidden !important;
 }
-main.main > .lib-page > .lib-card:not(.lib-topbar) > * { flex-shrink: 0 !important; }
-main.main > .lib-page > .lib-card:not(.lib-topbar) > .lib-grid,
-main.main > .lib-page > .lib-card:not(.lib-topbar) > .lib-empty,
-main.main > .lib-page > .lib-card:not(.lib-topbar) > .lib-table,
-main.main > .lib-page > .lib-card:not(.lib-topbar) > .lib-table-wrap,
-main.main > .lib-page > .lib-card:not(.lib-topbar) > .lib-list {
-  flex: 1 1 auto !important; min-height: 0 !important; overflow-y: auto !important;
+main.main > .lib-page > .lib-card:not(.lib-topbar) { justify-content: flex-start !important; gap: 0 !important; }
+main.main > .lib-page > .lib-card:not(.lib-topbar) > .lib-head {
+  flex: 0 0 auto !important; height: auto !important; margin: 0 0 10px 0 !important;
 }
-/* 若列表类名不在上述列表内，让面板最后一个非分页子块兜底撑满 */
-main.main > .lib-page > .lib-card:not(.lib-topbar) > :nth-last-child(2) { flex: 1 1 auto; }
+main.main > .lib-page > .lib-card:not(.lib-topbar) > .lib-toolbar {
+  flex: 0 0 auto !important; height: auto !important; margin: 0 0 0 0 !important; padding-bottom: 10px !important;
+}
+/* 最后一个子元素即列表区（.lib-grid / .lib-rows / .lib-table-wrap / .lib-empty），占满剩余高度内部滚动 */
+main.main > .lib-page > .lib-card:not(.lib-topbar) > :last-child {
+  flex: 1 1 auto !important; min-height: 0 !important; height: auto !important;
+  margin: 12px 0 0 0 !important; overflow-y: auto !important; align-content: start;
+}
+main.main > .lib-page > .lib-card:not(.lib-topbar) > .lib-empty {
+  padding: 6px 4px !important; display: block !important;
+}
 
 /* 觅验助手：底部输入舱距底栏统一 12px */
 main.main > .chat-page.jm-chat { height: auto !important; overflow: hidden !important; padding: 14px 20px 12px !important; }
