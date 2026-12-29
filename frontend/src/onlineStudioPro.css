@@ -344,3 +344,6 @@ body.light .imgpro-page .is-select, body.light .imgpro-page select, body.light .
 .wfpro-page .wfpro-left > .wf-list-panel, .wfpro-page .wfpro-right > .wf-run-panel {
   height: 100% !important; flex: 1 1 auto !important; overflow-y: auto !important; box-sizing: border-box;
 }
+
+/* 修复图片工坊底部空白：底部内边距归零，主工作区 .is-body 自动撑满贴齐底栏 */
+.online-hub .og-body .imgpro-page.imgpro-page { padding: 14px 20px 0 !important; }
