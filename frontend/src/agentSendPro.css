@@ -1,0 +1,135 @@
+/* 全站 AGENT 输入框发送按钮统一设计（跟随 7 套主题变量 --ag-c1 / --ag-c2，含画布页） */
+:root {
+  --ag-c1: #6c7cff;
+  --ag-c2: #a855f7;
+}
+
+@keyframes agFlow { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
+@keyframes agHalo { 0% { transform: scale(0.96); opacity: 0.55; } 80% { transform: scale(1.38); opacity: 0; } 100% { transform: scale(1.38); opacity: 0; } }
+@keyframes agSpin { to { transform: rotate(360deg); } }
+@keyframes agNudge { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1.6px); } }
+
+/* 通用圆形发送按钮基座（清除旧 :disabled 半透明干扰，改由状态类精确控制） */
+body button.ag-send.ag-send-round {
+  position: relative; isolation: isolate; border-radius: 50%; border: none;
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  padding: 0; font-family: inherit; line-height: 1; overflow: visible;
+  transition: box-shadow .25s ease, background .25s ease, color .25s ease, transform .2s ease;
+}
+body button.ag-send:disabled { opacity: 1 !important; }
+body button.ag-send .ag-svg { display: block; transition: transform .25s cubic-bezier(.2,.8,.2,1); }
+body button.ag-send .ag-mini-spin {
+  display: block; width: 15px; height: 15px; border-radius: 50%;
+  border: 2px solid currentColor; border-right-color: transparent;
+  animation: agSpin .75s linear infinite;
+}
+
+/* —— ① 可发送态（高亮主题渐变 + 流光 + 呼吸光环 + 柔和外发光） —— */
+body button.ag-send.ag-send-round.is-ready {
+  color: #ffffff !important;
+  background: linear-gradient(135deg, var(--ag-c1) 0%, var(--ag-c2) 50%, var(--ag-c1) 100%) !important;
+  background-size: 220% 220% !important;
+  border: none !important;
+  box-shadow: 0 5px 18px color-mix(in srgb, var(--ag-c1) 42%, transparent), inset 0 1px 0 rgba(255,255,255,.3) !important;
+  cursor: pointer; animation: agFlow 5.5s ease infinite !important;
+}
+body button.ag-send.ag-send-round.is-ready::after {
+  content: ''; position: absolute; inset: -1px; border-radius: 50%; z-index: -1; pointer-events: none;
+  border: 1.5px solid var(--ag-c1); opacity: 0;
+  animation: agHalo 2.6s cubic-bezier(.2,.6,.3,1) infinite;
+}
+body button.ag-send.ag-send-round.is-ready:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 7px 24px color-mix(in srgb, var(--ag-c1) 58%, transparent), inset 0 1px 0 rgba(255,255,255,.36) !important;
+}
+body button.ag-send.ag-send-round.is-ready:hover .ag-svg { animation: agNudge .9s ease-in-out infinite; }
+body button.ag-send.ag-send-round.is-ready:active { transform: translateY(0) scale(0.95); }
+
+/* —— ② 不可发送态（哑光灰、无发光、无动画，一眼可辨不可点） —— */
+body button.ag-send.ag-send-round.is-off {
+  color: #7f8ba6 !important;
+  background: rgba(126, 140, 176, 0.14) !important;
+  border: 1px solid rgba(148, 163, 192, 0.2) !important;
+  box-shadow: none !important;
+  cursor: not-allowed; animation: none !important; transform: none !important;
+}
+body button.ag-send.ag-send-round.is-off::after { content: none !important; display: none !important; }
+body button.ag-send.ag-send-round.is-off .ag-svg { opacity: .78; }
+body button.ag-send.ag-send-round.is-off:hover { transform: none !important; box-shadow: none !important; }
+body button.ag-send.ag-send-round.is-off:hover .ag-svg { animation: none !important; }
+
+/* —— ③ 忙碌生成态（半透明主题底 + 旋转指示） —— */
+body button.ag-send.ag-send-round.is-busy {
+  color: var(--ag-c1) !important;
+  background: color-mix(in srgb, var(--ag-c1) 18%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--ag-c1) 38%, transparent) !important;
+  box-shadow: none !important; cursor: progress; animation: none !important; transform: none !important;
+}
+body button.ag-send.ag-send-round.is-busy::after { content: none !important; display: none !important; }
+
+/* 首页 / 觅映助手主输入框发送圆钮：尺寸微调更饱满 */
+body button.ag-gen-main.ag-send-round { width: 38px !important; height: 38px !important; min-width: 38px; }
+body button.cvs-send.small.ag-send-round { width: 31px !important; height: 31px !important; }
+body button.cxe-gp-send.ag-send-round { width: 38px !important; height: 38px !important; font-size: 16px; }
+body button.ag-d3-send.ag-send-round { width: 34px !important; height: 34px !important; min-width: 34px; }
+
+/* —— 剧本医生胶囊发送按钮 —— */
+body button.ag-send.ag-send-capsule {
+  position: relative; width: auto !important; min-width: 92px; height: 36px !important;
+  padding: 0 13px 0 16px !important; border-radius: 999px !important;
+  display: inline-flex; align-items: center; justify-content: center; gap: 9px; flex-shrink: 0;
+  font-family: inherit; border: none; line-height: 1; overflow: visible;
+  transition: box-shadow .25s ease, background .25s ease, transform .2s ease, border-color .2s ease;
+}
+body button.ag-send.ag-send-capsule .sdp-send-tt { font-size: 12px; font-weight: 700; letter-spacing: .3px; color: inherit; }
+body button.ag-send.ag-send-capsule .sdp-send-ic {
+  width: 21px; height: 21px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  background: rgba(255,255,255,0.2); color: inherit; font-size: 12px; line-height: 1; transition: background .2s ease, transform .25s ease;
+}
+body button.ag-send.ag-send-capsule .sdp-send-ic .ag-mini-spin { width: 12px; height: 12px; border-width: 1.8px; }
+
+body button.ag-send.ag-send-capsule.is-ready {
+  color: #ffffff !important;
+  background: linear-gradient(135deg, var(--ag-c1) 0%, var(--ag-c2) 50%, var(--ag-c1) 100%) !important;
+  background-size: 220% 220% !important;
+  border: none !important;
+  box-shadow: 0 5px 18px color-mix(in srgb, var(--ag-c1) 40%, transparent), inset 0 1px 0 rgba(255,255,255,.26) !important;
+  cursor: pointer; animation: agFlow 5.5s ease infinite !important;
+}
+body button.ag-send.ag-send-capsule.is-ready:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--ag-c1) 56%, transparent), inset 0 1px 0 rgba(255,255,255,.32) !important;
+}
+body button.ag-send.ag-send-capsule.is-ready:hover .sdp-send-ic { background: rgba(255,255,255,0.3); animation: agNudge .9s ease-in-out infinite; }
+
+body button.ag-send.ag-send-capsule.is-off {
+  color: #7f8ba6 !important;
+  background: rgba(126, 140, 176, 0.12) !important;
+  border: 1px solid rgba(148, 163, 192, 0.2) !important;
+  box-shadow: none !important; cursor: not-allowed; animation: none !important; transform: none !important;
+}
+body button.ag-send.ag-send-capsule.is-off .sdp-send-ic { background: rgba(148,163,192,0.13); color: #7f8ba6; }
+body button.ag-send.ag-send-capsule.is-off:hover { transform: none !important; box-shadow: none !important; }
+
+body button.ag-send.ag-send-capsule.is-busy {
+  color: var(--ag-c1) !important;
+  background: color-mix(in srgb, var(--ag-c1) 16%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--ag-c1) 35%, transparent) !important;
+  box-shadow: none !important; cursor: progress; animation: none !important; transform: none !important;
+}
+body button.ag-send.ag-send-capsule.is-busy .sdp-send-ic { background: color-mix(in srgb, var(--ag-c1) 18%, transparent); color: var(--ag-c1); }
+
+/* —— 浅色模式适配 —— */
+body.light button.ag-send.ag-send-round.is-off,
+body.light button.ag-send.ag-send-capsule.is-off {
+  color: #9aa6bf !important; background: #eef1f8 !important;
+  border: 1px solid #dce2ef !important; box-shadow: none !important;
+}
+body.light button.ag-send.ag-send-capsule.is-off .sdp-send-ic { background: #e1e6f2; color: #9aa6bf; }
+body.light button.ag-send.ag-send-round.is-off .ag-svg { opacity: .9; }
+body.light button.ag-send.ag-send-round.is-ready,
+body.light button.ag-send.ag-send-capsule.is-ready { color: #ffffff !important; }
+body.light button.ag-send.ag-send-round.is-ready .sdp-send-tt,
+body.light button.ag-send.ag-send-capsule.is-ready .sdp-send-tt { color: #ffffff !important; }
+
+/* 锁定旧变量画布页仍使用全局主题变量 --ag-c1/--ag-c2（已挂在 html 根节点上，不受 body 局部变量覆盖） */

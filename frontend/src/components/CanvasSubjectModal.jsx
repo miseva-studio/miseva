@@ -65,7 +65,7 @@ export default function CanvasSubjectModal({ mode, node, items, canvasNodes, onP
               {err && <span className="cxe-char-err">{err}</span>}
               <span className="cxe-gp-chip cxe-char-chip">2K ▾</span>
               <span className="cxe-gp-spacer" />
-              <button className="cxe-gp-send" disabled={busy} onClick={submit} title="生成">{busy ? <span className="cxe-spin" /> : '↑'}</button>
+              <button className={'cxe-gp-send ag-send ag-send-round ' + (busy ? 'is-busy' : 'is-ready')} disabled={busy} onClick={submit} title="生成">{busy ? <i className="ag-mini-spin" /> : <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" className="ag-svg"><path d="M12 19V5"/><path d="M5.5 11.5 12 5l6.5 6.5"/></svg>}</button>
             </div>
           </div>
         </div>

@@ -366,9 +366,9 @@ export default function ScriptDoctor({ pid, script, scriptTitle, scriptContent, 
               >{webSearch ? '🌐 联网已开' : '🌐 联网'}</button>
               <span className="sdp-kbd-hint">{sending ? '生成中，请稍候…' : 'Enter 发送 · Shift+Enter 换行'}</span>
             </div>
-            <button type="button" className="sbx-as-send sdp-send-btn" disabled={sending || !input.trim()} onClick={() => send()} title="发送给剧本医生">
+            <button type="button" className={'sbx-as-send sdp-send-btn ag-send ag-send-capsule ' + (sending ? 'is-busy' : (input.trim() ? 'is-ready' : 'is-off'))} disabled={sending || !input.trim()} onClick={() => send()} title={input.trim() ? '发送给剧本医生' : '输入内容后可发送'}>
               <span className="sdp-send-tt">{sending ? '处理中' : '发送'}</span>
-              <span className="sdp-send-ic">{sending ? '…' : '↑'}</span>
+              <span className="sdp-send-ic">{sending ? <i className="ag-mini-spin" /> : <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" className="ag-svg"><path d="M12 19V5"/><path d="M5.5 11.5 12 5l6.5 6.5"/></svg>}</span>
             </button>
           </div>
         </div>

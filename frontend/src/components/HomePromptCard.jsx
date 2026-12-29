@@ -55,6 +55,7 @@ export default function HomePromptCard(P) {
     <CreateSettings {...{ only, section, imgAll, imgLocal, imgApi, imgSelKey, imgCat, setImgCat, videoLocal, videoApi, videoAll, videoSelKey, pickVideoModel, vidCat, setVidCat, setPop, ctTab, setCtTab, imageCfg, setImageCfg, videoCfg, setVideoCfg, musicCfg, setMusicCfg, audioCfg, setAudioCfg, pickImageModel, secsFor, VIDEO_WFS, MUSIC_WFS, AUDIO_WFS, CT_TABS, IMAGE_ASPECTS, VIDEO_ASPECTS, IMAGE_MPS, imgModel, localReady, apiImgModel }} />
   )
   const renderSkills = () => <SkillsPanel {...skillsP} />
+  const canSend = !busy && (!!String(prompt || '').trim() || (refs && refs.length > 0) || (mentions && mentions.length > 0))
 
   return (
     <div className="prompt-card">
@@ -306,7 +307,7 @@ export default function HomePromptCard(P) {
             )}
           </div>
         )}
-        <button className="gen-btn" disabled={busy} onClick={gen} title={type === 'agent' ? '发送' : '生成'}>
+        <button className={'gen-btn ag-send ag-send-round ag-gen-main ' + (busy ? 'is-busy' : (canSend ? 'is-ready' : 'is-off'))} disabled={busy || !canSend} onClick={gen} title={busy ? '正在处理…' : (type === 'agent' ? (canSend ? '发送' : '输入内容后可发送') : '生成')}>
           {busy ? <span className="gen-spin" /> : (
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5" /><path d="M5.5 11.5 12 5l6.5 6.5" /></svg>
           )}

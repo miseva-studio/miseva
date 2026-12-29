@@ -83,7 +83,7 @@ export default function Assistant({ pid, projectName, curShot, onApply }) {
       </div>
       <div className="sbx-as-input">
         <textarea ref={taRef} value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }} placeholder="输入想法，或让助手优化当前镜头…" />
-        <button className="sbx-as-send" disabled={sending || !input.trim()} onClick={() => send()}>{sending ? '…' : '↑'}</button>
+        <button className={'sbx-as-send ag-send ag-send-round ' + (sending ? 'is-busy' : (input.trim() ? 'is-ready' : 'is-off'))} disabled={sending || !input.trim()} onClick={() => send()} title={input.trim() ? '发送' : '输入内容后可发送'}>{sending ? <i className="ag-mini-spin" /> : <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" className="ag-svg"><path d="M12 19V5"/><path d="M5.5 11.5 12 5l6.5 6.5"/></svg>}</button>
       </div>
     </aside>
   )

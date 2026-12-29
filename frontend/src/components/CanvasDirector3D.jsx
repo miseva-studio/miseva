@@ -893,7 +893,7 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
           <div className="cxe-d3-agent">
             <input value={agent} onChange={e => setAgent(e.target.value)} placeholder="描述场景、角色走位和运镜，Agent 帮你搭建，例如：雨夜街头，两个角色面对面，加三个机位环绕"
               onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); runAgent() } }} />
-            <button disabled={!agent.trim()} onClick={runAgent} title="按描述搭建场景">↑</button>
+            <button className={'ag-send ag-send-round ag-d3-send ' + (agent.trim() ? 'is-ready' : 'is-off')} disabled={!agent.trim()} onClick={runAgent} title="按描述搭建场景"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" className="ag-svg"><path d="M12 19V5"/><path d="M5.5 11.5 12 5l6.5 6.5"/></svg></button>
           </div>
           {status && <div className="cxe-d3-status">{status}</div>}
         </div>

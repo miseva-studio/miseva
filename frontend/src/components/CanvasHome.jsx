@@ -86,7 +86,7 @@ export default function CanvasHome(P) {
                   if (e.key === '@') { setMenu('at') }
                   if (e.key === 'Backspace' && !text && menu) setMenu(null)
                 }} />
-              <button className="cvs-send small" disabled={!text.trim() && !refs.length} onClick={send} title="发送给 Agent"><Arrow /></button>
+              <button className={'cvs-send small ag-send ag-send-round ' + (!text.trim() && !refs.length ? 'is-off' : 'is-ready')} disabled={!text.trim() && !refs.length} onClick={send} title="发送给 Agent"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" className="ag-svg"><path d="M12 19V5"/><path d="M5.5 11.5 12 5l6.5 6.5"/></svg></button>
             </div>
             <div className="cvs-tools" onMouseLeave={() => { if (menu) setMenu(null) }}>
                 <input ref={fileRef} type="file" accept="image/*" multiple style={{ display: 'none' }} onChange={e => { onPick(e.target.files); e.target.value = '' }} />
@@ -153,7 +153,7 @@ export default function CanvasHome(P) {
                       </div>
                     )}
                   </div>
-                  <button className="cvs-send" disabled={!text.trim() && !refs.length} onClick={send} title="发送给 Agent"><Arrow /></button>
+                  <button className={'cvs-send ag-send ag-send-round ' + (!text.trim() && !refs.length ? 'is-off' : 'is-ready')} disabled={!text.trim() && !refs.length} onClick={send} title="发送给 Agent"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" className="ag-svg"><path d="M12 19V5"/><path d="M5.5 11.5 12 5l6.5 6.5"/></svg></button>
                 </div>
               </div>
           </div>

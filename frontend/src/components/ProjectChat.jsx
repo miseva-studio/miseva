@@ -132,7 +132,7 @@ export default function ProjectChat(P) {
               <button className={'psys-ic' + (pickOpen === 'model' ? ' on' : '')} title={'当前模型：' + modelName + '（点击切换文本模型）'} onClick={openModelMenu}><i className="psys-ic-s">◇</i> 模型</button>
               <button className={'psys-ic' + (pickOpen === 'at' ? ' on' : '')} title="引用本项目素材（对话中可用 @）" onClick={() => setPickOpen(p => p === 'at' ? '' : 'at')}>@</button>
               <span className="psys-tools-sp" />
-              <button className="psys-send" disabled={sending || (!input.trim() && !refs.length)} onClick={send} title="发送">{sending ? '…' : '↑'}</button>
+              <button className={'psys-send ag-send ag-send-round ' + (sending ? 'is-busy' : ((input.trim() || (refs && refs.length)) ? 'is-ready' : 'is-off'))} disabled={sending || (!input.trim() && !refs.length)} onClick={send} title={sending ? '正在回复…' : ((input.trim() || (refs && refs.length)) ? '发送' : '输入内容后可发送')}>{sending ? <i className="ag-mini-spin" /> : <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" className="ag-svg"><path d="M12 19V5"/><path d="M5.5 11.5 12 5l6.5 6.5"/></svg>}</button>
             </div>
           </div>
           <div className="psys-ai-note">以上内容由 AI 生成</div>

@@ -361,6 +361,8 @@ export function applyAccentTheme(id = 'default') {
   root.setAttribute('data-accent', theme.id);
   root.style.setProperty('--ac1', theme.c1);
   root.style.setProperty('--ac2', theme.c2);
+  root.style.setProperty('--ag-c1', theme.c1);
+  root.style.setProperty('--ag-c2', theme.c2);
   const rgb = hexToRgb(theme.c1);
   root.style.setProperty('--ac-rgb', `${rgb.r}, ${rgb.g}, ${rgb.b}`);
   root.style.setProperty('--ac-grad', `linear-gradient(135deg, ${theme.c1}, ${theme.c2})`);

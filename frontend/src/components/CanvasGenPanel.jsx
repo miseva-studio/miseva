@@ -367,7 +367,7 @@ export default function CanvasGenPanel({ node, gen, setGen, nodes, edges, job, o
         <span className="cxe-gp-cost">{costText}</span>
         <div className="cxe-gp-spacer" />
         <span className="cxe-gp-kbd">Ctrl+Enter</span>
-        <button className="cxe-gp-send" disabled={!canRun} onClick={submit} title="生成（Ctrl+Enter）">{running ? <span className="cxe-spin" /> : '↑'}</button>
+        <button className={'cxe-gp-send ag-send ag-send-round ' + (running ? 'is-busy' : (canRun ? 'is-ready' : 'is-off'))} disabled={!canRun} onClick={submit} title="生成（Ctrl+Enter）">{running ? <i className="ag-mini-spin" /> : <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" className="ag-svg"><path d="M12 19V5"/><path d="M5.5 11.5 12 5l6.5 6.5"/></svg>}</button>
       </div>
       </>)}
     </div>
