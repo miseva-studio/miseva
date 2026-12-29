@@ -4,8 +4,18 @@ import ScriptsTabContent from '../components/ScriptsTabContent.jsx'
 import ScriptsHeader from '../components/ScriptsHeader.jsx'
 import ScriptsModals from '../components/ScriptsModals.jsx'
 import useScriptsStudio, { SCRIPTS_TABS, SCRIPTS_TAB_DEFAULT } from '../hooks/useScriptsStudio.js'
+import '../scriptsStudioPro.css'
 
 const pad2 = (n) => String(n).padStart(2, '0')
+
+/* 仅做外层视觉与步骤归类：10 个原生 tab key 原封不动，切换仍走原生的 setTab */
+const STAGE_GROUPS = [
+  { title: '立项与剧本', sub: '项目概览 · 剧本编辑 · 创作方案', tabs: ['overview', 'script', 'plan'], tip: '小贴士：在「剧本」页新建或上传剧本后，可直接点「AI 分集/分析」生成创作方案，右侧剧本医生随时帮你打磨剧情钩子。' },
+  { title: '设定与衔接', sub: '故事圣经档案 · 镜头衔接逻辑', tabs: ['bible', 'links'], tip: '小贴士：先补全「故事档案」里的世界观、人物设定与场景锚点，再检查「镜头衔接」的前后因果与画面连贯性。' },
+  { title: '素材与导演台', sub: '角色场景道具 · 分镜导演调度', tabs: ['assets', 'director'], tip: '小贴士：在「素材」里备好主角定妆图与场景图，进「导演台」逐镜定机位、构图与运镜，角色一致性最稳。' },
+  { title: '分工与后期', sub: '团队协作分工 · 后期剪辑精修', tabs: ['team', 'post'], tip: '小贴士：单人也可用「后期工作台」做配音、字幕与成片剪辑；多人协作时在「项目分工」派任务追进度。' },
+  { title: '审片与交付', sub: '成片审片质检 · 多格式交付导出', tabs: ['deliver'], tip: '小贴士：交付前建议用右侧「剧本医生」或审片检查过一遍成片质量，确认无误后导出发布包。' },
+]
 
 export default function Scripts({ pid, now, query, projects, project, setProject, newProject, openWizard, settings }) {
   const studio = useScriptsStudio({ pid, now, query, settings })
@@ -29,16 +39,15 @@ export default function Scripts({ pid, now, query, projects, project, setProject
     return () => window.removeEventListener('keydown', onKey)
   }, [fs, docPop])
 
-  if (!pid) return <div className="page"><div className="empty-tip">先在左侧新建或选择一个项目</div></div>
+  const { setTab, tab } = studio
+  const activeStage = Math.max(0, STAGE_GROUPS.findIndex(g => g.tabs.includes(tab)))
+  const curStage = STAGE_GROUPS[activeStage]
+  const goStage = (idx) => {
+    const clamped = Math.max(0, Math.min(STAGE_GROUPS.length - 1, idx))
+    const target = STAGE_GROUPS[clamped].tabs[0]
+    if (target) setTab(target)
+  }
 
-  const { askRemove, assets, busy, chars, content, cur, doneShots, exportShots, fileRef, flowSteps, hasCanvas, loadProjectData, msg, myShots, plan, save, setContent, setMsg, setTab, setTitle, tab, title, toCanvas, toCvBusy, toStoryboard, uploading } = studio
-  const tabP = { askRemove, allShots: studio.allShots, assets, busy, chars, content, cur, doneShots, exportShots, fileRef, flowSteps, hasCanvas, loadProjectData, msg, myShots, pad2, pid, plan, save, setContent, setMsg, setTab, setTitle, tab, title, toCanvas, toCvBusy, toStoryboard, uploading, project, now, list: studio.list, open: studio.open,
-    create: studio.create, createNext: studio.createNext, askResplit: studio.askResplit, resplitting: studio.resplitting, needContent: studio.needContent,
-    segments: studio.segments, linkMap: studio.linkMap, linkConfirmed: studio.linkConfirmed, linkConfirmedByScript: studio.linkConfirmedByScript, linkBusy: studio.linkBusy, linkTip: studio.linkTip,
-    cycleLink: studio.cycleLink, autoLinks: studio.autoLinks, setAllLinks: studio.setAllLinks, confirmLinks: studio.confirmLinks, refreshLinks: studio.refreshLinks,
-    scriptHistOpen: studio.scriptHistOpen, setScriptHistOpen: studio.setScriptHistOpen, scriptHistList: studio.scriptHistList, scriptHistBusy: studio.scriptHistBusy, openScriptHistory: studio.openScriptHistory, restoreScriptHistory: studio.restoreScriptHistory }
-
-  const doctor = <ScriptDoctor pid={pid} script={cur} scriptTitle={title} scriptContent={content} onApply={studio.applyDoctor} tab={tab} list={studio.list} open={studio.open} onTab={setTab} onReload={async () => { try { await studio.load() } catch (e) {} await studio.loadProjectData(); if (now) now() }} />
   const toggleFs = () => {
     setFs(v => {
       const next = !v
@@ -47,18 +56,106 @@ export default function Scripts({ pid, now, query, projects, project, setProject
     })
   }
 
+  if (!pid) {
+    const handleNewProj = async () => {
+      if (openWizard) { openWizard(); return }
+      if (newProject) { const p = await newProject('新项目'); if (p && setProject) setProject(p.id) }
+    }
+    return (
+      <div className="page scr-page scr-pro">
+        <div className="ssp-hero">
+          <div className="ssp-brand">
+            <div className="ssp-brand-ic">🎬</div>
+            <div>
+              <h1>短剧工作室</h1>
+              <p>剧本创作 · 故事设定 · 分镜导演 · 后期制作 · 审片交付 —— 全流程短剧创作中枢</p>
+            </div>
+          </div>
+        </div>
+        <div className="ssp-empty-wrap">
+          <div className="ssp-empty-card">
+            <div className="ssp-empty-ic">🎬</div>
+            <div className="ssp-empty-title">开始你的短剧项目</div>
+            <div className="ssp-empty-desc">先在左侧新建或选择一个项目，或者在下方直接选择已有项目、创建全新短剧项目。<br />项目就绪后，这里将开启从剧本到成片交付的 5 步全流程工作台。</div>
+            <div className="ssp-empty-row">
+              <select className="ssp-empty-sel" value="" onChange={e => { const v = e.target.value; if (v && setProject) setProject(v) }}>
+                <option value="">选择已有项目进入…</option>
+                {(projects || []).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+              <button type="button" className="ssp-btn ssp-btn-pri" onClick={handleNewProj}>＋ 新建短剧项目</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  const { askRemove, assets, busy, chars, content, cur, doneShots, exportShots, fileRef, flowSteps, hasCanvas, loadProjectData, msg, myShots, plan, save, setContent, setMsg, setTitle, title, toCanvas, toCvBusy, toStoryboard, uploading } = studio
+  const tabP = { askRemove, allShots: studio.allShots, assets, busy, chars, content, cur, doneShots, exportShots, fileRef, flowSteps, hasCanvas, loadProjectData, msg, myShots, pad2, pid, plan, save, setContent, setMsg, setTab, setTitle, tab, title, toCanvas, toCvBusy, toStoryboard, uploading, project, now, list: studio.list, open: studio.open,
+    create: studio.create, createNext: studio.createNext, askResplit: studio.askResplit, resplitting: studio.resplitting, needContent: studio.needContent,
+    segments: studio.segments, linkMap: studio.linkMap, linkConfirmed: studio.linkConfirmed, linkConfirmedByScript: studio.linkConfirmedByScript, linkBusy: studio.linkBusy, linkTip: studio.linkTip,
+    cycleLink: studio.cycleLink, autoLinks: studio.autoLinks, setAllLinks: studio.setAllLinks, confirmLinks: studio.confirmLinks, refreshLinks: studio.refreshLinks,
+    scriptHistOpen: studio.scriptHistOpen, setScriptHistOpen: studio.setScriptHistOpen, scriptHistList: studio.scriptHistList, scriptHistBusy: studio.scriptHistBusy, openScriptHistory: studio.openScriptHistory, restoreScriptHistory: studio.restoreScriptHistory }
+
+  const doctor = <ScriptDoctor pid={pid} script={cur} scriptTitle={title} scriptContent={content} onApply={studio.applyDoctor} tab={tab} list={studio.list} open={studio.open} onTab={setTab} onReload={async () => { try { await studio.load() } catch (e) {} await studio.loadProjectData(); if (now) now() }} />
+
   return (
-    <div className={'page scr-page' + (fs ? ' scr-fs' : '')}>
-      <ScriptsHeader {...{ askRemove, content, create: studio.create, cur, doResplit: studio.doResplit, fileRef, list: studio.list, menuOpen: studio.menuOpen, menuRef: studio.menuRef, newProject, openWizard, onPickFile: studio.onPickFile, open: studio.open, pid, project, projects, resplitting: studio.resplitting, setMenuOpen: studio.setMenuOpen, setProject, setResplitAsk: studio.setResplitAsk, settings, tab, uploading, kbInfo: studio.kbInfo, fs, onToggleFs: toggleFs }} />
+    <div className={'page scr-page scr-pro' + (fs ? ' scr-fs' : '')}>
+      {!fs && (
+        <div className="ssp-hero">
+          <div className="ssp-brand">
+            <div className="ssp-brand-ic">🎬</div>
+            <div>
+              <h1>短剧工作室</h1>
+              <p>剧本创作 · 故事设定 · 分镜导演 · 后期制作 · 审片交付 —— 全流程短剧创作中枢</p>
+              <div className="ssp-pills">
+                <span className="ssp-pill">当前项目：{project?.name || String(pid).slice(0, 8)}</span>
+                <span className="ssp-pill">剧本集数：{(studio.list || []).length} 集</span>
+                <span className="ssp-pill">当前阶段：{curStage.title}</span>
+              </div>
+            </div>
+          </div>
+          <div className="ssp-hero-right">
+            <div className="ssp-stage-ring" style={{ '--ssp-pct': Math.round(((activeStage + 1) / STAGE_GROUPS.length) * 100) }}>
+              <b>{activeStage + 1}/5</b>
+              <span>阶段</span>
+            </div>
+            <div className="ssp-hero-meta">
+              <span>步骤 <b>{curStage.title}</b></span>
+              <span>{curStage.sub}</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="ssp-toolbar">
+        <ScriptsHeader {...{ askRemove, content, create: studio.create, cur, doResplit: studio.doResplit, fileRef, list: studio.list, menuOpen: studio.menuOpen, menuRef: studio.menuRef, newProject, openWizard, onPickFile: studio.onPickFile, open: studio.open, pid, project, projects, resplitting: studio.resplitting, setMenuOpen: studio.setMenuOpen, setProject, setResplitAsk: studio.setResplitAsk, settings, tab, uploading, kbInfo: studio.kbInfo, fs, onToggleFs: toggleFs }} />
+      </div>
 
       <ScriptsModals {...{ content, cur, delTarget: studio.delTarget, doRemove: studio.doRemove, doResplit: studio.doResplit, list: studio.list, mergeDuplicates: studio.mergeDuplicates, notice: studio.notice, resplitAsk: studio.resplitAsk, resplitTip: studio.resplitTip, resplitting: studio.resplitting, setDelTarget: studio.setDelTarget, setNotice: studio.setNotice, setResplitAsk: studio.setResplitAsk, setResplitTip: studio.setResplitTip,
         scriptHistOpen: studio.scriptHistOpen, setScriptHistOpen: studio.setScriptHistOpen, scriptHistList: studio.scriptHistList, scriptHistBusy: studio.scriptHistBusy, restoreScriptHistory: studio.restoreScriptHistory }} />
 
-      <div className="scr-tabs">
-        {orderKeys.map(k => (
-          <button key={k} className={'scr-tab' + (tab === k ? ' active' : '')} onClick={() => setTab(k)}>{tabLabel[k]}</button>
+      {/* 5 大步骤导航（映射到原生 tab，不改变任何状态逻辑） */}
+      <div className="ssp-stepper">
+        {STAGE_GROUPS.map((g, i) => (
+          <button key={g.title} type="button" className={'ssp-step-btn' + (activeStage === i ? ' active' : '')} onClick={() => goStage(i)}>
+            <div className="ssp-step-num">{activeStage === i ? '▶' : i + 1}</div>
+            <div style={{ minWidth: 0 }}>
+              <div className="ssp-step-tt">{g.title}</div>
+              <div className="ssp-step-sub">{g.sub}</div>
+            </div>
+          </button>
         ))}
-        <span className="scr-tabs-grow" />
+      </div>
+
+      {/* 当前步骤内的原生子标签（仍调原 setTab） */}
+      <div className="ssp-subtabs">
+        <span className="ssp-subtabs-lb">本阶段子页：</span>
+        {curStage.tabs.map(k => (
+          <button key={k} type="button" className={'ssp-subtab' + (tab === k ? ' active' : '')} onClick={() => setTab(k)}>{tabLabel[k] || k}</button>
+        ))}
+        <span className="ssp-grow" />
+        <span className="ssp-subtabs-lb">第 {activeStage + 1} / 5 步 · 当前：{tabLabel[tab] || tab}</span>
       </div>
 
       <div className="scr-body">
@@ -78,6 +175,20 @@ export default function Scripts({ pid, now, query, projects, project, setProject
           </>
         ) : doctor}
       </div>
+
+      {!fs && (
+        <div className="ssp-step-foot">
+          <div className="ssp-foot-hint">{curStage.tip}</div>
+          <div className="ssp-foot-btns">
+            <button type="button" className="ssp-btn" disabled={activeStage === 0} onClick={() => goStage(activeStage - 1)}>← 上一步</button>
+            {activeStage < STAGE_GROUPS.length - 1 ? (
+              <button type="button" className="ssp-btn ssp-btn-pri" onClick={() => goStage(activeStage + 1)}>下一步：{STAGE_GROUPS[activeStage + 1].title} →</button>
+            ) : (
+              <button type="button" className="ssp-btn ssp-btn-pri" onClick={() => goStage(0)}>↻ 回到立项与剧本</button>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   )
 }

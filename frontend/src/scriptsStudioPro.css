@@ -1,0 +1,182 @@
+/* 短剧工作室专业版外壳（仅作用于 .scr-pro 根类，不改动内部任何功能组件样式） */
+.scr-page.scr-pro {
+  --ssp-bg: #0b0f1d;
+  --ssp-card: #12182c;
+  --ssp-card2: #172039;
+  --ssp-card3: #0d1222;
+  --ssp-border: rgba(125, 145, 255, 0.15);
+  --ssp-border-strong: rgba(125, 145, 255, 0.32);
+  --ssp-text: #eaf0ff;
+  --ssp-muted: #96a5ca;
+  --ssp-acc: #6c7cff;
+  --ssp-cyan: #22d3ee;
+  --ssp-ok: #34d399;
+  --ssp-grad: linear-gradient(135deg, #5b7cff, #a855f7);
+  box-sizing: border-box;
+  padding: 14px 20px 20px !important;
+  width: 100%;
+  background: transparent;
+}
+body.light .scr-page.scr-pro {
+  --ssp-bg: #f2f5ff;
+  --ssp-card: #ffffff;
+  --ssp-card2: #f5f7ff;
+  --ssp-card3: #f8faff;
+  --ssp-border: rgba(65, 85, 165, 0.15);
+  --ssp-border-strong: rgba(65, 85, 165, 0.3);
+  --ssp-text: #1b2547;
+  --ssp-muted: #5a688f;
+}
+.scr-page.scr-pro * { box-sizing: border-box; }
+
+/* 顶部品牌 Hero（对齐音乐工作室 .ams-topbar 风格） */
+.ssp-hero {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  background: radial-gradient(1100px 160px at 12% -40%, rgba(108, 124, 255, 0.26), transparent),
+    radial-gradient(700px 150px at 82% -50%, rgba(34, 211, 238, 0.16), transparent), var(--ssp-card);
+  border: 1px solid var(--ssp-border);
+  border-radius: 16px;
+  padding: 13px 20px;
+  margin-bottom: 12px;
+  flex-shrink: 0;
+  color: var(--ssp-text);
+}
+.ssp-brand { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.ssp-brand-ic {
+  width: 46px; height: 46px; border-radius: 13px; font-size: 24px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, #5b7cff, #a855f7 60%, #22d3ee);
+  box-shadow: 0 8px 22px -8px rgba(124, 92, 255, 0.8); color: #fff;
+}
+.ssp-brand h1 { font-size: 20px; margin: 0; font-weight: 800; letter-spacing: 0.5px; color: var(--ssp-text); line-height: 1.3; }
+.ssp-brand p { margin: 4px 0 0; color: var(--ssp-muted); font-size: 12px; }
+.ssp-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.ssp-pill {
+  font-size: 11px; color: #c4d0f7; padding: 3px 9px; border-radius: 99px;
+  background: rgba(108, 124, 255, 0.1); border: 1px solid rgba(125, 145, 255, 0.16);
+}
+body.light .ssp-pill { color: #4d5ba0; background: rgba(91, 124, 255, 0.08); }
+.ssp-hero-right { display: flex; align-items: center; gap: 14px; flex-shrink: 0; }
+.ssp-stage-ring {
+  width: 56px; height: 56px; border-radius: 50%; flex-shrink: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: conic-gradient(#6c7cff calc(var(--ssp-pct, 20) * 1%), rgba(125, 145, 255, 0.12) 0);
+  position: relative;
+}
+.ssp-stage-ring::before {
+  content: ''; position: absolute; inset: 5px; border-radius: 50%; background: var(--ssp-card);
+}
+.ssp-stage-ring b, .ssp-stage-ring span { position: relative; z-index: 1; }
+.ssp-stage-ring b { font-size: 14px; font-weight: 800; line-height: 1.1; color: var(--ssp-text); }
+.ssp-stage-ring span { font-size: 9px; color: var(--ssp-muted); margin-top: 1px; }
+.ssp-hero-meta { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--ssp-muted); min-width: 120px; }
+.ssp-hero-meta b { color: var(--ssp-text); font-weight: 700; }
+
+/* 工具条包装卡（ScriptsHeader 原组件完整保留） */
+.ssp-toolbar {
+  background: var(--ssp-card); border: 1px solid var(--ssp-border); border-radius: 14px;
+  padding: 6px 14px; margin-bottom: 12px; flex-shrink: 0;
+}
+.ssp-toolbar .scr-head {
+  margin: 0 !important; padding: 2px 0 !important; border: none !important; background: transparent !important;
+  box-shadow: none !important; min-height: 40px;
+}
+.ssp-toolbar .scr-head-left h2 { display: none !important; }
+
+/* 5 大步骤导航（与音乐工作室步骤条一致） */
+.ssp-stepper { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 8px; flex-shrink: 0; }
+.ssp-step-btn {
+  position: relative; display: flex; align-items: center; gap: 10px; text-align: left;
+  background: var(--ssp-card); border: 1px solid var(--ssp-border); border-radius: 14px;
+  padding: 10px 13px; color: var(--ssp-text); cursor: pointer; overflow: hidden;
+  font-family: inherit; transition: all 0.16s ease;
+}
+.ssp-step-btn:hover { border-color: var(--ssp-border-strong); transform: translateY(-1px); }
+.ssp-step-btn.active {
+  border-color: rgba(108, 124, 255, 0.7);
+  background: linear-gradient(135deg, rgba(108, 124, 255, 0.2), rgba(34, 211, 238, 0.09)), var(--ssp-card);
+  box-shadow: 0 10px 26px -14px rgba(108, 124, 255, 0.85);
+}
+.ssp-step-num {
+  width: 30px; height: 30px; border-radius: 10px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 13px;
+  background: var(--ssp-card3); color: var(--ssp-muted); border: 1px solid var(--ssp-border);
+}
+.ssp-step-btn.active .ssp-step-num {
+  background: linear-gradient(135deg, #5b7cff, #a855f7); color: #fff; border-color: transparent;
+  box-shadow: 0 4px 12px -4px rgba(91, 124, 255, 0.9);
+}
+.ssp-step-tt { font-weight: 700; font-size: 13px; color: var(--ssp-text); display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.ssp-step-sub { font-size: 10.5px; color: var(--ssp-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* 当前步骤内的二级子标签胶囊条（仍调原 setTab） */
+.ssp-subtabs {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  background: var(--ssp-card); border: 1px solid var(--ssp-border); border-radius: 12px;
+  padding: 6px 10px; margin-bottom: 10px; flex-shrink: 0;
+}
+.ssp-subtabs-lb { font-size: 11px; color: var(--ssp-muted); margin-right: 4px; padding: 0 4px; }
+.ssp-subtab {
+  padding: 6px 14px; border-radius: 99px; font-size: 12.5px; font-weight: 600;
+  background: transparent; color: var(--ssp-muted); border: 1px solid transparent;
+  cursor: pointer; font-family: inherit; transition: all 0.15s ease;
+}
+.ssp-subtab:hover { color: var(--ssp-text); background: rgba(108, 124, 255, 0.08); }
+.ssp-subtab.active {
+  color: #fff; background: linear-gradient(135deg, #5b7cff, #8b5cf6);
+  border-color: transparent; box-shadow: 0 4px 12px -6px rgba(108, 124, 255, 0.9);
+}
+body.light .ssp-subtab:not(.active) { color: #4b5885; }
+.ssp-grow { flex: 1; }
+
+/* 主体编辑舞台外框精修（只改外框视觉，内部结构原封不动） */
+.scr-page.scr-pro .scr-body { margin-top: 0 !important; gap: 12px; }
+.scr-page.scr-pro .scr-main.panel {
+  background: var(--ssp-card); border: 1px solid var(--ssp-border); border-radius: 16px;
+  box-shadow: 0 14px 34px -22px rgba(0, 0, 0, 0.6);
+}
+body.light .scr-page.scr-pro .scr-main.panel { background: #fff; }
+
+/* 底部步骤切换栏 */
+.ssp-step-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  margin-top: 10px; padding: 10px 16px; flex-shrink: 0;
+  background: var(--ssp-card); border: 1px solid var(--ssp-border); border-radius: 14px; color: var(--ssp-text);
+}
+.ssp-foot-hint { color: var(--ssp-muted); font-size: 12px; flex: 1; min-width: 220px; }
+.ssp-foot-btns { display: flex; align-items: center; gap: 8px; }
+.ssp-btn {
+  padding: 8px 16px; border-radius: 10px; font-size: 12.5px; font-weight: 600;
+  border: 1px solid var(--ssp-border-strong); background: var(--ssp-card2); color: var(--ssp-text);
+  cursor: pointer; font-family: inherit; transition: all 0.15s ease;
+}
+.ssp-btn:hover:not(:disabled) { border-color: var(--ssp-acc); }
+.ssp-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.ssp-btn-pri { background: linear-gradient(135deg, #5b7cff, #9333ea); border-color: transparent; color: #fff; }
+
+/* 空项目引导态 */
+.ssp-empty-wrap { flex: 1; display: flex; align-items: center; justify-content: center; padding: 20px 0; }
+.ssp-empty-card {
+  max-width: 640px; width: 100%; text-align: center; padding: 36px 32px;
+  background: var(--ssp-card); border: 1px solid var(--ssp-border); border-radius: 20px; color: var(--ssp-text);
+}
+.ssp-empty-ic {
+  width: 72px; height: 72px; border-radius: 22px; margin: 0 auto 16px; font-size: 36px;
+  display: flex; align-items: center; justify-content: center; color: #fff;
+  background: linear-gradient(135deg, #5b7cff, #a855f7 60%, #22d3ee);
+  box-shadow: 0 16px 34px -14px rgba(124, 92, 255, 0.8);
+}
+.ssp-empty-title { font-size: 20px; font-weight: 800; margin-bottom: 8px; }
+.ssp-empty-desc { color: var(--ssp-muted); font-size: 13px; line-height: 1.7; margin-bottom: 22px; }
+.ssp-empty-row { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.ssp-empty-sel {
+  background: var(--ssp-card3); color: var(--ssp-text); border: 1px solid var(--ssp-border-strong);
+  border-radius: 10px; padding: 9px 14px; font-size: 13px; min-width: 220px; outline: none;
+}
+
+/* 全屏模式下只保留简洁的步骤与子标签，不显示 Hero 和底部栏以节省垂直空间 */
+.scr-page.scr-pro.scr-fs { padding: 10px 14px 8px !important; }
+
+@media (max-width: 1100px) {
+  .ssp-stepper { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
