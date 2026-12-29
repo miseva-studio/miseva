@@ -3,6 +3,7 @@ import CanvasNewFx from './CanvasNewFx.jsx'
 import { useAutoGrow } from '../autoGrow.js'
 import { cvOpen, cvNodes } from '../canvasStore.js'
 import '../homeShowcase.css'
+import '../canvasHomeHeroPro.css'
 
 function FeatIcon({ name }) {
   const p = { width: 21, height: 21, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' }
@@ -42,21 +43,29 @@ export default function CanvasHome(P) {
   return (
     <div className="page cvs-page">
       <div className="cvs-wrap">
-        <div className="cvs-head">
-          <div>
-            <h1 className="cvs-h1">把灵感铺开，让画面自己生长</h1>
-            <div className="cvs-sub">无限画布 · 多模态素材 · Agent 协作</div>
+        <div className="hero-stage cvs-hero-stage">
+          <div className="hero-aurora" aria-hidden="true" />
+          <div className="hero-kicker"><i />MISEVA CANVAS STUDIO</div>
+          <div className="hero-greet"><span className="hg-grad">把灵感铺开，让画面自己生长</span></div>
+
+          <div className="mode-switch">
+            <button className="ms-btn" onClick={() => { location.hash = '#/home' }}>生成</button>
+            <button className="ms-btn active"><span className="ms-dot" />画布</button>
           </div>
+          <div className="cvs-hero-sub">无限画布 · 多模态素材 · Agent 协作</div>
         </div>
 
-        {/* 顶部：仅新建画布大卡（鼠标移动触发流光） */}
+        {/* 顶部：仅新建画布大卡（保留 CanvasNewFx 鼠标移动流光动画） */}
         <div className="cvs-board">
           <div className="cvs-new" onClick={newCanvas} title="新建画布">
             <div className="cvs-dots" />
             <CanvasNewFx />
             <div className="cvs-new-inner">
               <div className="cvs-plus">＋</div>
-              <div className="cvs-new-t">新建画布</div>
+              <div className="cvs-new-copy">
+                <div className="cvs-new-t">新建画布</div>
+                <div className="cvs-new-sub">节点自由编排 · 分镜串联 · 多模态 AI 协作</div>
+              </div>
             </div>
           </div>
         </div>
