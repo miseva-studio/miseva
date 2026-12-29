@@ -288,3 +288,7 @@ body.light .aud-ace-stats b[style*="fbbf24"] { color: #d97706 !important; }
 body.light .aud-ace-stats b[style*="f87171"] { color: #dc2626 !important; }
 body.light .aud-miss-box { color: #b45309; }
 body.light .aud-miss-box code { background: rgba(var(--ac-rgb), .08); color: #334155; }
+
+.ac-audio-page .vid-detail .ac-formbox { max-width: 100%; box-sizing: border-box; overflow-x: hidden; }
+.ac-audio-page .vid-detail .ac-form-grid { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.ac-audio-page .vid-detail .ac-fld { min-width: 0; }
