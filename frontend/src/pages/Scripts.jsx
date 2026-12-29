@@ -158,6 +158,14 @@ export default function Scripts({ pid, now, query, projects, project, setProject
         <span className="ssp-subtabs-lb">第 {activeStage + 1} / 5 步 · 当前：{tabLabel[tab] || tab}</span>
       </div>
 
+      {/* 空白项目轻引导：仅在项目还没有剧本且当前不在剧本页时出现（只调原生 setTab，不改内部逻辑） */}
+      {!fs && !(studio.list || []).length && tab !== 'script' && (
+        <div className="ssp-blank-guide">
+          <span>💡 当前是空白项目，还没有剧本正文；故事档案、素材、导演台等后续步骤需要先写好第一集剧本才会解锁。</span>
+          <button type="button" className="ssp-btn ssp-btn-pri ssp-blank-btn" onClick={() => setTab('script')}>去第 1 步「剧本」写正文 →</button>
+        </div>
+      )}
+
       <div className="scr-body">
         <div className="scr-main panel">
           <ScriptsTabContent {...tabP} />

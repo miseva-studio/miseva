@@ -60,6 +60,7 @@ export default function useScriptsStudio({ pid, now, query, settings }) {
   const menuRef = useRef(null)
   const curRef = useRef(null)
   const dirtyRef = useRef({ title: '', content: '' })
+  const lastProjDataErrRef = useRef(0)
   const pidRef = useRef(pid)
   const queryTabRef = useRef('')
   const tabTouchedRef = useRef(false)
@@ -91,7 +92,9 @@ export default function useScriptsStudio({ pid, now, query, settings }) {
       }
       /* 进入短剧工作室 / 切换项目：有剧本默认看概览，无剧本默认去剧本页（上传或新建） */
       if (!tabTouchedRef.current && !queryTabRef.current) setTabState(arr.length ? 'overview' : 'script')
-    } catch (e) {}
+    } catch (e) {
+      if (pidRef.current === forPid) { try { toast('剧本列表加载失败：' + (e.message || '网络异常')) } catch (_) {} }
+    }
   }
   const loadProjectData = async () => {
     if (!pid) return
@@ -109,7 +112,15 @@ export default function useScriptsStudio({ pid, now, query, settings }) {
       setSegments(Array.isArray(sg) ? sg : [])
       setLinkMap((tr && tr.links) || {})
       setLinkConfirmedByScript((tr && tr.confirmed_scripts) || {})
-    } catch (e) {}
+      lastProjDataErrRef.current = 0
+    } catch (e) {
+      /* 本函数每 4 秒可能被轮询调用，失败提示加 60 秒节流避免刷屏 */
+      const nowMs = Date.now()
+      if (pidRef.current === forPid && nowMs - (lastProjDataErrRef.current || 0) > 60000) {
+        lastProjDataErrRef.current = nowMs
+        try { toast('分镜/素材数据加载失败，请检查网络或服务状态：' + (e.message || '')) } catch (_) {}
+      }
+    }
   }
   useEffect(() => {
     curRef.current = null
@@ -167,7 +178,10 @@ export default function useScriptsStudio({ pid, now, query, settings }) {
       if (silent) return
       setList(prev => (prev || []).map(x => x.id === c.id ? { ...x, title: t, content: ct } : x))
       if (now) now()
-    }).catch(() => {})
+    }).catch((e) => {
+      /* 草稿写回失败必须提醒用户手动保存，避免误以为已自动保存导致丢稿 */
+      try { toast('草稿自动保存失败，请点「保存」按钮手动保存：' + ((e && e.message) || '网络异常')) } catch (_) {}
+    })
   }
   const open = (s) => {
     const c = curRef.current
