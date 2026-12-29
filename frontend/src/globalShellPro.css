@@ -280,3 +280,13 @@ body.light main.main > .dp-page .dp-head .dp-head-actions .dp-btn.primary {
   background: var(--ac-grad, linear-gradient(135deg,#6c7cff,#a855f7)) !important;
   border-color: transparent !important; color: #fff !important;
 }
+
+/* ---- 7. 全站横幅阴影统一：浅色模式统一柔和浅紫灰投影（避免深色模式 0.22 黑阴影在浅底发灰，也不致过淡看不见） ---- */
+body.light .ogp-hero,
+body.light .lib-page .ogp-hero.libpro-hero,
+body.light .tc-page .ogp-hero.tcpro-hero,
+body.light main.main > .kb-page .kb-head.kb-head,
+body.light main.main > .sk-page .sk-head.sk-head,
+body.light main.main > .dp-page .dp-head.dp-head {
+  box-shadow: 0 12px 30px rgba(76, 88, 180, .13) !important;
+}
