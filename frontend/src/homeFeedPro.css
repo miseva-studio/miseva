@@ -420,3 +420,13 @@ body.light .fx-bcard.hero .fx-chip, .fx-bcard.hero .fx-chip { color: #ffffff !im
 .fx-3d-sheen { position: absolute; inset: 0; z-index: 3; background: linear-gradient(115deg, transparent 30%, rgba(255,255,255,0.32) 48%, transparent 62%); transform: translateX(-130%); transition: transform .75s ease; pointer-events: none; }
 .fx-cine-card:hover .fx-3d-sheen { transform: translateX(130%); }
 .fx-3d-kind { position: absolute; top: 8px; left: -6px; z-index: 6; font-size: 9px; font-weight: 800; color: #fff; background: linear-gradient(135deg, #6c7cff, #a855f7); padding: 2px 7px; border-radius: 5px 6px 6px 0; box-shadow: 0 4px 10px rgba(0,0,0,0.3); transform: translateZ(15px); }
+
+
+/* 浅色主题下深色电影卡内部文字与数据胶囊保持高对比白字 */
+body.light .fx-cine-card .fx-meta-pills,
+body.light .fx-cine-card .fx-meta-pills span,
+body.light .fx-cine-card .fx-meta-pills b { color: #f2f4ff !important; }
+body.light .fx-cine-card .fx-meta-pills span { background: rgba(255,255,255,0.14) !important; border-color: rgba(255,255,255,0.22) !important; }
+body.light .fx-cine-card .fx-cine-name { color: #ffffff !important; }
+body.light .fx-cine-card .fx-kind-badge,
+body.light .fx-cine-card .fx-pin-badge { color: #ffffff !important; background: rgba(108,124,255,0.85) !important; }
