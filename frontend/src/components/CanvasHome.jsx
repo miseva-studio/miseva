@@ -24,9 +24,11 @@ function SmartPop({ id, menu, setMenu, onToggle, btnClass, btnTitle, btnContent,
     const compute = () => {
       const wrap = wrapRef.current, btn = btnRef.current
       if (!wrap || !btn) return
-      const el = wrap.querySelector(':scope > .ct-menu, :scope > .am-menu')
-      if (!el) return
+      const layer = wrap.querySelector(':scope > .smart-pop-layer')
+      const el = layer ? layer.firstElementChild : null
+      if (!layer || !el) return
       const need = Math.max(el.offsetHeight, el.scrollHeight)
+      const width = el.offsetWidth || 380
       const r = btn.getBoundingClientRect()
       const vh = window.innerHeight, vw = window.innerWidth
       const gap = 8, pad = 12
@@ -49,10 +51,10 @@ function SmartPop({ id, menu, setMenu, onToggle, btnClass, btnTitle, btnContent,
         visibility: 'visible',
         zIndex: 2200,
       }
+      style.width = Math.round(width) + 'px'
       if (id === 'model') {
         style.right = Math.max(pad, Math.round(vw - r.right)) + 'px'
       } else {
-        const width = el.offsetWidth || 380
         style.left = Math.max(pad, Math.min(Math.round(r.left), Math.round(vw - width - pad))) + 'px'
       }
       setPos(prev => {
@@ -63,7 +65,8 @@ function SmartPop({ id, menu, setMenu, onToggle, btnClass, btnTitle, btnContent,
     }
     compute()
     const wrap = wrapRef.current
-    const panelEl = wrap ? wrap.querySelector(':scope > .ct-menu, :scope > .am-menu') : null
+    const layer = wrap ? wrap.querySelector(':scope > .smart-pop-layer') : null
+    const panelEl = layer ? layer.firstElementChild : null
     const ro = new ResizeObserver(compute)
     if (panelEl) ro.observe(panelEl)
     const closeOnViewportChange = () => setMenu(null)
@@ -73,10 +76,7 @@ function SmartPop({ id, menu, setMenu, onToggle, btnClass, btnTitle, btnContent,
   }, [open, menu])
 
   const panel = open
-    ? React.cloneElement(children, {
-        style: { ...(children.props.style || {}), ...(pos || { visibility: 'hidden' }) },
-        onMouseEnter: (e) => { clearLeave(); if (children.props.onMouseEnter) children.props.onMouseEnter(e) },
-      })
+    ? <div className="smart-pop-layer" style={pos || { visibility: 'hidden' }} onMouseEnter={clearLeave}>{children}</div>
     : null
 
   return (

@@ -397,3 +397,20 @@ body.light .cvs-page .cvs-composer .cvs-tools .cvs-tool.on {
   width: 290px;
   min-width: 250px;
 }
+
+/* SmartPop 统一定位层包裹弹窗：子弹窗脱离默认 absolute 偏移，由外层 fixed 层精确放置 */
+.cvs-page .smart-pop-layer {
+  border-radius: 12px;
+}
+.cvs-page .smart-pop-layer > .ct-menu,
+.cvs-page .smart-pop-layer > .sk-panel,
+.cvs-page .smart-pop-layer > .am-menu {
+  position: static !important;
+  top: auto !important;
+  bottom: auto !important;
+  left: auto !important;
+  right: auto !important;
+  width: 100% !important;
+  max-height: none !important;
+  margin: 0 !important;
+}
