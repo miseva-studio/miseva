@@ -414,3 +414,48 @@ body.light .cvs-page .cvs-composer .cvs-tools .cvs-tool.on {
   max-height: none !important;
   margin: 0 !important;
 }
+
+/* 画布首页背景层叠上下文与输入框拉高支持 */
+.cvs-page { position: relative; isolation: isolate; }
+.cvs-page .cvs-composer .cvs-input-row textarea { scrollbar-width: thin; scrollbar-color: rgba(140, 155, 190, .28) transparent; }
+.cvs-page .cvs-composer .cvs-input-row textarea::-webkit-scrollbar { width: 6px; }
+.cvs-page .cvs-composer .cvs-input-row textarea::-webkit-scrollbar-thumb { background: rgba(140, 155, 190, .26); border-radius: 99px; }
+.cvs-page .cvs-composer .cvs-input-row textarea::-webkit-scrollbar-thumb:hover { background: rgba(var(--ac-rgb), .5); }
+.cvs-page .cvs-composer { padding-bottom: 22px !important; }
+.cvs-ta-grip {
+  position: absolute; left: 50%; bottom: 3px; transform: translateX(-50%);
+  width: 84px; height: 14px; display: flex; align-items: center; justify-content: center;
+  cursor: ns-resize; z-index: 30; user-select: none; touch-action: none;
+}
+.cvs-ta-grip > span {
+  width: 42px; height: 4px; border-radius: 99px;
+  background: rgba(148, 163, 196, .28);
+  transition: width .2s ease, background .2s ease, box-shadow .2s ease;
+}
+.cvs-ta-grip:hover > span, .cvs-ta-grip:active > span {
+  width: 68px; background: rgba(var(--ac-rgb), .75);
+  box-shadow: 0 0 12px rgba(var(--ac-rgb), .45);
+}
+body.light .cvs-ta-grip > span { background: rgba(100, 116, 150, .24); }
+
+/* 背景方案预览切换条（仅 URL 带 bgpreview=1 时出现） */
+.bg-preview-bar {
+  position: fixed; right: 20px; bottom: 84px; z-index: 4000;
+  display: flex; align-items: center; gap: 6px; padding: 8px 10px;
+  border-radius: 999px; background: rgba(20, 25, 40, .86);
+  border: 1px solid rgba(255, 255, 255, .1);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, .35);
+  backdrop-filter: blur(12px);
+}
+.bg-preview-label { font-size: 12px; color: #aab4cc; padding: 0 8px 0 4px; white-space: nowrap; }
+.bg-preview-btn {
+  border: 1px solid transparent; background: rgba(255, 255, 255, .05); color: #d5dcee;
+  font-size: 12px; padding: 6px 11px; border-radius: 999px; cursor: pointer; white-space: nowrap;
+  transition: all .18s ease;
+}
+.bg-preview-btn:hover { background: rgba(255, 255, 255, .1); color: #fff; }
+.bg-preview-btn.on { background: linear-gradient(135deg, var(--ac1), var(--ac2)); color: #fff; box-shadow: 0 4px 14px rgba(var(--ac-rgb), .35); }
+body.light .bg-preview-bar { background: rgba(255, 255, 255, .92); border-color: #e3e8f2; box-shadow: 0 10px 30px rgba(30, 45, 90, .14); }
+body.light .bg-preview-label { color: #566176; }
+body.light .bg-preview-btn { background: #f2f5fb; color: #38435a; }
+body.light .bg-preview-btn.on { background: linear-gradient(135deg, var(--ac1), var(--ac2)); color: #fff; }

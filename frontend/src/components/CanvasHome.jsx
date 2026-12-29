@@ -1,6 +1,7 @@
 ﻿import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import CanvasNewFx from './CanvasNewFx.jsx'
 import SkillsPanel from './SkillsPanel.jsx'
+import AmbientBg from './AmbientBg.jsx'
 import { useAutoGrow } from '../autoGrow.js'
 import { cvOpen, cvNodes } from '../canvasStore.js'
 import '../homeShowcase.css'
@@ -121,9 +122,39 @@ export default function CanvasHome(P) {
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
   }
   const submitRename = (id) => { if (renameCanvas) renameCanvas(id, renameText); setRenaming(null) }
-  useAutoGrow(taRef, text, 15, expanded)
+  const [manualH, setManualH] = useState(null)
+  const dragRef = useRef(null)
+  useAutoGrow(taRef, text, 15, expanded && !manualH)
+  useEffect(() => () => {
+    if (dragRef.current) {
+      window.removeEventListener('mousemove', dragRef.current.move)
+      window.removeEventListener('mouseup', dragRef.current.up)
+    }
+  }, [])
+  const startGripDrag = (e) => {
+    if (!taRef.current) return
+    e.preventDefault()
+    const startY = e.clientY
+    const startH = taRef.current.getBoundingClientRect().height
+    const maxH = Math.round(window.innerHeight * 0.6)
+    const move = (ev) => {
+      const nh = Math.max(110, Math.min(maxH, Math.round(startH + ev.clientY - startY)))
+      setManualH(nh)
+    }
+    const up = () => {
+      window.removeEventListener('mousemove', move)
+      window.removeEventListener('mouseup', up)
+      dragRef.current = null
+      document.body.style.userSelect = ''
+    }
+    document.body.style.userSelect = 'none'
+    dragRef.current = { move, up }
+    window.addEventListener('mousemove', move)
+    window.addEventListener('mouseup', up)
+  }
   return (
     <div className="page cvs-page">
+      <AmbientBg />
       <div className="cvs-wrap">
         <div className="hero-stage cvs-hero-stage">
           <div className="hero-aurora" aria-hidden="true" />
@@ -170,6 +201,7 @@ export default function CanvasHome(P) {
                   </div>
                 )}
                 <textarea ref={taRef} value={text} rows={1}
+                  style={manualH ? { height: manualH + 'px', minHeight: manualH + 'px', maxHeight: manualH + 'px', overflowY: 'auto' } : undefined}
                   placeholder="输入想法、剧本或上传参考，支持 / 使用技能、@ 添加主体，和 Agent 一起创作"
                   onFocus={() => setExpanded(true)}
                   onChange={e => setText(e.target.value)}
@@ -244,6 +276,12 @@ export default function CanvasHome(P) {
                   <button className={'cvs-send ag-send ag-send-round ' + (!text.trim() && !refs.length ? 'is-off' : 'is-ready')} disabled={!text.trim() && !refs.length} onClick={send} title="发送给 Agent"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" className="ag-svg"><path d="M12 19V5"/><path d="M5.5 11.5 12 5l6.5 6.5"/></svg></button>
                 </div>
               </div>
+            {expanded && (
+              <div className="cvs-ta-grip" title="按住往下拖动拉高输入框（双击恢复随文字自动增高）"
+                onMouseDown={startGripDrag} onDoubleClick={() => setManualH(null)}>
+                <span />
+              </div>
+            )}
           </div>
         </div>
 

@@ -1,5 +1,5 @@
 import React from 'react'
-import ParticleBg from '../ParticleBg.jsx'
+import AmbientBg from '../components/AmbientBg.jsx'
 import StudioSection from '../components/StudioSection.jsx'
 import HomePromptCard from '../components/HomePromptCard.jsx'
 import HomeFeed from '../components/HomeFeed.jsx'
@@ -15,7 +15,7 @@ export default function Home({ pid, project, settings, ensureProject, now, reloa
   }
   return (
     <div className="page home2">
-      <ParticleBg />
+      <AmbientBg />
       {home.toast && <div className="toast">{home.toast}</div>}
 
       <div className="hero-stage">
