@@ -590,3 +590,8 @@ body.light .fx-cine-card .fx-kind-badge {
   background: linear-gradient(135deg, #6c7cff 0%, #9568ff 52%, #a855f7 100%) !important;
   box-shadow: 0 5px 14px rgba(108, 124, 255, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.3) !important;
 }
+
+
+/* 修正：角标绝对定位贴左上后，右侧 ⋯ 菜单强制靠右上 */
+.fx-cine-top { justify-content: flex-end !important; }
+.fx-kind-badge { padding: 7px 16px 8px 18px !important; }
