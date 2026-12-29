@@ -355,3 +355,42 @@ body.light .imgpro-page .is-select, body.light .imgpro-page select, body.light .
   border-radius: 0 0 13px 13px !important;
 }
 body.light .imgpro-page .is-main .is-footer { background: #fff !important; border-top-color: #e6ebf5 !important; }
+
+/* ================= 在线生成全 6 页统一外壳与底部间距规范（消除滚到底空一大截） ================= */
+/* 1. 外层 main 不再自行滚动，统一交给 .og-body 滚动，去掉 main/online-hub 多余底部留白 */
+main.main:has(.online-hub) {
+  display: flex !important; flex-direction: column !important;
+  overflow: hidden !important; padding: 0 !important; margin: 0 !important;
+}
+main.main:has(.online-hub) .online-hub {
+  flex: 1 1 auto !important; min-height: 0 !important; height: auto !important;
+  display: flex !important; flex-direction: column !important; margin: 0 !important; padding: 0 !important;
+}
+main.main:has(.online-hub) .online-hub > .og-tabs { flex-shrink: 0 !important; margin: 0 !important; }
+main.main:has(.online-hub) .online-hub > .og-body {
+  flex: 1 1 auto !important; min-height: 0 !important;
+  overflow-y: auto !important; overflow-x: hidden !important; margin: 0 !important; padding: 0 !important;
+}
+
+/* 2. 固定工作区型（工作流库 / 图片工坊）：高度精确占满 .og-body，下方距底栏统一 12px，内部面板撑满且外层不滚 */
+.online-hub .og-body .ogp-page.wfpro-page,
+.online-hub .og-body .imgpro-page.imgpro-page {
+  height: calc(100% - 12px) !important; min-height: 0 !important; max-height: none !important;
+  padding: 14px 20px 0 !important; margin: 0 !important;
+}
+.wfpro-page .wfpro-body, .imgpro-page .is-body { flex: 1 1 auto !important; min-height: 0 !important; }
+
+/* 3. 流式滚动型（视频 / MV / 音乐 / AI 工具）：根底部内边距统一 14px，滚到底最后卡片距底栏精确 12px */
+.online-hub .og-body .ogp-page.vspro-page,
+.online-hub .og-body .ogp-page.tpro-page,
+.online-hub .mvs-root,
+.online-hub .ams-root {
+  height: auto !important; max-height: none !important; min-height: calc(100% - 12px) !important;
+  padding: 14px 20px 14px !important; margin: 0 !important; box-sizing: border-box !important;
+}
+/* 子页最后一个元素底部外边距归零，流式页底部内边距统一 12px —— 6 页底部间距全部精确 = 12px */
+.online-hub .og-body > * > :last-child { margin-bottom: 0 !important; }
+.online-hub .og-body .ogp-page.vspro-page,
+.online-hub .og-body .ogp-page.tpro-page,
+.online-hub .mvs-root,
+.online-hub .ams-root { padding-bottom: 12px !important; }
