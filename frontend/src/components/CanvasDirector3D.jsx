@@ -863,7 +863,7 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
       const tlD = (engine && engine._tlCache && engine._tlCache.src === scRef.current.timeline) ? engine._tlCache.val : d3GetTl(scRef.current)
       if (engine) engine._tlCache = { src: scRef.current.timeline, val: tlD }
       if (tlLive.playing) {
-        const dtl = Math.min(0.1, Math.max(0.001, (now - (tlLive.lastTs || now)) / 1000))
+        const dtl = Math.min(0.5, Math.max(0.001, (now - (tlLive.lastTs || now)) / 1000))
         tlLive.t += dtl
         if (tlLive.t >= tlD.duration) tlLive.t = tlLive.t % tlD.duration
       }
@@ -1760,13 +1760,13 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
     // extra 里的 key/fill/rim 已完整给出，确保浅合并后不被 ...extra 中的部分字段覆盖缺失
     next.key = extra.key || next.key; next.fill = extra.fill || next.fill; next.rim = extra.rim || next.rim
     update(next)
-    setSel(null); setLTab('camera')
+    setSel(null); setLTab(tlInit ? 'scene' : 'camera')
     if (tlInit) {
       setMode('static')
       setTlOpen(true); setTlCamView(true); setPlaying(false); setPlayT(0); setSelMoveId(''); setSelKf(null)
       tlLiveRef.current = { playing: false, t: 0, preview: true, camPreview: true }
       setView('director')
-      setStatus('已套用「' + label + '」：场景、灯光与 12 秒预演时间轴已就绪！点底部「▶ 播放」看整场戏，点「按时间轴出分镜段」一键拆成带运镜提示词的视频镜头到画布')
+      setStatus('已套用「' + label + '」：场景、灯光与 ' + tlInit.duration + ' 秒预演时间轴已就绪！点底部「▶ 播放」看整场戏，点「按时间轴出分镜段」一键拆成带运镜提示词的视频镜头到画布')
     } else {
       setView(cameras[0].id)
       setStatus('已套用「' + label + '」：自动摆好了 ' + objects.length + ' 个对象与 ' + cameras.length + ' 个经典机位')
@@ -2013,7 +2013,7 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
     const moveTo = (clientX) => {
       const r = el.getBoundingClientRect()
       const ratio = Math.max(0, Math.min(1, (clientX - r.left) / Math.max(1, r.width)))
-      seekTo(ratio * tlData.duration)
+      seekTo(((ratio - 0.02) / 0.96 < 0 ? 0 : (ratio - 0.02) / 0.96) * tlData.duration)
     }
     moveTo(ev.clientX)
     const mm = (e2) => moveTo(e2.clientX)
@@ -2467,13 +2467,13 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
                 <div className="d3x-tl-tracks" ref={tlTrackRef} onPointerDown={startScrub}>
                   <div className="d3x-tl-ruler">
                     {Array.from({ length: Math.floor(tlData.duration) + 1 }).map((_, i) => (
-                      <span key={i} style={{ left: (i / tlData.duration * 100) + '%' }}>{i % 2 === 0 || tlData.duration <= 15 ? i + 's' : ''}</span>
+                      <span key={i} style={{ left: (2 + i / tlData.duration * 96) + '%' }}>{i % 2 === 0 || tlData.duration <= 15 ? i + 's' : ''}</span>
                     ))}
                   </div>
                   <div className="d3x-tl-lane cam-lane">
                     {tlData.camMoves.map(m => (
                       <button key={m.id} type="button" className={'d3x-tl-cblk' + (selMoveId === m.id ? ' on' : '')}
-                        style={{ left: (m.start / tlData.duration * 100) + '%', width: ((m.end - m.start) / tlData.duration * 100) + '%' }}
+                        style={{ left: (2 + m.start / tlData.duration * 96) + '%', width: ((m.end - m.start) / tlData.duration * 96) + '%' }}
                         onPointerDown={e => { e.stopPropagation(); setSelMoveId(m.id); setSelKf(null); seekTo(m.start) }}
                         title={`${(D3_MOVE_INFO[m.move] || {}).zh} · ${m.start}s ~ ${m.end}s（点击选中后可在下方修改）`}>
                         {(D3_MOVE_INFO[m.move] || {}).zh}
@@ -2485,18 +2485,19 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
                     e.stopPropagation()
                     if (!tlTrackChar) return
                     const r = e.currentTarget.getBoundingClientRect()
-                    const tSec = Math.max(0, Math.min(tlData.duration, (e.clientX - r.left) / Math.max(1, r.width) * tlData.duration))
+                    const rawRatio = (e.clientX - r.left) / Math.max(1, r.width)
+                    const tSec = Math.max(0, Math.min(tlData.duration, (rawRatio - 0.02) / 0.96 * tlData.duration))
                     recordKeyframe(+tSec.toFixed(1))
                   }}>
                     {((tlData.charTracks || {})[tlTrackCharId] || []).map(k => (
                       <button key={k.id} type="button" className={'d3x-tl-kf' + (selKf && selKf.id === k.id ? ' on' : '')}
-                        style={{ left: (k.time / tlData.duration * 100) + '%' }}
+                        style={{ left: (2 + k.time / tlData.duration * 96) + '%' }}
                         onPointerDown={e => { e.stopPropagation(); setSelKf({ oid: tlTrackCharId, id: k.id }); setSelMoveId(''); setTlCharId(tlTrackCharId); seekTo(k.time) }}
                         title={`第 ${k.time}s · ${(CHAR_ANIMS.find(a => a[0] === k.anim) || [])[1] || k.anim}（点击定位编辑）`} />
                     ))}
                     {!((tlData.charTracks || {})[tlTrackCharId] || []).length && <div className="d3x-tl-empty-tip">双击此处任意秒位置，即可给「{tlTrackChar ? tlTrackChar.name : '角色'}」记一个动作关键帧</div>}
                   </div>
-                  <div className="d3x-tl-cursor" style={{ left: (playT / tlData.duration * 100) + '%' }}><i /></div>
+                  <div className="d3x-tl-cursor" style={{ left: (2 + playT / tlData.duration * 96) + '%' }}><i /></div>
                 </div>
               </div>
 
