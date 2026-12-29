@@ -19,6 +19,17 @@ export default function HomePromptCard(P) {
   } = P
 
   const hideStudioTypes = !!P.hideStudioTypes
+  // 首页菜单：音乐生成下移一格并改为跳转「音乐工作室」，其下方新增「MV 工作室」；助手菜单保持原内嵌模式
+  const menuTypes = hideStudioTypes ? TYPES.filter(t => !t.studio) : (() => {
+    const base = TYPES.filter(t => t.key !== 'music')
+    const idx = base.findIndex(t => t.key === 'audio') + 1
+    return [
+      ...base.slice(0, idx),
+      { key: 'music_studio', label: '音乐生成', ic: '🎵', studio: true, route: 'music' },
+      { key: 'mv_studio', label: 'MV 工作室', ic: '🎞', studio: true, route: 'mv' },
+      ...base.slice(idx),
+    ]
+  })()
   const skillsP = { addCustomSkill, customSkills, insert, manageSkills, nav, saveCustom, setManageSkills, setPop, setSkillQ, shownSkills, skillQ, loadExpertSkills, skillsBusy, skillsErr }
   const amBtnRef = useRef(null)
   const amLeaveRef = useRef(null)
@@ -114,12 +125,12 @@ export default function HomePromptCard(P) {
           {menuOpen && (
             <div className="ct-menu">
               <div className="ct-title">创作类型</div>
-              {TYPES.filter(t => (hideStudioTypes ? !t.studio : true)).map(t => (
+              {menuTypes.map(t => (
                 <div key={t.key} className={'ct-item' + (t.key === type ? ' active' : '') + (t.soon ? ' disabled' : '')} onClick={() => {
                   if (t.studio) {
                     setMenuOpen(false)
                     const q = (prompt || '').trim()
-                    location.hash = '#/' + t.key + (q ? ('?prompt=' + encodeURIComponent(q)) : '')
+                    location.hash = '#/' + (t.route || t.key) + (q ? ('?prompt=' + encodeURIComponent(q)) : '')
                     return
                   }
                   pickType(t)
