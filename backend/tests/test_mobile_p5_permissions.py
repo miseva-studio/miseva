@@ -39,12 +39,18 @@ def _clean_mobile():
 
 
 def _pair(client, role, name="P5机"):
+    from app import db
     r = client.post("/api/auth/pair-code", json={"role": role})
     assert r.status_code == 200, r.text
     code = r.json()["pair_code"]
     r2 = client.post("/api/auth/pair", json={"pair_code": code, "device_name": name, "platform": "android"})
     assert r2.status_code == 200, r2.text
-    return r2.json()
+    j = r2.json()
+    # 配对码一律发放机主；权限矩阵回归按旧角色写入 DB 模拟遗留设备
+    if role and role != j.get("role"):
+        db.execute("UPDATE app_devices SET role=? WHERE id=?", (role, j["device_id"]))
+        j["role"] = role
+    return j
 
 
 def _evaluate(method, path, token=None, extra_headers=None):

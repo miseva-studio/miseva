@@ -183,7 +183,7 @@ class _AboutPageState extends ConsumerState<AboutPage> {
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text('当前 APP 版本过低，镜像要求最低版本 $minVer，请更新后使用。', style: const TextStyle(fontSize: 13.5, height: 1.5)),
         const SizedBox(height: 12),
-        FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('立即更新（前往本页下方下载）')),
+        FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('立即更新（在线更新）')),
         const SizedBox(height: 6),
         TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('暂不处理')),
       ]),
@@ -346,6 +346,7 @@ class _AboutPageState extends ConsumerState<AboutPage> {
     final app = ref.watch(appControllerProvider);
     final mode = ref.watch(themeModeProvider);
     final m = _manifest;
+    final hasUpdate = m != null && m.versionName.isNotEmpty && m.hasUpdateFor(_appVersion, _appBuild);
     final minVer = asStr(_serverCfg?['min_app_version'], '0.0.0');
     final tooLow = _appVersion != '-' && isBelowMinVersion(_appVersion, minVer);
     return Scaffold(
@@ -384,9 +385,9 @@ class _AboutPageState extends ConsumerState<AboutPage> {
                 label: Text(_checking ? '检查中…' : '检查更新'),
               ),
             ]),
-            if (m != null && m.versionName.isNotEmpty) ...[
+            if (hasUpdate) ...[
               const Divider(height: 18),
-              P4Kv('更新源版本', '${m.versionName}${m.versionCode > 0 ? ' (${m.versionCode})' : ''}'),
+              P4Kv('新版本', '${m.versionName}${m.versionCode > 0 ? ' (${m.versionCode})' : ''}'),
               if (m.releaseNotes.isNotEmpty) ...[
                 const SizedBox(height: 4),
                 SelectableText(m.releaseNotes, style: const TextStyle(fontSize: 12.5, height: 1.55)),
@@ -401,12 +402,16 @@ class _AboutPageState extends ConsumerState<AboutPage> {
               else if (m.hasApk)
                 FilledButton.icon(
                   onPressed: _downloading ? null : () => _downloadAndInstall(m),
-                  icon: const Icon(Icons.download_rounded, size: 18),
-                  label: Text(m.hasUpdateFor(_appVersion, _appBuild) ? '立即下载更新' : '重新下载安装包'),
+                  icon: const Icon(Icons.system_update_alt_rounded, size: 18),
+                  label: Text(_downloading ? '正在下载…' : '在线更新'),
                 )
               else
                 const Text('该更新源未提供 Android 安装包地址', style: TextStyle(fontSize: 12.5, color: AppColors.warn)),
-            ],
+            ] else if (m != null && m.versionName.isNotEmpty)
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Text('当前已是最新版本，无需下载或重新安装。', style: TextStyle(fontSize: 12.5, color: AppColors.ok)),
+              ),
             if (_downloading) ...[
               const SizedBox(height: 12),
               LinearProgressIndicator(value: _total > 0 ? _progress : null, minHeight: 8),

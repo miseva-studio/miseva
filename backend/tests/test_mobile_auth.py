@@ -39,10 +39,16 @@ def _code(client, role="operator"):
 
 
 def _pair(client, role="operator", name="测试机", platform="android"):
+    from app import db
     c = _code(client, role)
     r = client.post("/api/auth/pair", json={"pair_code": c["pair_code"], "device_name": name, "platform": platform})
     assert r.status_code == 200, r.text
-    return r.json(), c
+    j = r.json()
+    # 产品约定：配对码一律发放机主；权限矩阵回归需要旧角色时直接写入 DB 模拟遗留设备
+    if role and role != j.get("role"):
+        db.execute("UPDATE app_devices SET role=? WHERE id=?", (role, j["device_id"]))
+        j["role"] = role
+    return j, c
 
 
 def test_pair_code_first_owner_and_pair(client):
@@ -67,9 +73,9 @@ def test_pair_code_first_owner_and_pair(client):
     # me
     me = client.get("/api/auth/me", headers=_hdr(d["device_token"]))
     assert me.status_code == 200 and me.json()["role"] == "owner"
-    # 第二个配对码按请求角色
+    # 第二个配对码同样强制为机主（不再区分其他角色）
     c2 = _code(client, "viewer")
-    assert c2["role"] == "viewer"
+    assert c2["role"] == "owner"
 
 
 def test_short_code_pair_and_attempt_lock(client):
@@ -88,7 +94,7 @@ def test_short_code_pair_and_attempt_lock(client):
     c2 = _code(client, "viewer")
     sc = c2["short_code"]
     r3 = client.post("/api/auth/pair", json={"short_code": " " + sc.lower()[:4] + " " + sc.lower()[4:], "device_name": "短码机", "platform": "android"})
-    assert r3.status_code == 200 and r3.json()["role"] == "viewer"
+    assert r3.status_code == 200 and r3.json()["role"] == "owner"
 
 
 def test_expired_pair_code_rejected(client):

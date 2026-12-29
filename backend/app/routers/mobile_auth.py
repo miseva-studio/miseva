@@ -595,16 +595,8 @@ async def pair_code(request: Request):
     if not _rate_ok("paircode", ip, 10):
         raise HTTPException(429, "生成配对码过于频繁，请稍后再试")
     b = await _json_body(request)
-    role = str(b.get("role") or "operator").strip().lower()
-    if role not in ROLES:
-        role = "operator"
-    try:
-        owners = int((db.one("SELECT COUNT(*) n FROM app_devices WHERE role='owner' AND revoked_at=0") or {}).get("n") or 0)
-    except Exception:
-        owners = 0
-    if owners <= 0:
-        # 首个配对码强制为机主
-        role = "owner"
+    # 只保留机主角色：所有配对码一律为机主（不再区分操作员/查看者）
+    role = "owner"
     code = secrets.token_urlsafe(32)
     short = "".join(secrets.choice(SHORT_ALPHABET) for _ in range(8))
     now = db.now()

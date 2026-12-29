@@ -2,13 +2,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import qrcode from 'qrcode-generator'
 import { toast, uiConfirm } from '../ui.js'
 
-/* 设置 · 手机连接：生成配对二维码 / 短码（300 秒一次性）、查看并管理已连接设备 */
-const ROLES = [
-  ['owner', '机主', '全部权限；系统重启 / 恢复备份等高危操作需二次确认'],
-  ['operator', '操作员', '可对话、改剧本、提交生成、审片；不能改设置 / 服务商 / 运维'],
-  ['viewer', '查看者', '仅浏览与审片批注、星标，不能提交生成或修改内容'],
-]
-const ROLE_LABEL = { owner: '机主', operator: '操作员', viewer: '查看者', web: '桌面网页' }
+/* 设置 · 手机连接：生成配对二维码 / 短码（300 秒一次性）、查看并管理已连接设备
+ * 角色只保留机主：所有配对设备一律为机主，不再区分操作员/查看者。 */
+const ROLE_LABEL = { owner: '机主', operator: '机主', viewer: '机主', web: '桌面网页' }
+const ROLE_TEXT = '机主'
 const PLATFORM_LABEL = { android: 'Android', ios: 'iOS', web: '网页' }
 
 const fmtTime = (sec) => {
@@ -43,7 +40,6 @@ export default function MobilePairPanel() {
   const [needLogin, setNeedLogin] = useState(false)
   const [loginPwd, setLoginPwd] = useState('')
   const [devices, setDevices] = useState([])
-  const [role, setRole] = useState('operator')
   const [codeInfo, setCodeInfo] = useState(null)
   const [remain, setRemain] = useState(0)
   const [paired, setPaired] = useState(false)
@@ -137,7 +133,7 @@ export default function MobilePairPanel() {
     setPaired(false)
     setPairedName('')
     try {
-      const j = await rawFetch('/api/auth/pair-code', { method: 'POST', body: JSON.stringify({ role }) })
+      const j = await rawFetch('/api/auth/pair-code', { method: 'POST', body: JSON.stringify({ role: 'owner' }) })
       const origin = window.location.origin
       const uri = `miseva://pair?u=${encodeURIComponent(origin)}&c=${encodeURIComponent(j.pair_code)}&n=${encodeURIComponent(j.instance_name || instName || '觅映')}`
       setCodeInfo({ ...j, uri, expiresAt: Date.now() + (Number(j.expires_in) || 300) * 1000 })
@@ -176,7 +172,7 @@ export default function MobilePairPanel() {
     try {
       await rawFetch(`/api/auth/devices/${encodeURIComponent(editing.id)}`, {
         method: 'PATCH',
-        body: JSON.stringify({ name: editing.name, role: editing.role }),
+        body: JSON.stringify({ name: editing.name }),
       })
       toast('已保存')
       setEditing(null)
@@ -226,10 +222,6 @@ export default function MobilePairPanel() {
         .mp-chip{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:999px;font-size:12px;border:1px solid rgba(110,160,255,.25);background:rgba(40,70,130,.25);color:#bfe0ff}
         .mp-chip.ok{border-color:rgba(60,220,170,.35);background:rgba(30,110,90,.25);color:#9af5d6}
         .mp-chip.warn{border-color:rgba(255,190,80,.35);background:rgba(120,80,20,.25);color:#ffd699}
-        .mp-roles{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
-        .mp-role{cursor:pointer;padding:8px 12px;border-radius:10px;border:1px solid rgba(110,160,255,.2);background:rgba(20,28,44,.8);color:#c7d6f2;font-size:13px}
-        .mp-role.on{border-color:#4aa8ff;background:rgba(40,100,190,.35);color:#fff}
-        .mp-role small{display:block;font-size:11px;color:#8fa3c8;margin-top:2px;max-width:220px;white-space:normal}
         .mp-btn{cursor:pointer;border:none;border-radius:10px;padding:9px 16px;font-size:13px;background:#2f6bff;color:#fff;transition:.15s}
         .mp-btn:hover{background:#3d78ff}
         .mp-btn:disabled{opacity:.5;cursor:not-allowed}
@@ -275,14 +267,7 @@ export default function MobilePairPanel() {
           </div>
         ) : (
           <>
-            <div className="mp-hint" style={{ marginTop: 12 }}>权限角色（库里还没有机主设备时首个配对码强制为机主）：</div>
-            <div className="mp-roles">
-              {ROLES.map(([v, lb, desc]) => (
-                <div key={v} className={'mp-role' + (role === v ? ' on' : '')} onClick={() => setRole(v)}>
-                  {lb}<small>{desc}</small>
-                </div>
-              ))}
-            </div>
+            <div className="mp-hint" style={{ marginTop: 12 }}>角色：机主（扫码配对后自动获得全部权限，不再区分操作员/查看者）。</div>
             <div className="mp-row" style={{ marginTop: 12 }}>
               <button className="mp-btn" disabled={!!busy} onClick={generate}>{codeInfo ? '重新生成配对码' : '生成配对二维码'}</button>
               {paired ? <span className="mp-chip ok">已连接：{pairedName}</span> : null}
@@ -300,7 +285,7 @@ export default function MobilePairPanel() {
                       <div className="mp-hint">手机扫码，或手动输入短码：</div>
                       <div className="mp-short">{shortFmt}</div>
                       <div className="mp-bar"><i style={{ width: progress + '%' }} /></div>
-                      <div className="mp-hint">剩余 {remain} 秒 · 一次有效 · 角色：{ROLE_LABEL[codeInfo.role] || codeInfo.role}</div>
+                      <div className="mp-hint">剩余 {remain} 秒 · 一次有效 · 角色：{ROLE_TEXT}</div>
                     </>
                   )}
                   <div className="mp-hint" style={{ wordBreak: 'break-all', opacity: .7 }}>{codeInfo.uri}</div>
@@ -353,11 +338,6 @@ export default function MobilePairPanel() {
               {editing && editing.id === d.id ? (
                 <>
                   <input className="mp-input" value={editing.name} onChange={e => setEditing(s => ({ ...s, name: e.target.value }))} placeholder="设备备注" />
-                  <select className="mp-input" value={editing.role} onChange={e => setEditing(s => ({ ...s, role: e.target.value }))}>
-                    <option value="owner">机主</option>
-                    <option value="operator">操作员</option>
-                    <option value="viewer">查看者</option>
-                  </select>
                   <span className="ops">
                     <button className="mp-btn sm" disabled={!!busy} onClick={saveEdit}>保存</button>
                     <button className="mp-btn ghost sm" onClick={() => setEditing(null)}>取消</button>
@@ -368,12 +348,12 @@ export default function MobilePairPanel() {
                   <div>
                     <div className="nm">{d.name || '未命名设备'} {d.is_current ? <span className="mp-chip" style={{ marginLeft: 6 }}>当前</span> : null}</div>
                     <div className="sub">
-                      {ROLE_LABEL[d.role] || d.role} · {PLATFORM_LABEL[d.platform] || d.platform || '—'} · 最近活跃 {fmtTime(d.last_seen_at)}
+                      {ROLE_LABEL[d.role] || '机主'} · {PLATFORM_LABEL[d.platform] || d.platform || '—'} · 最近活跃 {fmtTime(d.last_seen_at)}
                       {d.last_ip ? ` · ${d.last_ip}` : ''}
                     </div>
                   </div>
                   <span className="ops">
-                    <button className="mp-btn ghost sm" onClick={() => setEditing({ id: d.id, name: d.name || '', role: d.role || 'operator' })}>改备注/角色</button>
+                    <button className="mp-btn ghost sm" onClick={() => setEditing({ id: d.id, name: d.name || '' })}>改备注</button>
                     <button className="mp-btn danger sm" disabled={!!busy} onClick={() => revoke(d)}>解除绑定</button>
                   </span>
                 </>
@@ -384,7 +364,7 @@ export default function MobilePairPanel() {
             <div className="mp-dev rev" key={d.id}>
               <div>
                 <div className="nm">{d.name || '未命名设备'}</div>
-                <div className="sub">已解绑 · {ROLE_LABEL[d.role] || d.role} · {PLATFORM_LABEL[d.platform] || d.platform || '—'}</div>
+                <div className="sub">已解绑 · {ROLE_LABEL[d.role] || '机主'} · {PLATFORM_LABEL[d.platform] || d.platform || '—'}</div>
               </div>
             </div>
           ))}
