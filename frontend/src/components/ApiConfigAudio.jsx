@@ -21,7 +21,6 @@ export default function ApiConfigAudio(P) {
   const [aceRoot, setAceRoot] = useState('')
   const [aceBusy, setAceBusy] = useState(false)
   const [aceTask, setAceTask] = useState(null)
-  const [openWf, setOpenWf] = useState('')
   const [viewWf, setViewWf] = useState('')
   const timerRef = useRef(null)
 
@@ -446,61 +445,6 @@ export default function ApiConfigAudio(P) {
         </section>
       </div>
 
-      {/* 5. 全部音频工作流总览（可点击展开缺失明细） */}
-      <div className="ac-section" style={{ marginTop: 14 }}>
-        <div className="ac-default">
-          <div>
-            <div className="hint">音频工作流总览</div>
-            <div className="ac-def-name">可运行 {okCount} / {aWfs.length} 套 · 点击工作流行查看缺失明细</div>
-          </div>
-          <button className="btn primary" onClick={() => { location.hash = '#/workflows?use=audio' }}>打开工作流库 →</button>
-        </div>
-        <table className="ac-table" style={{ marginTop: 12 }}>
-          <thead><tr><th>工作流</th><th style={{ width: 110 }}>类别</th><th style={{ width: 150 }}>状态</th><th style={{ width: 210 }}>说明 / 时长</th></tr></thead>
-          <tbody>
-            {aWfs.map(w => {
-              const open = openWf === w.id
-              const missN = (w.missingNodes || []).length
-              const missM = (w.missingModels || []).length
-              return (
-                <React.Fragment key={w.id}>
-                  <tr className="aud-wf-row" onClick={() => setOpenWf(open ? '' : w.id)}>
-                    <td><b>{w.name}</b></td>
-                    <td><span className={'ac-tag' + (kindLabel(w) === '配音克隆' ? ' local' : '')}>{kindLabel(w)}</span></td>
-                    <td><span className={'ac-status ' + (w.runnable ? 'ok' : 'warn')}>{w.runnable ? '● 就绪' : `⚠ 缺 ${missN + missM || '依赖'} 项`}</span></td>
-                    <td className="hint">
-                      {w.durationMin ? `${w.durationMin}~${w.durationMax}s · ` : ''}{w.nodeCount ? `${w.nodeCount} 节点` : (w.missingModels?.length ? `缺模型 ${w.missingModels.length}` : '查看明细')}
-                      {!w.runnable && <span style={{ marginLeft: 6, opacity: .75 }}>{open ? '▴' : '▾'}</span>}
-                    </td>
-                  </tr>
-                  {open && (
-                    <tr>
-                      <td colSpan={4}>
-                        <div className="aud-miss-box">
-                          {w.runnable ? (
-                            <span>✔ 该工作流节点与模型依赖完整，可直接运行。{w.description || w.desc || ''}</span>
-                          ) : (
-                            <>
-                              <div>缺失明细（补齐后刷新本页即变为「就绪」）：</div>
-                              {(w.missingModels || []).length > 0 && (
-                                <div style={{ marginTop: 4 }}>缺失模型文件（{missM}）：<br />{(w.missingModels || []).map(m => <code key={m}>{m}</code>)}</div>
-                              )}
-                              {(w.missingNodes || []).length > 0 && (
-                                <div style={{ marginTop: 4 }}>缺失自定义节点（{missN}）：<br />{(w.missingNodes || []).map(n => <code key={n}>{n}</code>)}</div>
-                              )}
-                              {!(w.missingModels || []).length && !(w.missingNodes || []).length && <div>请在「工作流库」中打开该工作流执行一次自检，或检查 ComfyUI 节点服务是否正常。</div>}
-                            </>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  )}
-                </React.Fragment>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
-    </div>
+</div>
   )
 }
