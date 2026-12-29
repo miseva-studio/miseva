@@ -269,3 +269,78 @@ body.light .tpro-go { color: #5b4bd6 !important; border-top-color: #e8ecfa; }
 body.light .tpro-card { background: #ffffff; }
 body.light .vspro-search { background: transparent !important; border: none !important; box-shadow: none !important; color: #1d2338 !important; }
 body.light .imgpro-page .is-select, body.light .imgpro-page select, body.light .imgpro-page input { background: #f8faff; color: #1d2338; border-color: #dbe2f5; }
+
+/* ================= 统一 6 个在线生成页面 Hero 为 84px 紧凑窄横幅 ================= */
+.online-hub .og-body .ogp-hero.ogp-hero {
+  height: 84px !important; min-height: 84px !important; max-height: 84px !important;
+  padding: 0 18px !important; border-radius: 16px !important; margin-bottom: 12px !important;
+  display: flex !important; flex-direction: row !important; align-items: center !important; justify-content: space-between !important;
+  gap: 16px !important; flex-shrink: 0 !important; flex-wrap: nowrap !important;
+}
+/* 左侧 46px 渐变图标方块（与音乐工作室图标风格一致，随全站主题换色） */
+.ogp-hero.wfpro-hero::before, .ogp-hero.imgpro-hero::before, .ogp-hero.vspro-hero::before, .ogp-hero.tpro-hero::before {
+  content: '🧬'; width: 46px; height: 46px; border-radius: 13px; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center; font-size: 23px;
+  background: var(--ogp-grad); color: #fff; box-shadow: 0 6px 16px rgba(0,0,0,.22);
+}
+.ogp-hero.imgpro-hero::before { content: '🖼'; }
+.ogp-hero.vspro-hero::before { content: '🎬'; }
+.ogp-hero.tpro-hero::before { content: '🧰'; }
+
+.ogp-hero .ogp-eyebrow, .ogp-hero .ogp-pills { display: none !important; }
+.ogp-hero .ogp-hero-left { display: flex !important; flex-direction: column !important; justify-content: center !important; min-width: 0; flex: 1; }
+.ogp-hero .ogp-title-lg { font-size: 20px !important; line-height: 1.25 !important; margin: 0 0 5px !important; font-weight: 800 !important; }
+.ogp-hero .ogp-sub { font-size: 12.5px !important; line-height: 1.4 !important; margin: 0 !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: none; }
+
+.ogp-hero .ogp-hero-right { flex-direction: row !important; align-items: center !important; justify-content: flex-end !important; gap: 10px !important; flex-shrink: 0; }
+.ogp-hero .ogp-stat-group { display: flex; flex-direction: row; gap: 8px; }
+.ogp-hero .ogp-stat { min-width: 0 !important; padding: 5px 12px !important; border-radius: 999px !important; display: flex !important; flex-direction: row !important; align-items: baseline !important; gap: 6px; }
+.ogp-hero .ogp-stat b { font-size: 15px !important; line-height: 1 !important; }
+.ogp-hero .ogp-stat span { font-size: 11px !important; margin: 0 !important; line-height: 1 !important; }
+.ogp-hero .ogp-ready-btn { height: 34px !important; border-radius: 999px !important; white-space: nowrap; }
+/* 图片工坊右侧模型徽章紧凑化 */
+.ogp-hero .imgpro-model-badge-wrap { gap: 8px !important; }
+.ogp-hero .imgpro-cur-label { display: none !important; }
+.ogp-hero .imgpro-cur-model { font-size: 12.5px !important; max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* AI 工具搜索框紧凑胶囊 */
+.ogp-hero .tpro-search-box { height: 36px !important; min-height: 36px !important; width: 290px !important; padding: 0 12px !important; border-radius: 999px !important; }
+
+/* ---- MV 工作室 Hero 同步 84px 窄横幅 ---- */
+.online-hub .mvs-hero {
+  height: 84px !important; min-height: 84px !important; max-height: 84px !important;
+  padding: 0 18px !important; border-radius: 16px !important; margin-bottom: 12px !important;
+}
+.mvs-hero .mvs-hero-row { height: 100%; display: flex !important; flex-direction: row !important; align-items: center !important; justify-content: space-between !important; gap: 16px !important; flex-wrap: nowrap !important; }
+.mvs-hero .mvs-hero-row > div:first-child { display: flex !important; flex-direction: column !important; justify-content: center !important; min-width: 0 !important; position: relative; padding-left: 62px !important; }
+.mvs-hero .mvs-hero-row > div:first-child::before {
+  content: '♪'; position: absolute; left: 0; top: 50%; transform: translateY(-50%);
+  width: 46px; height: 46px; border-radius: 13px; display: flex; align-items: center; justify-content: center;
+  font-size: 24px; color: #fff; background: var(--mvs-grad, linear-gradient(135deg,#7c6bff,#48d7f7)); box-shadow: 0 6px 16px rgba(0,0,0,.22);
+}
+.mvs-hero .mvs-eyebrow, .mvs-hero .mvs-feature-pills { display: none !important; }
+.mvs-hero h1 { font-size: 20px !important; line-height: 1.25 !important; margin: 0 0 5px !important; }
+.mvs-hero .mvs-hero-sub { margin: 0 !important; font-size: 12.5px !important; line-height: 1.4 !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: none !important; }
+.mvs-hero .mvs-hero-right { flex-direction: row !important; align-items: center !important; gap: 14px !important; flex-wrap: nowrap !important; flex-shrink: 0; }
+.mvs-hero .mvs-ring-wrap { display: flex !important; flex-direction: row !important; align-items: center !important; gap: 10px !important; }
+.mvs-hero .mvs-ring { display: none !important; }
+.mvs-hero .mvs-hero-stats { flex-direction: row !important; gap: 10px !important; font-size: 11.5px !important; white-space: nowrap; }
+.mvs-hero .mvs-hero-right > div:last-child { flex-direction: row !important; align-items: center !important; gap: 10px !important; }
+.mvs-hero .mvs-btn-lg { height: 34px !important; padding: 0 14px !important; font-size: 12.5px !important; border-radius: 999px !important; white-space: nowrap; }
+.mvs-hero .mvs-hero-right .mvs-hint { display: none !important; }
+
+/* ---- 音乐工作室 Hero 统一精确 84px ---- */
+.online-hub .ams-topbar {
+  height: 84px !important; min-height: 84px !important; max-height: 84px !important;
+  padding: 0 18px !important; border-radius: 16px !important; margin-bottom: 12px !important;
+}
+
+/* ================= 工作流库：Hero 变窄后下方区域撑满到底，不镂空 ================= */
+.online-hub .og-body .ogp-page.wfpro-page {
+  height: calc(100vh - 175px) !important; min-height: 560px !important; max-height: calc(100vh - 175px) !important;
+  padding: 14px 20px 0 !important; margin: 0 !important; overflow: hidden !important; box-sizing: border-box;
+}
+.wfpro-page .wfpro-body { flex: 1 1 auto !important; min-height: 0 !important; height: auto !important; align-items: stretch !important; }
+.wfpro-page .wfpro-left, .wfpro-page .wfpro-right { height: 100%; min-height: 0; }
+.wfpro-page .wfpro-left > .wf-list-panel, .wfpro-page .wfpro-right > .wf-run-panel {
+  height: 100% !important; flex: 1 1 auto !important; overflow-y: auto !important; box-sizing: border-box;
+}
