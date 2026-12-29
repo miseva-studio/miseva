@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js'
 import '../director3dEasy.css'
+import { D3_MOVE_INFO, D3_MOVE_KEYS, D3_CHAR_ANIM_MAP, d3GetTl, d3EvalCharPose, d3ComputeMovePose, d3DescribeSegmentActions } from '../director3dTimeline.js'
 
 export const D3_ENV_PRESETS = {
   studio: { label: '影棚', bg: '#171717', ground: '#242424', key: '#ffffff', keyI: 3.4, keyAz: -34, keyEl: 51, fill: '#ffffff', fillI: 2.1, rim: '#ffffff', rimI: 1.1 },
@@ -26,18 +27,22 @@ export function defaultD3Scene() {
 }
 
 const PROP_MODELS = [
-  ['box', '立方体'], ['sphere', '球体'], ['pillar', '圆柱'],
-  ['tree', '树'], ['rock', '岩石'],
-  ['table', '桌子'], ['chair', '椅子'], ['sofa', '沙发'], ['bed', '床'], ['door', '门'],
-  ['car', '汽车'], ['lamp', '路灯'], ['building', '建筑'], ['fence', '围墙'],
+  ['teaTable', '中式茶桌'], ['armchairCn', '太师椅'], ['cabinetCn', '中式立柜'], ['lantern', '古风灯笼'], ['bench', '长条凳'], ['pot', '青花瓷罐'],
+  ['table', '实木桌'], ['chair', '木椅'], ['sofa', '布艺沙发'], ['bed', '雕花床'], ['bookshelf', '木书架'], ['door', '古堡大门'],
+  ['tree', '松树'], ['rock', '天然岩石'], ['deadTree', '倒木树干'], ['statue', '石刻雕像'], ['pillar', '石材圆柱'],
+  ['car', '轿跑汽车'], ['lamp', '街道路灯'], ['building', '城市楼宇'], ['fence', '青石砖围墙'], ['chainFence', '铁网围栏'], ['gate', '铁艺大门'],
+  ['box', '实木箱'], ['barrel', '橡木酒桶'], ['barrier', '混凝土路障'], ['sphere', '球体占位'],
 ]
 const PROP_GROUPS = [
-  ['基础', ['box', 'sphere', 'pillar']],
-  ['自然', ['tree', 'rock']],
-  ['家具', ['table', 'chair', 'sofa', 'bed', 'door']],
-  ['城市', ['car', 'lamp', 'building', 'fence']],
+  ['古风中式', ['teaTable', 'armchairCn', 'cabinetCn', 'lantern', 'bench', 'pot']],
+  ['家具室内', ['table', 'chair', 'sofa', 'bed', 'bookshelf', 'door']],
+  ['自然园林', ['tree', 'rock', 'deadTree', 'statue', 'pillar']],
+  ['城市街景', ['car', 'lamp', 'building', 'fence', 'chainFence', 'gate']],
+  ['箱桶杂物', ['box', 'barrel', 'barrier', 'sphere']],
 ]
-const CHAR_ANIMS = [['idle', '站立'], ['walk', '行走'], ['run', '奔跑'], ['wave', '挥手'], ['arms', '举手'], ['sit', '坐下']]
+const PROP_GLB_MAP = {}
+PROP_MODELS.forEach(([k]) => { if (k !== 'sphere') PROP_GLB_MAP[k] = { url: '/models/props/' + k + '.glb', thumb: '/models/props/thumb_' + k + '.jpg' } })
+const CHAR_ANIMS = [['idle', '站立'], ['walk', '行走'], ['run', '奔跑'], ['punch', '出拳'], ['kick', '踢腿'], ['fly', '飞行'], ['jump', '跃起'], ['wave', '挥手'], ['arms', '举手'], ['sit', '坐下']]
 
 /* ---------------- CC0 真人带骨骼角色库（MakeHuman 163 骨骼、真实五官皮肤与服装，面朝 +Z、米单位） ---------------- */
 const HUMAN_MODEL_PRESETS = [
@@ -66,7 +71,7 @@ function createHumanRig(root, oid) {
     const b = byName[n]
     restList.push([b, b.quaternion.clone(), b.position.clone()])
   })
-  return { byName, restList, rootBone: byName.root || null, seed: hashSeed(oid) }
+  return { byName, restList, rootBone: byName.root || null, innerRoot: root || null, baseInnerY: Number((root && root.position) ? root.position.y : 0) || 0, seed: hashSeed(oid) }
 }
 
 function rotHumanWorld(b, wx, wy, wz, deg) {
@@ -85,6 +90,7 @@ function animateHumanRig(rig, anim, t) {
     b.quaternion.copy(q)
     b.position.copy(p)
   }
+  if (rig.innerRoot) rig.innerRoot.position.y = rig.baseInnerY
   const bn = rig.byName
   const rootB = rig.rootBone
   const tt = t + (rig.seed || 0)
@@ -148,6 +154,53 @@ function animateHumanRig(rig, anim, t) {
     R('lowerarm01L', 1, 0, 0, -22)
     R('lowerarm01R', 1, 0, 0, -22)
     R('head', 0, 1, 0, Math.sin(tt * 0.8) * 4)
+  } else if (anim === 'punch') {
+    const w = t * 6.8 + (rig.seed || 0)
+    const pl = Math.max(0, Math.sin(w)), pr = Math.max(0, -Math.sin(w))
+    R('spine01', 1, 0, 0, 6)
+    R('spine02', 0, 1, 0, pl * 16 - pr * 16)
+    R('upperarm01L', 1, 0, 0, -(32 + pl * 56))
+    R('lowerarm01L', 1, 0, 0, -(92 - pl * 86))
+    R('upperarm01R', 1, 0, 0, -(32 + pr * 56))
+    R('lowerarm01R', 1, 0, 0, -(92 - pr * 86))
+    R('upperleg01L', 1, 0, 0, -14); R('upperleg01R', 1, 0, 0, 8)
+    R('head', 1, 0, 0, -4)
+  } else if (anim === 'kick') {
+    const w = t * 5.2 + (rig.seed || 0)
+    const k = Math.max(0, Math.sin(w))
+    R('spine01', 1, 0, 0, -6 - k * 9)
+    R('spine02', 0, 1, 0, -k * 16)
+    R('upperleg01R', 1, 0, 0, -(12 + k * 104))
+    R('lowerleg01R', 1, 0, 0, (1 - k) * 62)
+    R('upperleg01L', 1, 0, 0, -6)
+    R('upperarm01L', 0, 0, 1, 50 + k * 14)
+    R('upperarm01R', 1, 0, 0, -28 - k * 32)
+    R('lowerarm01R', 1, 0, 0, -52)
+    R('head', 1, 0, 0, 8)
+  } else if (anim === 'fly') {
+    if (rig.innerRoot) rig.innerRoot.position.y = rig.baseInnerY + 0.78 + Math.sin(tt * 1.7) * 0.11
+    R('root', 1, 0, 0, 22)
+    R('spine01', 1, 0, 0, 7)
+    R('head', 1, 0, 0, -25)
+    R('upperleg01L', 1, 0, 0, 16)
+    R('upperleg01R', 1, 0, 0, 24)
+    R('lowerleg01L', 1, 0, 0, 24)
+    R('lowerleg01R', 1, 0, 0, 32)
+    R('upperarm01R', 1, 0, 0, -72)
+    R('lowerarm01R', 1, 0, 0, -8)
+    R('upperarm01L', 0, 0, 1, 38)
+    R('upperarm01L', 1, 0, 0, 20)
+  } else if (anim === 'jump') {
+    const ph = ((t * 1.25 + (rig.seed || 0)) % 1 + 1) % 1
+    const air = Math.sin(ph * Math.PI)
+    if (rig.innerRoot) rig.innerRoot.position.y = rig.baseInnerY + air * 0.9
+    R('upperleg01L', 1, 0, 0, -22 - air * 36)
+    R('upperleg01R', 1, 0, 0, -22 - air * 36)
+    R('lowerleg01L', 1, 0, 0, 18 + air * 68)
+    R('lowerleg01R', 1, 0, 0, 18 + air * 68)
+    R('upperarm01L', 0, 0, 1, 40 + air * 82)
+    R('upperarm01R', 0, 0, 1, -(40 + air * 82))
+    R('spine01', 1, 0, 0, -air * 8)
   }
 }
 const SCENE_TEMPLATES = [['portrait', '影棚人像'], ['rain', '雨夜街头'], ['forest', '森林空地'], ['interior', '室内对话']]
@@ -391,9 +444,9 @@ function d3AnalyzeShot(sc, cam, aspect, extraPrompt) {
     if (angDeg >= 118) { faceZh = '半背对镜头'; faceEn = 'seen in back three-quarter view, turned away from camera' }
     else if (angDeg >= 70) { faceZh = `侧脸朝画面${sideWord}`; faceEn = `profile view, facing toward the ${sideEn} of the frame` }
     else if (angDeg >= 24) { faceZh = `身体微侧，看向画面${sideWord}方`; faceEn = `three-quarter view, gazing toward the ${sideEn}` }
-    const animMap = { idle: '站立', walk: '行走中', run: '奔跑中', wave: '抬手动作', arms: '双臂举起', sit: '坐姿' }
-    const actZh = o.kind === 'model' ? (o.anim || '自然状态') : (animMap[o.anim || 'idle'] || '站立')
-    const actEn = o.kind === 'model' ? '' : ({ idle: 'standing naturally', walk: 'walking naturally', run: 'running dynamically', wave: 'raising one hand', arms: 'both arms raised', sit: 'sitting down' }[o.anim || 'idle'] || 'standing naturally')
+    const ai = D3_CHAR_ANIM_MAP[o.anim || 'idle'] || D3_CHAR_ANIM_MAP.idle
+    const actZh = o.kind === 'model' ? (o.anim || '自然状态') : (o.anim === 'walk' ? '行走中' : o.anim === 'run' ? '奔跑中' : ai.zh)
+    const actEn = o.kind === 'model' ? '' : ai.en
     const depthZh = sortedVis.length > 1 ? (it.dist === sortedVis[0].dist ? '（相对靠后）' : it.dist === sortedVis[sortedVis.length - 1].dist ? '（相对靠前/前景）' : '') : ''
     const labelName = o.kind === 'billboard' ? '人物参考立牌' : '人物'
     charDescZh.push(`${o.name || labelName}${depthZh}位于${pzZh}，${faceZh}，${actZh}`)
@@ -489,6 +542,7 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
   const engineRef = useRef(null)
   const fileRef = useRef(null)
   const modelFileRef = useRef(null)
+  const tlLiveRef = useRef({ playing: false, t: 0, preview: false, camPreview: false })
   const animCb = useRef(null)
   animCb.current = (oid, names) => { setGlbAnims(m => { const old = m[oid]; if (old && old.length === names.length && old.join('|') === names.join('|')) return m; return { ...m, [oid]: names } }) }
   viewRef.current = view; modeRef.current = mode; selRef.current = sel; splitRef.current = split
@@ -671,6 +725,28 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
         g.userData.oSig = oSig
         return g
       }
+      if (o.kind === 'prop' && PROP_GLB_MAP[o.model]) {
+        const g = new THREE.Group()
+        g.position.set(Number(p0[0]) || 0, Number(p0[1]) || 0, Number(p0[2]) || 0)
+        g.rotation.y = rotY0; g.scale.set(k0, k0, k0); g.userData.oid = o.id; g.userData.oSig = oSig
+        const ph = makeProp(o.model, o.color)
+        ph.traverse(x => { x.userData.oid = o.id; if (x.isMesh) { x.castShadow = true; x.receiveShadow = true } })
+        g.add(ph)
+        const oid = o.id, mdl = o.model
+        loadGltf(PROP_GLB_MAP[mdl].url).then(gltf => {
+          if (!objGroup.children.includes(g)) return
+          ph.traverse(x => { if (x.isMesh && x.geometry) x.geometry.dispose() })
+          if (ph.parent === g) g.remove(ph)
+          const inst = gltf.scene.clone(true)
+          inst.traverse(x => {
+            x.userData.oid = oid; x.userData.keepGeo = true
+            if (x.isMesh) { x.castShadow = true; x.receiveShadow = true; x.frustumCulled = false }
+          })
+          g.add(inst)
+          if (outline && selRef.current && selRef.current.kind === 'object' && selRef.current.id === oid) setOutline(oid)
+        }).catch(() => {})
+        return g
+      }
       const g = o.kind === 'character' ? makeCharacter(o.color) : (o.kind === 'prop' ? makeProp(o.model, o.color) : makeBillboard(o))
       g.position.set(Number(p0[0]) || 0, Number(p0[1]) || 0, Number(p0[2]) || 0)
       g.rotation.y = rotY0
@@ -783,28 +859,61 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
       const dtF = Math.min(0.05, Math.max(0.001, (now - prevT) / 1000))
       for (let mi = 0; mi < mixers.length; mi++) { try { mixers[mi].mixer.update(dtF) } catch (e) {} }
       const so = scRef.current.objects || []
+      const tlLive = tlLiveRef.current
+      const tlD = (engine && engine._tlCache && engine._tlCache.src === scRef.current.timeline) ? engine._tlCache.val : d3GetTl(scRef.current)
+      if (engine) engine._tlCache = { src: scRef.current.timeline, val: tlD }
+      if (tlLive.playing) {
+        const dtl = Math.min(0.1, Math.max(0.001, (now - (tlLive.lastTs || now)) / 1000))
+        tlLive.t += dtl
+        if (tlLive.t >= tlD.duration) tlLive.t = tlLive.t % tlD.duration
+      }
+      tlLive.lastTs = now
+      const tlPreviewing = !!tlLive.preview
+      const tlCharStates = {}
+      if (tlPreviewing && so.length) {
+        const gById = {}
+        objGroup.children.forEach(g => { if (g.userData && g.userData.oid) gById[g.userData.oid] = g })
+        Object.keys(tlD.charTracks).forEach(oid => {
+          const o = so.find(x => x.id === oid)
+          if (o) {
+            const st = d3EvalCharPose(o, tlD.charTracks[oid], tlLive.t)
+            if (st) {
+              tlCharStates[oid] = st
+              const g = gById[oid]
+              if (g) { g.position.set(st.pos[0], st.pos[1], st.pos[2]); g.rotation.y = st.rotY * D3_RAD }
+            }
+          }
+        })
+        renderFrame._wasTlPrev = true
+      } else if (renderFrame._wasTlPrev) {
+        renderFrame._wasTlPrev = false
+        applyScene(scRef.current)
+      }
       if (so.length && Object.keys(charRigs).length) {
         const byId = {}
         so.forEach(o => { byId[o.id] = o })
-        const tA = now / 1000
+        const tA = (tlPreviewing && !tlLive.playing) ? tlLive.t : now / 1000
         Object.keys(charRigs).forEach(oid => {
           const rig = charRigs[oid]
-          const anim = (byId[oid] && byId[oid].anim) || 'idle'
+          const anim = (tlCharStates[oid] && tlCharStates[oid].anim) || (byId[oid] && byId[oid].anim) || 'idle'
           rig.parts.forEach(p => { p.m.position.y = p.y; p.m.rotation.x = 0; p.m.rotation.z = p.rz })
           if (anim === 'walk') { const sn = Math.sin(tA * 5.2); rig.legL.rotation.x = sn * .55; rig.legR.rotation.x = -sn * .55; rig.armL.rotation.x = -sn * .42; rig.armR.rotation.x = sn * .42 }
           else if (anim === 'run') { const sn = Math.sin(tA * 9); rig.legL.rotation.x = sn * .9; rig.legR.rotation.x = -sn * .9; rig.armL.rotation.x = -sn * .8; rig.armR.rotation.x = sn * .8; rig.torso.rotation.x = .16 }
           else if (anim === 'wave') { rig.armR.rotation.z = -2.25 + Math.sin(tA * 7.5) * .28 }
           else if (anim === 'arms') { rig.armL.rotation.z = 2.25; rig.armR.rotation.z = -2.25 }
           else if (anim === 'sit') { rig.parts.forEach(p => { p.m.position.y = p.y - .3 }); rig.legL.rotation.x = -1.35; rig.legR.rotation.x = -1.35; rig.armL.rotation.x = -.5; rig.armR.rotation.x = -.5 }
+          else if (anim === 'punch') { const k = Math.sin(tA * 8); rig.armL.rotation.x = k > 0 ? -1.45 : -0.3; rig.armR.rotation.x = k < 0 ? -1.45 : -0.3 }
+          else if (anim === 'kick') { rig.legR.rotation.x = -1.35 - Math.max(0, Math.sin(tA * 5)) * 0.35 }
+          else if (anim === 'fly' || anim === 'jump') { rig.armL.rotation.z = 1.6; rig.armR.rotation.z = -1.6 }
         })
       }
       if (so.length && Object.keys(humanRigs).length) {
         const byIdH = {}
         so.forEach(o => { byIdH[o.id] = o })
-        const tH = now / 1000
+        const tH = (tlPreviewing && !tlLive.playing) ? tlLive.t : now / 1000
         Object.keys(humanRigs).forEach(oid => {
           const hr = humanRigs[oid]
-          if (hr) animateHumanRig(hr, (byIdH[oid] && byIdH[oid].anim) || 'idle', tH)
+          if (hr) animateHumanRig(hr, (tlCharStates[oid] && tlCharStates[oid].anim) || (byIdH[oid] && byIdH[oid].anim) || 'idle', tH)
         })
       }
       dirLightPos(keyL, orbit.target, Number(scRef.current.key?.az) || 0, Number(scRef.current.key?.el) || 45)
@@ -832,6 +941,16 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
         if (c) { applyShotCam(c); camForView = shotCam } else camForView = orbitCam
       }
       if (outline) outline.update()
+      if (tlPreviewing && tlLive.camPreview && modeRef.current !== 'dynamic') {
+        const mPose = d3ComputeMovePose(s, tlD, tlLive.t, d3ComputeCameraPose, tlCharStates)
+        if (mPose) {
+          applyShotCam(mPose)
+          renderer.setScissorTest(false)
+          renderer.setViewport(0, 0, W, H)
+          renderer.render(scene, shotCam)
+          return
+        }
+      }
       if (splitRef.current && modeRef.current !== 'dynamic') {
         const scC = (s.cameras || []).find(x => x.id === viewRef.current) || (s.cameras || [])[0]
         if (scC) applyShotCam(scC)
@@ -989,6 +1108,29 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
         orbit.az = Math.atan2(d.x, d.z)
       },
       restartDynamic: () => { dynStart = performance.now() },
+      renderPoseAt: (camPose, charStates, animT, W, H) => {
+        const prevPR = renderer.getPixelRatio()
+        const prevSize = new THREE.Vector2(); renderer.getSize(prevSize)
+        const cs = charStates || {}
+        Object.keys(cs).forEach(oid => {
+          const st = cs[oid]
+          const og = objGroup.children.find(c => c.userData.oid === oid)
+          if (og && st) { og.position.set(st.pos[0], st.pos[1], st.pos[2]); og.rotation.y = (Number(st.rotY) || 0) * Math.PI / 180; og.updateMatrixWorld(true) }
+          const hr = humanRigs[oid]
+          if (hr && st) animateHumanRig(hr, st.anim || 'idle', animT || 0)
+        })
+        const outCam = new THREE.PerspectiveCamera(Number(camPose.fov) || 35, W / H, 0.05, 500)
+        outCam.position.fromArray(camPose.pos || [5, 2.5, 6])
+        outCam.lookAt(new THREE.Vector3().fromArray(camPose.target || [0, 1.1, 0]))
+        if (outline) outline.visible = false
+        renderer.setPixelRatio(1); renderer.setSize(W, H, false)
+        renderer.render(scene, outCam)
+        const data = renderer.domElement.toDataURL('image/png')
+        if (outline) outline.visible = true
+        renderer.setPixelRatio(prevPR); renderer.setSize(prevSize.x, prevSize.y, false)
+        applyScene(scRef.current)
+        return data
+      },
     }
     engineRef.current = engine
     applyScene(scRef.current)
@@ -1389,7 +1531,7 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
       return { id: uid('o'), kind, model: model || '', name: kind === 'character' ? '角色' : '道具', pos: [x, 0, z], rotY: 0, scale: 1, color: kind === 'character' ? '#6c8cff' : '#9aa4b2', ...ex }
     }
     const cbase = { fov: 35 }
-    let label = '', env = 'studio', objects = [], extra = {}, shotDefs = []
+    let label = '', env = 'studio', objects = [], extra = {}, shotDefs = [], tlInit = null, wantStyle = ''
     if (key === 'solo') {
       label = '单人质感人像'
       objects = [mk('character', '', 0, 0, { name: '主角', humanKey: 'm_suit', color: '#6c8cff', anim: 'idle' })]
@@ -1414,7 +1556,7 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
         { name: '主角过肩特写', pose: d3ComputeCameraPose({ objects }, { fov: 28 }, { sizeKey: 'cu', angleKey: 'ots', subjectId: objects[1].id }) },
         { name: '俯拍关系镜头', pose: d3ComputeCameraPose({ objects }, { fov: 38 }, { sizeKey: 'ms', angleKey: 'over', subjectId: objects[0].id }) },
       ]
-    } else {
+    } else if (key === 'chase') {
       label = '林间追逐'; env = 'day'
       objects = [
         mk('character', '', -0.6, 0.4, { name: '奔跑者', humanKey: 'f_wine', color: '#6c8cff', rotY: 15, anim: 'run' }), mk('character', '', 0.8, -2.4, { name: '追逐者', humanKey: 'm_jacket', color: '#ff6b7a', rotY: 10, anim: 'run' }),
@@ -1424,13 +1566,459 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
         { name: '侧向跟拍中景', pose: d3ComputeCameraPose({ objects }, { fov: 38 }, { sizeKey: 'ms', angleKey: 'side', subjectId: objects[0].id }) },
         { name: '正面全景交代', pose: d3ComputeCameraPose({ objects }, { fov: 34 }, { sizeKey: 'fs', angleKey: 'front', subjectId: objects[0].id }) },
       ]
+    } else if (key === 'martial') {
+      label = '武戏对打'; env = 'night'
+      extra = { bg: '#17131a', ground: '#2c2521', groundOpacity: 80, key: { color: '#ffcf8a', intensity: 3.7, az: -40, el: 38, castShadow: true }, fill: { color: '#6c7bb8', intensity: 0.95 }, rim: { color: '#ffb36b', intensity: 3.3 }, exposure: 1.08 }
+      const oA = mk('character', '', -1.4, 0, { name: '侠士甲', humanKey: 'm_shirt', rotY: 90, anim: 'idle' })
+      const oB = mk('character', '', 1.4, 0, { name: '对手乙', humanKey: 'm_jacket', rotY: -90, anim: 'idle' })
+      objects = [oA, oB,
+        mk('prop', 'pillar', -4.4, -3.2, { name: '石柱 1' }), mk('prop', 'pillar', 4.4, -3.2, { name: '石柱 2' }),
+        mk('prop', 'pillar', -5.2, 0.8, { name: '石柱 3' }), mk('prop', 'pillar', 5.2, 0.8, { name: '石柱 4' }),
+        mk('prop', 'pillar', -3.6, -5.8, { name: '石柱 5' }), mk('prop', 'pillar', 3.6, -5.8, { name: '石柱 6' }),
+        mk('prop', 'lantern', -3.2, -1.8, { name: '宫灯 1', scale: 1.4 }), mk('prop', 'lantern', 3.2, -1.8, { name: '宫灯 2', scale: 1.4 }),
+        mk('prop', 'barrel', -3.8, 2.6, { name: '酒桶 1' }), mk('prop', 'box', -3.0, 3.0, { name: '木箱 1' }), mk('prop', 'barrel', 3.9, 2.4, { name: '酒桶 2' }),
+      ]
+      shotDefs = [
+        { name: '低机位对峙全景', pose: d3ComputeCameraPose({ objects }, { fov: 38 }, { sizeKey: 'fs', angleKey: 'low', subjectId: oA.id }) },
+        { name: '交锋侧面中景', pose: d3ComputeCameraPose({ objects }, { fov: 36 }, { sizeKey: 'ms', angleKey: 'side', subjectId: oA.id }) },
+        { name: '仰拍压迫感特写', pose: d3ComputeCameraPose({ objects }, { fov: 30 }, { sizeKey: 'mcu', angleKey: 'low', subjectId: oB.id }) },
+      ]
+      wantStyle = '超写实真人武侠电影，古装侠客劲装，凌厉武打动作带风，电影级胶片质感，真实尘土与火光光影'
+      tlInit = { duration: 10, camMoves: [
+        { id: uid('cm'), start: 0, end: 3.5, move: 'push', sizeKey: 'fs', angleKey: 'low', subjectId: '', camId: '' },
+        { id: uid('cm'), start: 3.5, end: 6.5, move: 'orbitR', sizeKey: 'ms', angleKey: 'side', subjectId: '', camId: '' },
+        { id: uid('cm'), start: 6.5, end: 10, move: 'pull', sizeKey: 'ws', angleKey: 'front', subjectId: '', camId: '' },
+      ], charTracks: {
+        [oA.id]: [
+          { id: uid('kf'), time: 0, pos: [-1.4, 0, 0], rotY: 90, anim: 'idle' },
+          { id: uid('kf'), time: 2.4, pos: [-0.5, 0, 0], rotY: 90, anim: 'punch' },
+          { id: uid('kf'), time: 4.8, pos: [-0.45, 0, 0], rotY: 90, anim: 'kick' },
+          { id: uid('kf'), time: 7.2, pos: [-1.7, 0, 0.5], rotY: 90, anim: 'run' },
+          { id: uid('kf'), time: 9.2, pos: [-1.4, 0, 0], rotY: 90, anim: 'idle' },
+        ],
+        [oB.id]: [
+          { id: uid('kf'), time: 0, pos: [1.4, 0, 0], rotY: -90, anim: 'idle' },
+          { id: uid('kf'), time: 2.4, pos: [1.25, 0, 0], rotY: -90, anim: 'arms' },
+          { id: uid('kf'), time: 4.4, pos: [0.55, 0, 0], rotY: -90, anim: 'punch' },
+          { id: uid('kf'), time: 6.6, pos: [0.7, 0, 0], rotY: -90, anim: 'kick' },
+          { id: uid('kf'), time: 8.4, pos: [1.4, 0, 0], rotY: -90, anim: 'walk' },
+        ],
+      } }
+    } else if (key === 'streetChase') {
+      label = '街头追逐'; env = 'night'
+      extra = { bg: '#050a18', ground: '#141a28', groundOpacity: 85, key: { color: '#9db8ff', intensity: 2.9, az: -50, el: 40, castShadow: true }, fill: { color: '#3d4a7a', intensity: 1.3 }, rim: { color: '#ff8c42', intensity: 3.2 }, exposure: 1.06 }
+      const oA = mk('character', '', 0, -3, { name: '奔跑女主', humanKey: 'f_wine', rotY: 0, anim: 'run' })
+      const oB = mk('character', '', -0.6, -6.5, { name: '追捕男主', humanKey: 'm_jacket', rotY: 0, anim: 'run' })
+      objects = [oA, oB,
+        mk('prop', 'lamp', -3.4, -4, { name: '路灯 1' }), mk('prop', 'lamp', 3.4, -2, { name: '路灯 2' }), mk('prop', 'lamp', -3.4, 4, { name: '路灯 3' }), mk('prop', 'lamp', 3.4, 6, { name: '路灯 4' }),
+        mk('prop', 'building', -7.5, -9, { name: '楼宇 1' }), mk('prop', 'building', 7.5, -7, { name: '楼宇 2' }), mk('prop', 'building', -7.5, 4, { name: '楼宇 3' }), mk('prop', 'building', 7.5, 8, { name: '楼宇 4' }), mk('prop', 'building', 0, -15, { name: '远景高楼', scale: 1.4 }),
+        mk('prop', 'car', -3.6, 2, { name: '停靠汽车 1', rotY: 12 }), mk('prop', 'car', 3.7, -5, { name: '停靠汽车 2', rotY: -170 }),
+        mk('prop', 'barrier', -2.4, 8.5, { name: '路障 1' }), mk('prop', 'chainFence', -4.8, 0, { name: '铁网围栏 1', rotY: 90 }), mk('prop', 'chainFence', 4.8, 0, { name: '铁网围栏 2', rotY: 90 }),
+      ]
+      shotDefs = [
+        { name: '侧向奔跑跟拍', pose: d3ComputeCameraPose({ objects }, { fov: 38 }, { sizeKey: 'ms', angleKey: 'side', subjectId: oA.id }) },
+        { name: '正面迎拍追逐', pose: d3ComputeCameraPose({ objects }, { fov: 36 }, { sizeKey: 'fs', angleKey: 'front', subjectId: oA.id }) },
+      ]
+      wantStyle = '超写实真人都市动作片，雨夜街头霓虹反光，紧张追逐戏，电影感运动镜头'
+      tlInit = { duration: 12, camMoves: [
+        { id: uid('cm'), start: 0, end: 4, move: 'follow', sizeKey: 'ms', angleKey: 'side', subjectId: oA.id, camId: '' },
+        { id: uid('cm'), start: 4, end: 8, move: 'follow', sizeKey: 'fs', angleKey: 'front', subjectId: oA.id, camId: '' },
+        { id: uid('cm'), start: 8, end: 12, move: 'slideR', sizeKey: 'ws', angleKey: 'over', subjectId: oA.id, camId: '' },
+      ], charTracks: {
+        [oA.id]: [
+          { id: uid('kf'), time: 0, pos: [0, 0, -3], rotY: 0, anim: 'run' },
+          { id: uid('kf'), time: 4, pos: [0.6, 0, 1.5], rotY: 0, anim: 'run' },
+          { id: uid('kf'), time: 8, pos: [-0.4, 0, 5.5], rotY: 0, anim: 'run' },
+          { id: uid('kf'), time: 12, pos: [0, 0, 8.5], rotY: 0, anim: 'run' },
+        ],
+        [oB.id]: [
+          { id: uid('kf'), time: 0, pos: [-0.6, 0, -6.5], rotY: 0, anim: 'run' },
+          { id: uid('kf'), time: 4, pos: [-0.2, 0, -1.8], rotY: 0, anim: 'run' },
+          { id: uid('kf'), time: 8, pos: [0.3, 0, 3.2], rotY: 0, anim: 'run' },
+          { id: uid('kf'), time: 12, pos: [0, 0, 5.8], rotY: 0, anim: 'run' },
+        ],
+      } }
+    } else if (key === 'skyFlight') {
+      label = '飞天入地 · 御空飞行'; env = 'night'
+      extra = { bg: '#1d2c52', ground: '#25375e', groundOpacity: 35, key: { color: '#bcd4ff', intensity: 2.8, az: -35, el: 46, castShadow: false }, fill: { color: '#5c78c8', intensity: 1.4 }, rim: { color: '#ffd59a', intensity: 4.6 }, exposure: 1.12, showGround: false }
+      const oA = mk('character', '', -0.8, 0, { name: '御空男主', humanKey: 'm_shirt', rotY: 15, anim: 'fly' })
+      const oB = mk('character', '', 1.5, -1.2, { name: '随行女主', humanKey: 'f_white_pony', rotY: -10, anim: 'fly' })
+      objects = [oA, oB,
+        mk('prop', 'rock', -5, -4, { name: '浮空奇峰 1', scale: 3.2 }), mk('prop', 'rock', 5.5, -5, { name: '浮空奇峰 2', scale: 3.8 }), mk('prop', 'rock', -2.5, -8, { name: '远山巨石', scale: 4.2 }), mk('prop', 'rock', 3.2, 4.5, { name: '近景山石', scale: 2.2 }),
+        mk('prop', 'pillar', -4.2, -1.5, { name: '通天石柱 1', scale: 2.1 }), mk('prop', 'pillar', 4.6, -2.5, { name: '通天石柱 2', scale: 2.3 }), mk('prop', 'pillar', 0.8, -7.5, { name: '通天石柱 3', scale: 2.6 }),
+      ]
+      shotDefs = [
+        { name: '仰拍飞天起点', pose: d3ComputeCameraPose({ objects }, { fov: 38 }, { sizeKey: 'fs', angleKey: 'low', subjectId: oA.id }) },
+        { name: '侧面飞行跟拍', pose: d3ComputeCameraPose({ objects }, { fov: 36 }, { sizeKey: 'ms', angleKey: 'side', subjectId: oA.id }) },
+      ]
+      wantStyle = '超写实真人仙侠大片，白衣古装仙人御空飞行衣袂飘飘，云海霞光与体积光，电影级特效质感'
+      tlInit = { duration: 12, camMoves: [
+        { id: uid('cm'), start: 0, end: 4, move: 'rise', sizeKey: 'fs', angleKey: 'low', subjectId: oA.id, camId: '' },
+        { id: uid('cm'), start: 4, end: 8, move: 'orbitR', sizeKey: 'ms', angleKey: 'front', subjectId: oA.id, camId: '' },
+        { id: uid('cm'), start: 8, end: 12, move: 'pull', sizeKey: 'ews', angleKey: 'back34', subjectId: oA.id, camId: '' },
+      ], charTracks: {
+        [oA.id]: [
+          { id: uid('kf'), time: 0, pos: [-0.8, 0.4, 0], rotY: 15, anim: 'fly' },
+          { id: uid('kf'), time: 4, pos: [-0.5, 3.2, -2], rotY: 35, anim: 'fly' },
+          { id: uid('kf'), time: 8, pos: [1.2, 4.6, -4.2], rotY: 50, anim: 'fly' },
+          { id: uid('kf'), time: 12, pos: [2.4, 5.4, -6], rotY: 40, anim: 'fly' },
+        ],
+        [oB.id]: [
+          { id: uid('kf'), time: 0, pos: [1.5, 1.0, -1.2], rotY: -10, anim: 'fly' },
+          { id: uid('kf'), time: 4, pos: [1.6, 2.8, -2.8], rotY: 30, anim: 'fly' },
+          { id: uid('kf'), time: 8, pos: [2.6, 4.0, -4.8], rotY: 45, anim: 'fly' },
+          { id: uid('kf'), time: 12, pos: [3.8, 4.8, -6.5], rotY: 40, anim: 'fly' },
+        ],
+      } }
+    } else if (key === 'innStory') {
+      label = '客栈江湖'; env = 'studio'
+      extra = { bg: '#1c1410', ground: '#3b2b20', groundOpacity: 92, key: { color: '#ffbe73', intensity: 3.4, az: -42, el: 46, castShadow: true }, fill: { color: '#ffd6a6', intensity: 1.2 }, rim: { color: '#ff8f4d', intensity: 2.2 }, exposure: 1.1 }
+      const oA = mk('character', '', -1.15, -0.25, { name: '楼主', humanKey: 'm_suit', rotY: 180, anim: 'sit' })
+      const oB = mk('character', '', 1.35, 0.95, { name: '访客', humanKey: 'f_wine', rotY: -45, anim: 'idle' })
+      objects = [oA, oB,
+        mk('prop', 'teaTable', 0, 0, { name: '主茶桌' }), mk('prop', 'armchairCn', -1.15, -0.35, { name: '太师椅 1' }), mk('prop', 'armchairCn', 1.15, -0.35, { name: '太师椅 2', rotY: -25 }),
+        mk('prop', 'teaTable', -2.9, -1.6, { name: '侧茶桌 1' }), mk('prop', 'teaTable', 2.9, -1.6, { name: '侧茶桌 2' }),
+        mk('prop', 'bench', -2.9, 0.4, { name: '长条凳 1' }), mk('prop', 'bench', 2.9, 0.4, { name: '长条凳 2' }),
+        mk('prop', 'cabinetCn', -3.8, -3.6, { name: '中式立柜' }), mk('prop', 'bookshelf', 3.6, -3.6, { name: '书架' }), mk('prop', 'door', 0, -4.0, { name: '客栈木门', scale: 1.1 }),
+        mk('prop', 'lantern', -2.2, -2.6, { name: '古风灯笼 1', scale: 1.3 }), mk('prop', 'lantern', 2.2, -2.6, { name: '古风灯笼 2', scale: 1.3 }),
+      ]
+      shotDefs = [
+        { name: '客栈主景中景', pose: d3ComputeCameraPose({ objects }, { fov: 34 }, { sizeKey: 'ms', angleKey: 'quarter', subjectId: oB.id }) },
+        { name: '过肩对话近景', pose: d3ComputeCameraPose({ objects }, { fov: 30 }, { sizeKey: 'mcu', angleKey: 'ots', subjectId: oB.id }) },
+      ]
+      wantStyle = '超写实真人古装武侠剧，古代客栈大堂，木质结构与暖色灯笼光影，电影级室内布光'
+      tlInit = { duration: 10, camMoves: [
+        { id: uid('cm'), start: 0, end: 5, move: 'push', sizeKey: 'ms', angleKey: 'quarter', subjectId: oB.id, camId: '' },
+        { id: uid('cm'), start: 5, end: 10, move: 'slideR', sizeKey: 'mcu', angleKey: 'front', subjectId: oB.id, camId: '' },
+      ], charTracks: {
+        [oB.id]: [
+          { id: uid('kf'), time: 0, pos: [1.35, 0, 0.95], rotY: -45, anim: 'idle' },
+          { id: uid('kf'), time: 3.5, pos: [0.95, 0, 1.05], rotY: -70, anim: 'wave' },
+          { id: uid('kf'), time: 7, pos: [0.95, 0, 1.05], rotY: -75, anim: 'arms' },
+          { id: uid('kf'), time: 9, pos: [0.95, 0, 1.05], rotY: -75, anim: 'idle' },
+        ],
+      } }
+    } else if (key === 'bambooFight') {
+      label = '松林剑影'; env = 'day'
+      extra = { bg: '#b7d2e8', ground: '#3d5634', groundOpacity: 92, key: { color: '#fff1d6', intensity: 3.8, az: 35, el: 48, castShadow: true }, fill: { color: '#d8e9ff', intensity: 1.6 }, rim: { color: '#ffe2b0', intensity: 2.2 }, exposure: 1.05 }
+      const oA = mk('character', '', -1.6, 0, { name: '白衣剑客', humanKey: 'm_shirt', rotY: 90, anim: 'idle' })
+      const oB = mk('character', '', 1.6, 0, { name: '红衣对手', humanKey: 'f_wine', rotY: -90, anim: 'idle' })
+      const trees = [[-4.2,-2.5],[-5.0,1.8],[-3.6,4.2],[4.2,-2.8],[5.2,1.5],[3.8,4.4],[-2.8,-5.2],[0.2,-5.8],[3.0,-5.0],[-6.5,-5.5],[6.5,-5.2]]
+      objects = [oA, oB, ...trees.map(([x, z], i) => mk('prop', 'tree', x, z, { name: '松树 ' + (i + 1), scale: 1.1 + (i % 3) * 0.18 })), mk('prop', 'rock', -3.2, 2.4, { name: '青石 1' }), mk('prop', 'rock', 3.3, -1.6, { name: '青石 2' })]
+      shotDefs = [
+        { name: '林间对峙全景', pose: d3ComputeCameraPose({ objects }, { fov: 36 }, { sizeKey: 'fs', angleKey: 'side', subjectId: oA.id }) },
+        { name: '低角度交锋近景', pose: d3ComputeCameraPose({ objects }, { fov: 32 }, { sizeKey: 'ms', angleKey: 'low', subjectId: oA.id }) },
+      ]
+      wantStyle = '超写实真人武侠动作电影，古装剑客竹林松林对决，阳光穿过树叶的光斑，凌厉轻功身法'
+      tlInit = { duration: 12, camMoves: [
+        { id: uid('cm'), start: 0, end: 4, move: 'slideL', sizeKey: 'fs', angleKey: 'side', subjectId: '', camId: '' },
+        { id: uid('cm'), start: 4, end: 8, move: 'push', sizeKey: 'ms', angleKey: 'low', subjectId: oA.id, camId: '' },
+        { id: uid('cm'), start: 8, end: 12, move: 'orbitL', sizeKey: 'fs', angleKey: 'quarter', subjectId: '', camId: '' },
+      ], charTracks: {
+        [oA.id]: [
+          { id: uid('kf'), time: 0, pos: [-1.6, 0, 0], rotY: 90, anim: 'idle' },
+          { id: uid('kf'), time: 3.2, pos: [-0.6, 0, 0], rotY: 90, anim: 'jump' },
+          { id: uid('kf'), time: 5.5, pos: [-0.4, 0, 0], rotY: 90, anim: 'kick' },
+          { id: uid('kf'), time: 8.5, pos: [-1.5, 0, -0.6], rotY: 110, anim: 'run' },
+          { id: uid('kf'), time: 11, pos: [-1.2, 0, -0.2], rotY: 90, anim: 'punch' },
+        ],
+        [oB.id]: [
+          { id: uid('kf'), time: 0, pos: [1.6, 0, 0], rotY: -90, anim: 'idle' },
+          { id: uid('kf'), time: 3.2, pos: [1.4, 0, 0], rotY: -90, anim: 'arms' },
+          { id: uid('kf'), time: 5.5, pos: [1.1, 0, 0], rotY: -90, anim: 'punch' },
+          { id: uid('kf'), time: 8.5, pos: [1.8, 0, 0.5], rotY: -90, anim: 'jump' },
+          { id: uid('kf'), time: 11, pos: [1.6, 0, 0], rotY: -90, anim: 'idle' },
+        ],
+      } }
+    } else if (key === 'rooftop') {
+      label = '天台决战'; env = 'night'
+      extra = { bg: '#080d1c', ground: '#232936', groundOpacity: 96, key: { color: '#b4c8ff', intensity: 3.0, az: -55, el: 35, castShadow: true }, fill: { color: '#384a78', intensity: 0.9 }, rim: { color: '#ff9e58', intensity: 3.8 }, exposure: 1.06 }
+      const oA = mk('character', '', -0.95, 0, { name: '男主', humanKey: 'm_suit', rotY: 90, anim: 'idle' })
+      const oB = mk('character', '', 0.95, 0, { name: '宿敌', humanKey: 'm_jacket', rotY: -90, anim: 'idle' })
+      objects = [oA, oB,
+        mk('prop', 'chainFence', -3.2, -4.2, { name: '围栏 1' }), mk('prop', 'chainFence', 0, -4.2, { name: '围栏 2' }), mk('prop', 'chainFence', 3.2, -4.2, { name: '围栏 3' }),
+        mk('prop', 'chainFence', -4.8, -1.2, { name: '侧围栏 1', rotY: 90 }), mk('prop', 'chainFence', 4.8, -1.2, { name: '侧围栏 2', rotY: 90 }),
+        mk('prop', 'building', -7, -13, { name: '远处高楼 1', scale: 1.5 }), mk('prop', 'building', 0, -16, { name: '远处高楼 2', scale: 1.9 }), mk('prop', 'building', 8, -13, { name: '远处高楼 3', scale: 1.6 }),
+        mk('prop', 'lamp', -4.2, 2.4, { name: '天台照明灯', scale: 0.75 }), mk('prop', 'barrier', 3.5, 2.8, { name: '混凝土墩' }),
+      ]
+      shotDefs = [
+        { name: '城市逆光对峙', pose: d3ComputeCameraPose({ objects }, { fov: 35 }, { sizeKey: 'fs', angleKey: 'back34', subjectId: oA.id }) },
+        { name: '宿命对决近景', pose: d3ComputeCameraPose({ objects }, { fov: 30 }, { sizeKey: 'mcu', angleKey: 'low', subjectId: oA.id }) },
+      ]
+      wantStyle = '超写实真人现代动作大片，城市天台夜景，冷暖霓虹逆光轮廓光，紧张宿命对决氛围'
+      tlInit = { duration: 10, camMoves: [
+        { id: uid('cm'), start: 0, end: 5, move: 'handheld', sizeKey: 'fs', angleKey: 'back34', subjectId: oA.id, camId: '' },
+        { id: uid('cm'), start: 5, end: 10, move: 'push', sizeKey: 'cu', angleKey: 'front', subjectId: oA.id, camId: '' },
+      ], charTracks: {
+        [oA.id]: [{ id: uid('kf'), time: 0, pos: [-0.95, 0, 0], rotY: 90, anim: 'idle' }, { id: uid('kf'), time: 6, pos: [-0.6, 0, 0], rotY: 80, anim: 'idle' }],
+      } }
     }
+    if (!shotDefs.length) return
     const pr = D3_ENV_PRESETS[env]
     const cameras = shotDefs.map(s => ({ id: uid('c'), name: s.name, ...s.pose }))
-    const next = { ...sc, env, bg: extra.bg || pr.bg, ground: extra.ground || pr.ground, groundOpacity: extra.groundOpacity !== undefined ? extra.groundOpacity : sc.groundOpacity, key: { ...(sc.key || {}), color: pr.key, intensity: pr.keyI, az: pr.keyAz, el: pr.keyEl, castShadow: true }, fill: { color: pr.fill, intensity: pr.fillI }, rim: { color: pr.rim, intensity: pr.rimI }, objects, cameras, activeCam: cameras[0].id, ...extra }
+    const next = { ...sc, env, bg: extra.bg || pr.bg, ground: extra.ground || pr.ground, groundOpacity: extra.groundOpacity !== undefined ? extra.groundOpacity : sc.groundOpacity, key: { ...(sc.key || {}), color: extra.key?.color || pr.key, intensity: extra.key?.intensity || pr.keyI, az: extra.key?.az ?? pr.keyAz, el: extra.key?.el ?? pr.keyEl, castShadow: extra.key?.castShadow !== false }, fill: extra.fill || { color: pr.fill, intensity: pr.fillI }, rim: extra.rim || { color: pr.rim, intensity: pr.rimI }, objects, cameras, activeCam: cameras[0].id, ...extra, timeline: tlInit || { duration: 10, camMoves: [], charTracks: {} }, ...(wantStyle ? { stylePrompt: wantStyle } : {}) }
+    // extra 里的 key/fill/rim 已完整给出，确保浅合并后不被 ...extra 中的部分字段覆盖缺失
+    next.key = extra.key || next.key; next.fill = extra.fill || next.fill; next.rim = extra.rim || next.rim
     update(next)
-    setSel(null); setView(cameras[0].id); setLTab('camera')
-    setStatus('已套用「' + label + '」：自动摆好了 ' + objects.length + ' 个对象与 ' + cameras.length + ' 个经典机位')
+    setSel(null); setLTab('camera')
+    if (tlInit) {
+      setMode('static')
+      setTlOpen(true); setTlCamView(true); setPlaying(false); setPlayT(0); setSelMoveId(''); setSelKf(null)
+      tlLiveRef.current = { playing: false, t: 0, preview: true, camPreview: true }
+      setView('director')
+      setStatus('已套用「' + label + '」：场景、灯光与 12 秒预演时间轴已就绪！点底部「▶ 播放」看整场戏，点「按时间轴出分镜段」一键拆成带运镜提示词的视频镜头到画布')
+    } else {
+      setView(cameras[0].id)
+      setStatus('已套用「' + label + '」：自动摆好了 ' + objects.length + ' 个对象与 ' + cameras.length + ' 个经典机位')
+    }
+  }
+
+  /* ---------------- 时间轴与运镜系统（人物关键帧 + 运镜片段 + 实时预演 + 按段导出视频分镜） ---------------- */
+  const [tlOpen, setTlOpen] = useState(false)
+  const [tlCamView, setTlCamView] = useState(true)   // 预览运镜时镜头是否按时间轴机位取景
+  const [playing, setPlaying] = useState(false)
+  const [playT, setPlayT] = useState(0)
+  const [selMoveId, setSelMoveId] = useState('')
+  const [selKf, setSelKf] = useState(null)           // { oid, id }
+  const [tlCharId, setTlCharId] = useState('')
+  const tlData = d3GetTl(sc)
+  const activeMoveSeg = tlData.camMoves.find(m => playT >= m.start && playT < m.end)
+  const tlTrackCharId = (tlCharId && curObjs.some(o => o.id === tlCharId && o.kind === 'character')) ? tlCharId : (selObj && selObj.kind === 'character' ? selObj.id : (curObjs.find(o => o.kind === 'character') || {}).id || '')
+  const tlTrackChar = curObjs.find(o => o.id === tlTrackCharId)
+  const exitTlToFreeCam = (nextView) => {
+    tlLiveRef.current = { ...tlLiveRef.current, playing: false, preview: false, camPreview: false }
+    setPlaying(false)
+    setView(nextView)
+    if (nextView === 'director') setSel(null)
+  }
+  const tlTrackRef = useRef(null)
+
+  useEffect(() => {
+    if (!tlOpen) return
+    const id = setInterval(() => {
+      const r = tlLiveRef.current
+      setPlayT(prev => (Math.abs(prev - r.t) > 0.015 ? r.t : prev))
+    }, 70)
+    return () => clearInterval(id)
+  }, [tlOpen])
+
+  useEffect(() => {
+    // 组件卸载或关闭导演台时确保时间轴循环不残留状态
+    if (!tlOpen) { tlLiveRef.current.playing = false; tlLiveRef.current.preview = false; setPlaying(false) }
+  }, [tlOpen])
+
+  const saveTl = (nextTl) => update(s => ({ ...s, timeline: nextTl }))
+
+  const openTimeline = () => {
+    setMode('static')
+    setTlOpen(true); setTlCamView(true)
+    tlLiveRef.current = { ...tlLiveRef.current, preview: true, camPreview: true, t: playT, playing: false }
+    setPlaying(false)
+  }
+  const closeTimeline = () => {
+    tlLiveRef.current = { ...tlLiveRef.current, playing: false, preview: false, camPreview: false, t: 0 }
+    setPlaying(false); setPlayT(0); setTlOpen(false); setSelMoveId(''); setSelKf(null)
+  }
+  const seekTo = (tSec) => {
+    const nt = Math.max(0, Math.min(tlData.duration, Number(tSec) || 0))
+    tlLiveRef.current = { ...tlLiveRef.current, t: nt, preview: true }
+    setPlayT(nt)
+  }
+  const togglePlay = () => {
+    if (!tlOpen) openTimeline()
+    setMode('static')
+    const tl = d3GetTl(scRef.current)
+    let nt = tlLiveRef.current.t
+    if (!tlLiveRef.current.playing && nt >= tl.duration - 0.05) nt = 0
+    const nextP = !tlLiveRef.current.playing
+    tlLiveRef.current = { ...tlLiveRef.current, playing: nextP, preview: true, camPreview: true, t: nt }
+    setPlayT(nt); setPlaying(nextP); setTlCamView(true)
+  }
+  const resetPlay = () => {
+    tlLiveRef.current = { ...tlLiveRef.current, playing: false, t: 0, preview: false, camPreview: false }
+    setPlaying(false); setPlayT(0)
+  }
+
+  const patchMove = (id, patch) => {
+    saveTl({ ...tlData, camMoves: tlData.camMoves.map(m => {
+      if (m.id !== id) return m
+      const nm = { ...m, ...patch }
+      nm.start = Math.max(0, Math.min(tlData.duration - 0.5, Number(nm.start) || 0))
+      nm.end = Math.max(nm.start + 0.5, Math.min(tlData.duration, Number(nm.end) || (nm.start + 3)))
+      return nm
+    }) })
+  }
+  const delMove = (id) => { saveTl({ ...tlData, camMoves: tlData.camMoves.filter(m => m.id !== id) }); if (selMoveId === id) setSelMoveId('') }
+  const addMoveAt = (startSec, moveType, lenSec = 3) => {
+    const dur = tlData.duration
+    let st = Math.max(0, Math.min(dur - 0.5, Number(startSec) || 0))
+    // 若落点已在某段内部，自动顺延到最后一段末尾，避免重叠
+    for (let pass = 0; pass < 12; pass++) {
+      const hit = tlData.camMoves.find(m => st >= m.start - 0.01 && st < m.end - 0.05)
+      if (!hit) break
+      st = hit.end
+    }
+    if (st >= dur - 0.2) { setStatus('当前时间点附近运镜段已排满：可调大总时长，或把游标移到前面空白处再加'); return }
+    const en = Math.min(dur, st + Math.max(0.5, Number(lenSec) || 3))
+    const nm = { id: uid('cm'), start: +st.toFixed(1), end: +en.toFixed(1), move: D3_MOVE_INFO[moveType] ? moveType : 'push', sizeKey: 'ms', angleKey: 'quarter', subjectId: tlTargetCharId() || '', camId: '' }
+    saveTl({ ...tlData, camMoves: [...tlData.camMoves, nm].sort((a, b) => a.start - b.start) })
+    setSelMoveId(nm.id); seekTo(nm.start)
+    setStatus(`已添加运镜「${(D3_MOVE_INFO[nm.move] || {}).zh}」（${nm.start}s ~ ${nm.end.toFixed(1)}s），下方可改景别与角度`)
+  }
+
+  const tlTargetCharId = () => {
+    const curChars = (sc.objects || []).filter(o => o.kind === 'character')
+    if (selObj && selObj.kind === 'character') return selObj.id
+    if (tlCharId && curChars.some(o => o.id === tlCharId)) return tlCharId
+    return curChars.length ? curChars[0].id : ''
+  }
+  const recordKeyframe = (tSec, customPos) => {
+    const oid = tlTargetCharId()
+    const o = curObjs.find(x => x.id === oid)
+    if (!o) { setStatus('请先添加一个角色再记录关键帧'); return }
+    const t = Math.max(0, Math.min(tlData.duration, +Number(tSec || 0).toFixed(2)))
+    const pos = customPos ? [...customPos] : [Number(o.pos?.[0]) || 0, Number(o.pos?.[1]) || 0, Number(o.pos?.[2]) || 0]
+    const kf = { id: uid('kf'), time: t, pos, rotY: Number(o.rotY) || 0, anim: o.anim || 'idle' }
+    const oldArr = (tlData.charTracks[oid] || []).filter(k => Math.abs(k.time - t) >= 0.05)
+    saveTl({ ...tlData, charTracks: { ...tlData.charTracks, [oid]: [...oldArr, kf].sort((a, b) => a.time - b.time) } })
+    setTlCharId(oid); setSelKf({ oid, id: kf.id })
+    setStatus(`已在第 ${t}s 记录「${o.name}」的关键帧（位置 + 动作：${(CHAR_ANIMS.find(a => a[0] === kf.anim) || [])[1] || kf.anim}）`)
+  }
+  const patchKeyframe = (oid, kfId, patch) => {
+    const arr = (tlData.charTracks[oid] || []).map(k => {
+      if (k.id !== kfId) return k
+      const nk = { ...k, ...patch }
+      nk.time = Math.max(0, Math.min(tlData.duration, Number(nk.time) || 0))
+      return nk
+    }).sort((a, b) => a.time - b.time)
+    saveTl({ ...tlData, charTracks: { ...tlData.charTracks, [oid]: arr } })
+  }
+  const delKeyframe = (oid, kfId) => {
+    saveTl({ ...tlData, charTracks: { ...tlData.charTracks, [oid]: (tlData.charTracks[oid] || []).filter(k => k.id !== kfId) } })
+    if (selKf && selKf.id === kfId) setSelKf(null)
+  }
+  const applyFrameToScene = () => {
+    const t = tlLiveRef.current.t
+    const chars = curObjs.filter(o => o.kind === 'character' || o.kind === 'model')
+    let changed = 0
+    const nextObjs = curObjs.map(o => {
+      if (o.kind !== 'character' && o.kind !== 'model') return o
+      const st = d3EvalCharPose(o, (tlData.charTracks || {})[o.id], t)
+      if (!st) return o
+      changed++
+      return { ...o, pos: st.pos.map(v => +v.toFixed(2)), rotY: +Number(st.rotY).toFixed(1), anim: st.anim }
+    })
+    if (!changed) { setStatus('当前秒数还没有角色关键帧可应用（先在轨道上记录几个关键帧吧）'); return }
+    update(s => ({ ...s, objects: nextObjs }))
+    resetPlay()
+    setStatus(`已把第 ${t.toFixed(1)} 秒的人物站位与动作应用为场景当前摆放，现在可直接「出镜头到画布」`)
+  }
+
+  const autoDemoTimeline = () => {
+    const chars = curObjs.filter(o => o.kind === 'character')
+    if (!chars.length) { setStatus('先添加角色，再用一键排戏'); return }
+    const basePos = chars.map(o => [Number(o.pos?.[0]) || 0, Number(o.pos?.[1]) || 0, Number(o.pos?.[2]) || 0])
+    const tracks = {}
+    chars.slice(0, 4).forEach((o, idx) => {
+      const bp = basePos[idx]
+      const dir = idx % 2 === 0 ? 1 : -1
+      tracks[o.id] = [
+        { id: uid('kf'), time: 0, pos: [bp[0], bp[1], bp[2]], rotY: Number(o.rotY) || 0, anim: 'idle' },
+        { id: uid('kf'), time: 3.5, pos: [+(bp[0] + dir * 1.2).toFixed(2), bp[1], +(bp[2] + 0.6).toFixed(2)], rotY: Number(o.rotY) || 0, anim: chars.length > 1 ? 'punch' : 'walk' },
+        { id: uid('kf'), time: 7, pos: [+(bp[0] + dir * 0.8).toFixed(2), bp[1], +(bp[2] + 1.1).toFixed(2)], rotY: Number(o.rotY) || 0, anim: chars.length > 1 ? 'kick' : 'arms' },
+        { id: uid('kf'), time: 11, pos: [bp[0], bp[1], bp[2]], rotY: Number(o.rotY) || 0, anim: 'idle' },
+      ]
+    })
+    const cm = [
+      { id: uid('cm'), start: 0, end: 4, move: 'push', sizeKey: 'ms', angleKey: 'quarter', subjectId: '', camId: '' },
+      { id: uid('cm'), start: 4, end: 8, move: 'orbitR', sizeKey: 'fs', angleKey: 'side', subjectId: '', camId: '' },
+      { id: uid('cm'), start: 8, end: 12, move: 'pull', sizeKey: 'ws', angleKey: 'front', subjectId: '', camId: '' },
+    ]
+    saveTl({ duration: 12, camMoves: cm, charTracks: tracks })
+    setTlOpen(true); setTlCamView(true); tlLiveRef.current = { playing: false, t: 0, preview: true, camPreview: true }
+    setPlayT(0); setPlaying(false); setSelMoveId('')
+    setStatus('已生成 12 秒示例时间轴（3 段运镜 + 角色走位与动作），点「▶ 播放」看效果，再按你的想法改时间或动作')
+  }
+
+  // 按时间轴拆成镜头段批量输出到画布（带该段起始参考图、运镜英文提示词、分段动作剧本与对应视频时长）
+  const doExportTimeline = async () => {
+    const E = engineRef.current
+    if (!E || busy) return
+    resetPlay()
+    setBusy(true)
+    try {
+      const [W, H] = outSize()
+      const tl = d3GetTl(scRef.current)
+      const scNow = scRef.current
+      let segs = []
+      if (tl.camMoves.length) {
+        tl.camMoves.forEach(m => {
+          const span = m.end - m.start
+          if (span <= 10) segs.push({ s0: m.start, s1: m.end, moveKey: m.move })
+          else { for (let x = m.start; x < m.end - 0.1; x += 5) segs.push({ s0: x, s1: Math.min(m.end, x + 5), moveKey: m.move }) }
+        })
+      } else {
+        const step = 4
+        for (let x = 0; x < tl.duration - 0.05; x += step) segs.push({ s0: x, s1: Math.min(tl.duration, x + step), moveKey: 'fixed' })
+      }
+      segs = segs.slice(0, 30)
+      const baseCam = (curCams.find(c => c.id === (view !== 'director' ? view : '')) || curCams[0] || { pos: [4.5, 2, 5.5], target: [0, 1.1, 0], fov: 35 })
+      let ok = 0
+      for (let i = 0; i < segs.length; i++) {
+        const sg = segs[i]
+        const durSec = Math.max(3, Math.min(15, Math.round(sg.s1 - sg.s0)))
+        const tRef = sg.s0 + Math.min(0.08, (sg.s1 - sg.s0) * 0.1)
+        const charStates = {}
+        curObjs.forEach(o => {
+          if (o.kind === 'character' || o.kind === 'model') {
+            const st = d3EvalCharPose(o, (tl.charTracks || {})[o.id], tRef)
+            if (st) charStates[o.id] = st
+          }
+        })
+        const scSnap = { ...scNow, objects: scNow.objects.map(o => charStates[o.id] ? { ...o, pos: charStates[o.id].pos, rotY: charStates[o.id].rotY, anim: charStates[o.id].anim } : o) }
+        const mPose = tl.camMoves.length ? d3ComputeMovePose(scSnap, tl, tRef, d3ComputeCameraPose, charStates) : null
+        const camPose = mPose ? { pos: mPose.pos, target: mPose.target, fov: mPose.fov } : { pos: baseCam.pos, target: baseCam.target, fov: baseCam.fov || 35 }
+        const info = d3AnalyzeShot(scSnap, camPose, aspect, scNow.stylePrompt || '')
+        const moveInfo = D3_MOVE_INFO[sg.moveKey] || D3_MOVE_INFO.fixed
+        const actDesc = d3DescribeSegmentActions(scNow, tl, sg.s0, sg.s1)
+        const actionEn = actDesc.enText || 'characters perform subtle natural motion consistent with the reference pose'
+        let enPrompt = info.en.replace('Keep the exact framing, camera perspective and character placement matching the reference layout.', 'Start from the reference first-frame composition, then smoothly perform the specified camera movement and timed character actions. Keep character faces, outfits and scene layout consistent throughout.')
+        enPrompt += `. Camera movement (${sg.s0.toFixed(1)}s-${sg.s1.toFixed(1)}s): ${moveInfo.en}. Timed character actions: ${actionEn}. Smooth natural motion, 24fps cinematic motion blur.`
+        const zhPrompt = [
+          `时间轴镜头段 ${i + 1}/${segs.length}（第 ${sg.s0.toFixed(1)}~${sg.s1.toFixed(1)} 秒 · 建议时长 ${durSec}s）`,
+          `运镜方式：${moveInfo.zh}`,
+          actDesc.zhLines.length ? `人物动作时间表：\n${actDesc.zhLines.join('\n')}` : '人物动作：按参考图姿态做自然微动',
+          '—— 以下为画面构图与光影分析 ——',
+          info.zh,
+        ].join('\n')
+        const dataUrl = (E.renderPoseAt && E.renderPoseAt(camPose, charStates, tRef, W, H)) || E.renderShot(camPose, W, H)
+        ok++
+        if (onOutput) await onOutput(dataUrl, {
+          name: `${moveInfo.zh} ${sg.s0.toFixed(0)}-${sg.s1.toFixed(0)}s`, aspect,
+          prompt: enPrompt, promptZh: zhPrompt,
+          createShotNode: !onlyImage, batchIndex: i, duration: durSec,
+        })
+        await new Promise(r => setTimeout(r, 180))
+      }
+      setStatus(`已按时间轴拆出 ${ok} 个镜头段到画布！每段已自动配好「起始构图参考图 + 运镜英文提示词 + 分秒动作剧本 + ${onlyImage ? '' : '对应视频时长'}」，关闭导演台即可逐个生成视频`)
+    } catch (e) { setStatus('时间轴导出失败：' + (e.message || e)) }
+    setBusy(false)
+  }
+
+  /* 拖动时间标尺移动游标 */
+  const startScrub = (ev) => {
+    ev.preventDefault(); ev.stopPropagation()
+    const el = tlTrackRef.current
+    if (!el) return
+    const moveTo = (clientX) => {
+      const r = el.getBoundingClientRect()
+      const ratio = Math.max(0, Math.min(1, (clientX - r.left) / Math.max(1, r.width)))
+      seekTo(ratio * tlData.duration)
+    }
+    moveTo(ev.clientX)
+    const mm = (e2) => moveTo(e2.clientX)
+    const mu = () => { window.removeEventListener('pointermove', mm); window.removeEventListener('pointerup', mu) }
+    window.addEventListener('pointermove', mm); window.addEventListener('pointerup', mu)
   }
 
   const faceTowards = (obj, tx, tz) => {
@@ -1531,12 +2119,13 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
       <div className="cxe-d3-top" style={{ height: 52 }}>
         <button className="cxe-d3-close" title="返回画布（自动保存）" onClick={onClose}>‹</button>
         <b className="cxe-d3-title">◈ 3D导演台</b>
-        <span className="cxe-d3x-sub">三步出镜头：摆角色 → 选景别机位 → 出分镜</span>
+        <span className="cxe-d3x-sub">既能摆拍导出作图参考，也能排时间轴与运镜、一键拆成视频镜头段</span>
         <div className="cxe-d3-seg" style={{ marginLeft: 16 }}>
           <button className={mode === 'static' ? 'on' : ''} onClick={() => setMode('static')}>单镜头摆拍</button>
-          <button className={mode === 'dynamic' ? 'on' : ''} onClick={() => { setMode('dynamic'); setView('director') }} title="自动在所有机位之间平滑切换预览">▶ 多机位连播</button>
+          <button className={mode === 'dynamic' ? 'on' : ''} onClick={() => { resetPlay(); setMode('dynamic'); setView('director') }} title="自动在所有机位之间平滑切换预览">▶ 多机位连播</button>
         </div>
-        <button className={'cxe-d3-btn' + (split ? ' on' : '')} title="左边看导演视角，右边看当前机位取景" onClick={() => { setSplit(v => !v); setView(v => v === 'director' ? (curCams[0]?.id || 'director') : v) }}>双机位对比</button>
+        <button className={'cxe-d3-btn' + (tlOpen ? ' on' : '')} onClick={() => (tlOpen ? closeTimeline() : openTimeline())} title="按第几秒安排角色动作走位与镜头运镜，实时预演整场戏并拆成视频分镜段">⏱ 时间轴排戏</button>
+        <button className={'cxe-d3-btn' + (split ? ' on' : '')} title="左边看导演视角，右边看当前机位取景" onClick={() => { resetPlay(); setSplit(v => !v); setView(v => v === 'director' ? (curCams[0]?.id || 'director') : v) }}>双机位对比</button>
         <span className="cxe-gp-spacer" />
         <button className="cxe-d3-btn" disabled={!histRef.current.length} onClick={undo} title="撤销上一步（Ctrl+Z）">↩ 撤销</button>
         <select className="cxe-d3-sel" value={aspect} onChange={e => setAspect(e.target.value)} title="镜头画幅比例（取景框内即为最终输出画面）">
@@ -1583,7 +2172,18 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
                 <div className="d3x-tip">点上面示例只是填入文字，再点「帮我搭好」即可执行。</div>
               </div>
 
-              <div className="d3x-sec-t"><span>经典场景一键开拍 <em>带机位</em></span></div>
+              <div className="d3x-sec-t"><span>剧情动作场景一键开拍 <em>含时间轴+运镜预演</em></span></div>
+              <div className="d3x-tpl-grid" style={{ marginBottom: 6 }}>
+                <button className="d3x-tpl hot" onClick={() => applyQuickTemplate('martial')} title="古风石柱阵，两人出拳踢腿对决，含推拉环绕三段运镜"><b>⚔ 武戏对打</b><span>出拳踢腿 · 推/环绕运镜</span></button>
+                <button className="d3x-tpl hot" onClick={() => applyQuickTemplate('streetChase')} title="现代雨夜霓虹街头追逐奔跑，含跟拍与俯拍横移"><b>🏃 街头追逐</b><span>奔跑追逐 · 跟拍/俯拍</span></button>
+                <button className="d3x-tpl hot" onClick={() => applyQuickTemplate('skyFlight')} title="仙侠御空飞行，人物悬空起飞、升空拉升与环绕运镜"><b>🕊 飞天入地 · 御空</b><span>悬浮飞行 · 升镜/环绕</span></button>
+                <button className="d3x-tpl hot" onClick={() => applyQuickTemplate('innStory')} title="中式客栈室内：茶桌太师椅立柜灯笼，暖光对话戏"><b>🏮 客栈江湖</b><span>中式布景 · 缓推/横移</span></button>
+                <button className="d3x-tpl hot" onClick={() => applyQuickTemplate('bambooFight')} title="松林剑影轻功对决：跃起、踢腿、穿林侧移跟拍"><b>🌲 松林剑影</b><span>轻功跃起 · 滑轨/环绕</span></button>
+                <button className="d3x-tpl hot" onClick={() => applyQuickTemplate('rooftop')} title="现代夜景高楼天台，铁网与远处亮灯楼宇，冷暖逆光对峙"><b>🌃 天台决战</b><span>城市夜景 · 手持/推镜</span></button>
+              </div>
+              <div className="d3x-tip" style={{ marginBottom: 12 }}>点上方任一剧情场景：自动配好写实布景、灯光、人物动作时间表与 3 段运镜，打开后点底部「▶ 播放」即可看整段戏！</div>
+
+              <div className="d3x-sec-t"><span>经典场景一键开拍 <em>静态摆拍机位</em></span></div>
               <div className="d3x-tpl-grid" style={{ marginBottom: 14 }}>
                 <button className="d3x-tpl" onClick={() => applyQuickTemplate('solo')}><b>◎ 单人质感人像</b><span>主角站位 + 特写/中景</span></button>
                 <button className="d3x-tpl" onClick={() => applyQuickTemplate('duo')}><b>◎ 双人对话</b><span>面对面坐 + 过肩/双机位</span></button>
@@ -1618,12 +2218,25 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
                 <small onClick={() => setPropOpen(v => !v)}>{propOpen ? '收起分组' : '全部分类'}</small>
               </div>
               <input className="d3x-obj-in" style={{ marginBottom: 8 }} placeholder="搜索道具，如 桌 / 树 / 车" value={q} onChange={e => setQ(e.target.value)} />
-              {(propOpen ? PROP_GROUPS.map(([g, arr]) => ({ g, arr })) : [{ g: '', arr: filteredProps.map(p => p[0]) }]).map(grp => (
-                <div key={grp.g || 'all'} style={{ marginBottom: 8 }}>
-                  {grp.g && <div className="d3x-tip" style={{ margin: '4px 0 5px' }}>{grp.g}</div>}
-                  <div className="cxe-d3-libgrid">
-                    {grp.arr.map(k => { const lb = (PROP_MODELS.find(p => p[0] === k) || ['', k])[1]; return <button key={k} onClick={() => addObject('prop', k)}>{lb}</button> })}
-                  </div>
+              {(ql ? [{ g: '', arr: filteredProps.map(p => p[0]) }] : PROP_GROUPS.map(([g, arr]) => ({ g, arr }))).map(grp => (
+                <div key={grp.g || 'all'} style={{ marginBottom: 10 }}>
+                  {grp.g && <div className="d3x-tip" style={{ margin: '4px 0 6px', color: 'rgba(255,255,255,.62)' }}>{grp.g} · 写实模型</div>}
+                  {!ql && grp.arr.length === 0 ? null : (
+                    <div className="d3x-pcard-grid">
+                      {grp.arr.map(k => {
+                        const lb = (PROP_MODELS.find(p => p[0] === k) || ['', k])[1]
+                        const pm = PROP_GLB_MAP[k]
+                        const isOn = selObj?.kind === 'prop' && selObj?.model === k
+                        return (
+                          <button key={k} type="button" className={'d3x-pcard' + (isOn ? ' on' : '')} onClick={() => addObject('prop', k)} title={'点击添加：' + lb}>
+                            {pm ? <img src={pm.thumb} alt={lb} loading="lazy" /> : <div className="d3x-pball" />}
+                            <span>{lb}</span>
+                          </button>
+                        )
+                      })}
+                      {ql && !grp.arr.length && <div className="d3x-tip">没找到「{q}」相关道具</div>}
+                    </div>
+                  )}
                 </div>
               ))}
 
@@ -1774,16 +2387,17 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
         </div>
 
         {/* 中间：3D 视口 + 取景框遮幅 + 底部视角切换胶囊 */}
-        <div className="cxe-d3-view">
+        <div className="cxe-d3-view" style={{ '--d3-tl-h': tlOpen ? '202px' : '0px' }}>
           <div className="cxe-d3-mount" ref={mountRef} />
           <div className="d3x-view-ops">
-            <button className={view === 'director' ? 'on' : ''} onClick={() => { setView('director'); setSel(null) }}>自由导演视角</button>
-            {infoCam && view !== 'director' && <span style={{ fontSize: 11.5, color: '#c8d2ff', padding: '0 6px' }}>正在看：{infoCam.name}</span>}
+            <button className={view === 'director' ? 'on' : ''} onClick={() => exitTlToFreeCam('director')}>自由导演视角</button>
+            {infoCam && view !== 'director' && !(tlOpen && tlCamView) && <span className="d3x-view-camname">正在看：{infoCam.name}</span>}
+            {tlOpen && tlCamView && <span className="d3x-tl-tag" title="当前时间轴播放头所处的运镜状态">⏱ {activeMoveSeg ? (D3_MOVE_INFO[activeMoveSeg.move] || {}).zh : '当前机位画面'} · {playT.toFixed(1)}s</span>}
             <button onClick={() => setHelp(v => !v)} title="操作说明">? 操作说明</button>
           </div>
 
           {/* 机位取景框 DOM 覆盖层（与 WebGL scissor 精确对齐） */}
-          {view !== 'director' && mode !== 'dynamic' && !split && infoCam && (
+          {view !== 'director' && mode !== 'dynamic' && !split && !(tlOpen && tlCamView) && infoCam && (
             <div className="d3x-frame-border" style={{ left: frameRect.x, top: frameRect.y, width: frameRect.w, height: frameRect.h }}>
               {sc.showThirds !== false && (
                 <>
@@ -1807,21 +2421,137 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
                 <span>2. 左侧「选镜头构图」：点一下「特写 / 中景」「正面 / 过肩拍」，镜头自动摆好，不需要算坐标！</span>
                 <span>3. 自由视角下：按住鼠标拖动旋转方向、滚轮拉远拉近、WASD 平移；点对象选中后在右侧面板改朝向和动作。</span>
                 <span>4. 点右上角「出镜头到画布」：自动在画布生成「构图参考图 + 写好提示词的镜头节点」，关掉导演台就能直接生成！</span>
+                <span>5. 做视频点「⏱ 时间轴排戏」：在轨道上双击某秒加人物关键帧、点快捷按钮加运镜，点「▶ 播放」实时看整段戏；满意后点「按时间轴出分镜段」一键把每段变成画布上带运镜与动作提示词的视频镜头节点！</span>
               </div>
             </div>
           )}
 
           {/* 底部悬浮视角胶囊（编号从 1 开始，带景别名） */}
           {mode !== 'dynamic' && (
-            <div className="cxe-d3-cams d3x-cams-bottom">
-              <button className={view === 'director' ? 'on' : ''} onClick={() => { setView('director'); setSel(null) }}>导演视角</button>
+            <div className="cxe-d3-cams d3x-cams d3x-cams-bottom">
+              <button className={view === 'director' && !(tlOpen && tlCamView) ? 'on' : ''} onClick={() => exitTlToFreeCam('director')}>导演视角</button>
               {curCams.map((c, i) => (
-                <button key={c.id} className={view === c.id ? 'on' : ''} onClick={() => { setView(c.id); setSel(null) }} title={c.name + '（点击查看该机位取景框）'}>{i + 1} · {c.name}</button>
+                <button key={c.id} className={view === c.id && !(tlOpen && tlCamView) ? 'on' : ''} onClick={() => exitTlToFreeCam(c.id)} title={c.name + '（点击查看该机位取景框）'}>{i + 1} · {c.name}</button>
               ))}
-              <button className="add" onClick={() => addCamera()} title="把当前导演视角保存成机位">＋ 新机位</button>
+              <button className="add" onClick={() => { exitTlToFreeCam(view === 'director' ? 'director' : view); addCamera() }} title="把当前导演视角保存成机位">＋ 新机位</button>
             </div>
           )}
           {status && <div className="d3x-status-pill" title={status}>{status}</div>}
+
+          {/* 时间轴排戏与运镜面板 */}
+          {tlOpen && (
+            <div className="d3x-tl" onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
+              <div className="d3x-tl-head">
+                <button type="button" className={'d3x-tl-play' + (playing ? ' on' : '')} onClick={togglePlay}>{playing ? '⏸ 暂停' : '▶ 播放'}</button>
+                <button type="button" className="d3x-tl-b" onClick={resetPlay} title="停止播放并回到 0 秒恢复自由视角">⏹ 复位</button>
+                <span className="d3x-tl-clock"><b>{playT.toFixed(1)}</b>s / {tlData.duration.toFixed(0)}s</span>
+                <label className="d3x-tl-lab">总时长<input className="d3x-tl-num" type="number" min={4} max={60} value={tlData.duration} onChange={e => saveTl({ ...tlData, duration: Math.max(4, Math.min(60, Number(e.target.value) || 10)) })} />秒</label>
+                <label className="d3x-tl-chk" title="勾选后画面实时按时间轴运镜镜头取景；取消勾选可一边看时间轴一边自由转视角看人物走位"><input type="checkbox" checked={tlCamView} onChange={e => { setTlCamView(e.target.checked); tlLiveRef.current.camPreview = e.target.checked }} />运镜取景</label>
+                <button type="button" className="d3x-tl-b" onClick={autoDemoTimeline} title="一键生成 12 秒示范人物动作与三段连续运镜">✦ 一键排戏</button>
+                <button type="button" className="d3x-tl-b" onClick={applyFrameToScene} title="把当前游标所在秒的人物位置与动作写回场景">◎ 应用此帧站位</button>
+                <button type="button" className="d3x-tl-exp" disabled={busy} onClick={doExportTimeline} title={onlyImage ? '按运镜段拆成参考图节点到画布' : '按运镜段拆成「参考图节点 → 视频镜头节点」到画布，自带运镜英文提示词、分秒动作时间表与对应时长'}>{busy ? '导出中…' : (onlyImage ? '⇪ 按时间轴出参考图' : '⇪ 按时间轴出分镜段')}</button>
+                <button type="button" className="d3x-tl-close" onClick={closeTimeline} title="收起时间轴并恢复场景摆放">×</button>
+              </div>
+
+              <div className="d3x-tl-grid">
+                <div className="d3x-tl-sides">
+                  <div className="d3x-tl-side">秒刻度</div>
+                  <div className="d3x-tl-side">🎥 运镜</div>
+                  <div className="d3x-tl-side char-side">
+                    <select value={tlTrackCharId} onChange={e => setTlCharId(e.target.value)} title="选择要排动作时间表的表演角色">
+                      {!tlTrackCharId && <option value="">选角色</option>}
+                      {curObjs.filter(o => o.kind === 'character').map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+                    </select>
+                  </div>
+                </div>
+                <div className="d3x-tl-tracks" ref={tlTrackRef} onPointerDown={startScrub}>
+                  <div className="d3x-tl-ruler">
+                    {Array.from({ length: Math.floor(tlData.duration) + 1 }).map((_, i) => (
+                      <span key={i} style={{ left: (i / tlData.duration * 100) + '%' }}>{i % 2 === 0 || tlData.duration <= 15 ? i + 's' : ''}</span>
+                    ))}
+                  </div>
+                  <div className="d3x-tl-lane cam-lane">
+                    {tlData.camMoves.map(m => (
+                      <button key={m.id} type="button" className={'d3x-tl-cblk' + (selMoveId === m.id ? ' on' : '')}
+                        style={{ left: (m.start / tlData.duration * 100) + '%', width: ((m.end - m.start) / tlData.duration * 100) + '%' }}
+                        onPointerDown={e => { e.stopPropagation(); setSelMoveId(m.id); setSelKf(null); seekTo(m.start) }}
+                        title={`${(D3_MOVE_INFO[m.move] || {}).zh} · ${m.start}s ~ ${m.end}s（点击选中后可在下方修改）`}>
+                        {(D3_MOVE_INFO[m.move] || {}).zh}
+                      </button>
+                    ))}
+                    {!tlData.camMoves.length && <div className="d3x-tl-empty-tip">还没有运镜：点击下方快捷运镜按钮即可插入一段</div>}
+                  </div>
+                  <div className="d3x-tl-lane char-lane" onDoubleClick={e => {
+                    e.stopPropagation()
+                    if (!tlTrackChar) return
+                    const r = e.currentTarget.getBoundingClientRect()
+                    const tSec = Math.max(0, Math.min(tlData.duration, (e.clientX - r.left) / Math.max(1, r.width) * tlData.duration))
+                    recordKeyframe(+tSec.toFixed(1))
+                  }}>
+                    {((tlData.charTracks || {})[tlTrackCharId] || []).map(k => (
+                      <button key={k.id} type="button" className={'d3x-tl-kf' + (selKf && selKf.id === k.id ? ' on' : '')}
+                        style={{ left: (k.time / tlData.duration * 100) + '%' }}
+                        onPointerDown={e => { e.stopPropagation(); setSelKf({ oid: tlTrackCharId, id: k.id }); setSelMoveId(''); setTlCharId(tlTrackCharId); seekTo(k.time) }}
+                        title={`第 ${k.time}s · ${(CHAR_ANIMS.find(a => a[0] === k.anim) || [])[1] || k.anim}（点击定位编辑）`} />
+                    ))}
+                    {!((tlData.charTracks || {})[tlTrackCharId] || []).length && <div className="d3x-tl-empty-tip">双击此处任意秒位置，即可给「{tlTrackChar ? tlTrackChar.name : '角色'}」记一个动作关键帧</div>}
+                  </div>
+                  <div className="d3x-tl-cursor" style={{ left: (playT / tlData.duration * 100) + '%' }}><i /></div>
+                </div>
+              </div>
+
+              <div className="d3x-tl-edit">
+                {selMoveId && tlData.camMoves.some(m => m.id === selMoveId) ? (() => {
+                  const m = tlData.camMoves.find(x => x.id === selMoveId)
+                  return (
+                    <>
+                      <span className="d3x-tl-etag cam">运镜段</span>
+                      <select className="d3x-tl-sel wide" value={m.move} onChange={e => patchMove(m.id, { move: e.target.value })}>
+                        {D3_MOVE_KEYS.map(k => <option key={k} value={k}>{D3_MOVE_INFO[k].zh}</option>)}
+                      </select>
+                      <select className="d3x-tl-sel" value={m.sizeKey} onChange={e => patchMove(m.id, { sizeKey: e.target.value })} title="景别">
+                        {D3_SHOT_SIZES.map(([k, lb]) => <option key={k} value={k}>{lb}</option>)}
+                      </select>
+                      <select className="d3x-tl-sel" value={m.angleKey} onChange={e => patchMove(m.id, { angleKey: e.target.value })} title="拍摄角度">
+                        {D3_ANGLE_PRESETS.map(([k, lb]) => <option key={k} value={k}>{lb}</option>)}
+                      </select>
+                      <select className="d3x-tl-sel subj" value={m.subjectId || ''} onChange={e => patchMove(m.id, { subjectId: e.target.value })} title="镜头围绕哪个主体">
+                        <option value="">自动主体</option>
+                        {charsForSubj.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+                      </select>
+                      <label className="d3x-tl-lab">从<input className="d3x-tl-num sm" type="number" step="0.5" value={m.start} onChange={e => patchMove(m.id, { start: Number(e.target.value) })} /></label>
+                      <label className="d3x-tl-lab">到<input className="d3x-tl-num sm" type="number" step="0.5" value={m.end} onChange={e => patchMove(m.id, { end: Number(e.target.value) })} />秒</label>
+                      <button type="button" className="d3x-tl-b del" onClick={() => delMove(m.id)}>删除此运镜</button>
+                    </>
+                  )
+                })() : (selKf && curObjs.some(o => o.id === selKf.oid) && (tlData.charTracks[selKf.oid] || []).some(k => k.id === selKf.id)) ? (() => {
+                  const o = curObjs.find(x => x.id === selKf.oid)
+                  const k = (tlData.charTracks[selKf.oid] || []).find(x => x.id === selKf.id)
+                  return (
+                    <>
+                      <span className="d3x-tl-etag kf">{o.name} · 关键帧</span>
+                      <label className="d3x-tl-lab">第<input className="d3x-tl-num sm" type="number" step="0.5" min="0" value={k.time} onChange={e => patchKeyframe(selKf.oid, k.id, { time: Number(e.target.value) })} />秒</label>
+                      <span className="d3x-tl-lab">动作</span>
+                      <select className="d3x-tl-sel" value={k.anim} onChange={e => patchKeyframe(selKf.oid, k.id, { anim: e.target.value })}>
+                        {CHAR_ANIMS.map(([ak, lb]) => <option key={ak} value={ak}>{lb}</option>)}
+                      </select>
+                      <label className="d3x-tl-lab">朝向<input className="d3x-tl-num sm" type="number" step="15" value={Math.round(k.rotY)} onChange={e => patchKeyframe(selKf.oid, k.id, { rotY: Number(e.target.value) })} />°</label>
+                      <button type="button" className="d3x-tl-b" onClick={() => patchKeyframe(selKf.oid, k.id, { pos: [...(o.pos || [0, 0, 0])], rotY: Number(o.rotY) || 0 })} title="读取场景中该角色当前拖拽好的站位">抓取当前站位</button>
+                      <button type="button" className="d3x-tl-b del" onClick={() => delKeyframe(selKf.oid, k.id)}>删除关键帧</button>
+                    </>
+                  )
+                })() : (
+                  <>
+                    <span className="d3x-tl-lab" style={{ marginRight: 2 }}>在 {playT.toFixed(1)}s 加运镜：</span>
+                    {[['push', '缓推近'], ['pull', '拉远'], ['slideL', '左横移'], ['slideR', '右横移'], ['orbitL', '左环绕'], ['rise', '升镜'], ['follow', '跟随'], ['handheld', '手持感']].map(([mk2, ml]) => (
+                      <button key={mk2} type="button" className="d3x-tl-chip" onClick={() => addMoveAt(playT, mk2, 3)}>+ {ml}</button>
+                    ))}
+                    {tlTrackChar && <button type="button" className="d3x-tl-chip kf" onClick={() => recordKeyframe(playT)} title={`把「${tlTrackChar.name}」当前在场景中的站位与动作记录到第 ${playT.toFixed(1)} 秒`}>◆ 记人物关键帧</button>}
+                  </>
+                )}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* 右栏：选中对象时显示「人话属性」，否则显示「当前镜头提示词与构图自检」 */}
@@ -1877,7 +2607,8 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
                     <div className="d3x-act-grid">
                       {CHAR_ANIMS.map(([k, lb]) => <button key={k} className={(selObj.anim || 'idle') === k ? 'on' : ''} onClick={() => patchSel({ anim: k })}>{lb}</button>)}
                     </div>
-                    {selObj.modelUrl && <div className="d3x-tip" style={{ marginTop: 6 }}>坐下动作臀部约在地面 0.5m 高处，放在椅子上时微调左右/前后位置即可对齐椅面。</div>}
+                    <button type="button" className="d3x-kf-quick" onClick={() => { if (!tlOpen) openTimeline(); recordKeyframe(playT) }}>⏱ 在 {playT.toFixed(1)}s 记时间轴关键帧</button>
+                    {selObj.modelUrl && <div className="d3x-tip" style={{ marginTop: 6 }}>坐下臀部约在离地 0.5m 处（下方高度框可调）；飞行/跃起会自动离地悬浮。</div>}
                   </>
                 )}
                 {selObj.kind === 'model' && (
@@ -1910,10 +2641,11 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
                   )}
                   <div className="d3x-fld-l"><span>位置微调（也可直接在 3D 画面里拖动）</span></div>
                   <div className="cxe-d3-xyz">
-                    <input type="number" step="0.2" title="左右 X" value={Number(selObj.pos?.[0]) || 0} onChange={e => patchPos(0, Number(e.target.value))} />
-                    <input type="number" step="0.2" title="前后 Z" value={Number(selObj.pos?.[2]) || 0} onChange={e => { const arr = [...(selObj.pos || [0, 0, 0])]; arr[2] = Number(e.target.value); patchSel({ pos: arr }) }} />
+                    <input type="number" step="0.2" title="左右位置 X" value={Number(selObj.pos?.[0]) || 0} onChange={e => patchPos(0, Number(e.target.value))} />
+                    <input type="number" step="0.2" title="离地高度 Y（大于 0 即悬空）" value={Number(selObj.pos?.[1]) || 0} onChange={e => patchPos(1, Number(e.target.value))} />
+                    <input type="number" step="0.2" title="前后位置 Z" value={Number(selObj.pos?.[2]) || 0} onChange={e => patchPos(2, Number(e.target.value))} />
                   </div>
-                  <div className="d3x-tip">左框 = 左右位置，右框 = 前后位置（按「地面平行拖拽」直接拖小人最直观）。</div>
+                  <div className="d3x-tip">左=左右 X，中=离地高度 Y（&gt;0 悬空），右=前后 Z；也可直接在 3D 画面里拖动站位。</div>
                 </div>
 
                 <div className="d3x-row">

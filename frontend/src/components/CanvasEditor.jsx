@@ -1570,7 +1570,7 @@ export default function CanvasEditor(P) {
               id: vidId, type: 'video', x: baseX + 400, y: baseY,
               name: ((m.name || '3D镜头')) + ' · 分镜',
               vprompt: m.prompt || '', lastPrompt: m.prompt || '', lastAspect: m.aspect || '16:9',
-              lastSeconds: 5, fromDirector3d: dn.id,
+              lastSeconds: Math.max(3, Math.min(15, Math.round(Number(m.duration) || 5))), fromDirector3d: dn.id,
             }
             setNodes(ns => [...ns, imgNode, vidNode])
             setEdges(es => {
