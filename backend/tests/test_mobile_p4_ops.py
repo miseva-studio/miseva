@@ -232,6 +232,14 @@ def test_min_app_version_and_app_update_config(client):
         assert bad.status_code == 400
         bad2 = client.post("/api/mobile/app-update", headers=_hdr(ow["device_token"]), json={"min_app_version": "abc"})
         assert bad2.status_code == 400
+        # 站内相对路径（跟随当前实例地址，实例重启换域名后自动指向新地址）
+        rel = client.post("/api/mobile/app-update", headers=_hdr(ow["device_token"]),
+                          json={"manifest_url": "/media/mobile/version.json"})
+        assert rel.status_code == 200, rel.text
+        assert client.get("/api/auth/me", headers=_hdr(vw["device_token"])).json().get("app_update_url") == "/media/mobile/version.json"
+        # 恢复为绝对地址，后续断言不受影响
+        client.post("/api/mobile/app-update", headers=_hdr(ow["device_token"]),
+                    json={"manifest_url": "https://example.com/app/version.json"})
         # operator / viewer 写 403（中间件）
         for tok in (op["device_token"], vw["device_token"]):
             d = client.post("/api/mobile/app-update", headers=_hdr(tok), json={"min_app_version": "9.9.9"})

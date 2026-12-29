@@ -86,7 +86,8 @@ class _AboutPageState extends ConsumerState<AboutPage> {
 
   String get _manifestUrl {
     final fromCfg = asStr(_serverCfg?['manifest_url']);
-    return fromCfg.isNotEmpty ? fromCfg : _kDefaultUpdateManifest;
+    final origin = ref.read(appControllerProvider).session?.origin ?? '';
+    return resolveManifestUrl(fromCfg.isNotEmpty ? fromCfg : _kDefaultUpdateManifest, origin);
   }
 
   Future<void> _editConfig() async {
@@ -97,14 +98,14 @@ class _AboutPageState extends ConsumerState<AboutPage> {
       p4Toast(context, '仅机主可设置 APP 更新源');
       return;
     }
-    final urlCtrl = TextEditingController(text: _manifestUrl);
+    final urlCtrl = TextEditingController(text: asStr(_serverCfg?['manifest_url'], _kDefaultUpdateManifest));
     final minCtrl = TextEditingController(text: asStr(_serverCfg?['min_app_version'], '0.0.0'));
     final iosCtrl = TextEditingController(text: asStr(_serverCfg?['ios_url']));
     await showAppSheet<void>(
       context,
       title: 'APP 在线更新源设置（仅机主）',
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        TextField(controller: urlCtrl, keyboardType: TextInputType.url, decoration: p4InputDecoration('version.json 地址（https）', hint: 'https://example.com/app/version.json')),
+        TextField(controller: urlCtrl, keyboardType: TextInputType.url, decoration: p4InputDecoration('version.json 地址（https 或 /站内路径）', hint: 'https://example.com/app/version.json 或 /media/mobile/version.json')),
         const SizedBox(height: 8),
         TextField(controller: minCtrl, decoration: p4InputDecoration('最低兼容版本 min_app_version', hint: '如 1.0.0')),
         const SizedBox(height: 8),

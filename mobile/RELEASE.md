@@ -65,7 +65,7 @@ flutter build apk --release --target-platform android-arm64
 
 字段说明：
 - `versionName` / `versionCode`：新版本的版本名与版本号（与 `pubspec.yaml` 一致）。
-- `apkUrl`：APK 下载地址；相对路径会基于 `version.json` 所在 origin 解析为绝对地址。
+- `apkUrl`：APK 下载地址；相对路径会基于 `version.json` 所在 origin 解析为绝对地址（推荐直接写 `/media/mobile/miseva-latest.apk`，跟随实例地址）。
 - `apkSize`（可选）：字节数；提供后会校验文件大小。
 - `sha256`（可选）：提供后 APP 下载完会校验 sha256，不匹配拒绝安装。
 - `releaseNotes`：更新日志（换行文本，展示在更新弹窗）。
@@ -85,7 +85,7 @@ curl -X POST http://127.0.0.1:6006/api/mobile/app-update \
   -d '{"manifest_url":"https://example.com/miseva/version.json","min_app_version":"1.0.0","ios_url":""}'
 ```
 
-   - `manifest_url`：固定公网 HTTPS 地址的 `version.json`。
+   - `manifest_url`：更新源地址，可为公网 HTTPS 地址，也可写站内相对路径（如 `/media/mobile/version.json`，APP 会按当前实例地址解析，实例重启换域名后自动跟随、无需重配）。
    - `min_app_version`：镜像要求的最低 APP 版本（默认 `0.0.0`）；`/api/auth/me` 与 `/api/mobile/bootstrap` 会返回它。
    - APP 端「我的 → 关于与应用」里也可以由机主直接设置。
 

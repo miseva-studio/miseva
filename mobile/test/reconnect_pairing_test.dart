@@ -63,6 +63,16 @@ void main() {
       expect(isInstanceUnreachable(StateError('other')), isFalse);
     });
 
+    test('更新源站内路径跟随当前实例地址（换地址后自动指向新地址）', () {
+      expect(resolveManifestUrl('/media/mobile/version.json', 'https://new.example'),
+          'https://new.example/media/mobile/version.json');
+      expect(resolveManifestUrl('/media/mobile/version.json', 'https://new.example/'),
+          'https://new.example/media/mobile/version.json');
+      expect(resolveManifestUrl('https://cdn.example/v.json', 'https://new.example'),
+          'https://cdn.example/v.json');
+      expect(resolveManifestUrl('', 'https://new.example'), '');
+    });
+
     test('启动时旧地址 404（隧道失效）→ 清理会话并回配对页，带提示', () async {
       final store = MemorySessionStore();
       await _seed(store);

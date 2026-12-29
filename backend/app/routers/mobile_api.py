@@ -94,8 +94,8 @@ async def mobile_app_update_set(req: Request):
     b = b if isinstance(b, dict) else {}
     cur = ma.mobile_app_update()
     manifest_url = str(b.get("manifest_url", cur.get("manifest_url") or "") or "").strip()
-    if manifest_url and not re.match(r"^https://", manifest_url):
-        raise HTTPException(400, "更新源地址必须为 https 链接")
+    if manifest_url and not (manifest_url.startswith("/") or re.match(r"^https://", manifest_url)):
+        raise HTTPException(400, "更新源地址必须为 https 链接，或以 / 开头的站内路径（如 /media/mobile/version.json，自动跟随当前实例地址）")
     mv = str(b.get("min_app_version", cur.get("min_app_version") or "0.0.0") or "0.0.0").strip()
     if not re.match(r"^\d+(?:\.\d+){0,3}$", mv):
         raise HTTPException(400, "最低版本格式不正确，示例：1.0.0")

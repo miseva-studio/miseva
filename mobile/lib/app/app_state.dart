@@ -70,6 +70,18 @@ bool isInstanceUnreachable(Object e) {
 
 const String kReconnectNotice = '连不上已配对的实例（实例可能已重启或地址已变更），请用桌面端「设置 → 手机连接」的新二维码重新扫码连接。';
 
+/// 把更新源地址解析为可请求的绝对地址：支持 https 绝对地址，或以 / 开头的站内路径（跟随当前实例地址）。
+/// 实例重启/换地址后，站内路径会自动指向新地址，无需重新配置更新源。
+String resolveManifestUrl(String raw, String origin) {
+  final u = raw.trim();
+  if (u.isEmpty) return '';
+  if (u.startsWith('http://') || u.startsWith('https://')) return u;
+  if (u.startsWith('/') && origin.isNotEmpty) {
+    return origin.replaceAll(RegExp(r'/+$'), '') + u;
+  }
+  return u;
+}
+
 class AppController extends Notifier<AppState> {
   Timer? _hb;
   int _failCount = 0;

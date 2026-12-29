@@ -70,8 +70,9 @@ class _AppShellState extends ConsumerState<AppShell> {
     if (api == null || _curVer.isEmpty) return;
     try {
       final cfg = await api.p4AppUpdateGet();
-      var url = asStr(cfg['manifest_url'], ref.read(appControllerProvider).appUpdateUrl);
-      if (url.isEmpty) url = _kDefaultUpdateManifest;
+      final origin = ref.read(appControllerProvider).session?.origin ?? '';
+      var url = resolveManifestUrl(asStr(cfg['manifest_url'], ref.read(appControllerProvider).appUpdateUrl), origin);
+      if (url.isEmpty) url = resolveManifestUrl(_kDefaultUpdateManifest, origin);
       if (url.isEmpty || url == '') return;
       final m = await AppUpdateService.fetchManifest(url);
       if (!mounted) return;
