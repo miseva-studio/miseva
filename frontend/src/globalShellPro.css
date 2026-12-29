@@ -1,17 +1,24 @@
 /* ==========================================================================
-   全系统页面外壳与卡片尺寸统一规范（不改动内部组件功能与画布/项目编辑器/短剧沉浸布局）
-   规范：
-   1. 常规页面统一由页面根承载滚动或内部面板滚动，消除 .main 默认 28px 底部内边距叠加。
-   2. 面板工作区型页面：主面板撑满到底，底部距底栏统一 12px。
-   3. 自然流页面：内部滚动，滚到底最后一张卡片距底栏精确 12px，末元素 margin-bottom 清零。
-   4. 常规页 Hero 横幅统一 84px 紧凑规格，左右边距统一 20px。
+   全局统一页面外壳规范（globalShellPro.css）
+   职责：集中管理常规页面的统一滚动外壳、内外边距、面板撑满、首页卡片等高与 84px 横幅规范。
+   维护约定：同类选择器在本文件只保留唯一声明块，新增规范请并入对应章节，不再另起补丁段覆盖。
    ========================================================================== */
 
-/* ---- 1. 常规页面 main 外壳统一（精确圈定，不碰画布 / 项目编辑器 .psys / 短剧 .scr-page） ---- */
-main.main:has(.kb-page, .lib-page, .sk-page, .home2, .tc-page, .dp-page, .chat-page, .ac-page) {
-  display: flex !important; flex-direction: column !important;
-  overflow: hidden !important; padding: 0 !important; margin: 0 !important;
+main.main:has(.kb-page,
+.lib-page,
+.sk-page,
+.home2,
+.tc-page,
+.dp-page,
+.chat-page,
+.ac-page) {
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  padding: 0 !important;
+  margin: 0 !important;
 }
+
 main.main:has(.kb-page) > .kb-page,
 main.main:has(.lib-page) > .lib-page,
 main.main:has(.sk-page) > .sk-page,
@@ -20,230 +27,524 @@ main.main:has(.tc-page) > .tc-page,
 main.main:has(.dp-page) > .dp-page,
 main.main:has(.chat-page) > .chat-page,
 main.main:has(.ac-page) > .ac-page {
-  flex: 1 1 auto !important; min-height: 0 !important; width: 100% !important;
-  max-width: none !important; margin: 0 !important; box-sizing: border-box !important;
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  width: 100% !important;
+  max-width: none !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
 }
 
-/* ---- 2. 自然流滚动型页面（首页 / 任务中心 / 智能调度 / 服务与接口） ---- */
-main.main > .home2, main.main > .tc-page, main.main > .dp-page, main.main > .ac-page {
-  display: block !important; overflow-y: auto !important; overflow-x: hidden !important;
-  height: 100% !important; max-height: none !important; min-height: 0 !important;
+main.main > .home2,
+main.main > .tc-page,
+main.main > .dp-page,
+main.main > .ac-page {
+  display: block !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  height: 100% !important;
+  max-height: none !important;
+  min-height: 0 !important;
   padding: 14px 20px 12px !important;
 }
-main.main > .home2 > :first-child, main.main > .tc-page > :first-child,
-main.main > .dp-page > :first-child, main.main > .ac-page > :first-child { margin-top: 0 !important; }
-main.main > .home2 > :last-child, main.main > .tc-page > :last-child,
-main.main > .dp-page > :last-child, main.main > .ac-page > :last-child { margin-bottom: 0 !important; }
 
-/* ---- 3. 面板撑满型页面（项目库 / 素材库 / 专家 SKILL / 觅验助手） ---- */
-main.main > .kb-page, main.main > .sk-page, main.main > .lib-page {
-  display: flex !important; flex-direction: column !important;
-  overflow: hidden !important; padding: 14px 20px 12px !important; margin: 0 !important;
+main.main > .home2 > :first-child,
+main.main > .tc-page > :first-child,
+main.main > .dp-page > :first-child,
+main.main > .ac-page > :first-child {
+  margin-top: 0 !important;
 }
-/* 项目库 / 专家 SKILL 主双栏卡片撑满剩余高度（清掉原 min-height 620px 防溢出） */
-main.main > .kb-page .kb-card, main.main > .sk-page .sk-card {
-  flex: 1 1 auto !important; min-height: 0 !important; height: auto !important; margin-bottom: 0 !important;
-}
-main.main > .kb-page .kb-head, main.main > .sk-page .sk-head { flex-shrink: 0 !important; margin-bottom: 12px !important; }
 
-/* 素材库：上传卡固定不缩，在册资产卡撑满剩余高度，内部工具栏固定、列表滚动 */
-main.main > .lib-page { gap: 12px !important; }
-main.main > .lib-page .lib-card.lib-topbar { flex-shrink: 0 !important; margin: 0 !important; }
+main.main > .home2 > :last-child,
+main.main > .tc-page > :last-child,
+main.main > .dp-page > :last-child,
+main.main > .ac-page > :last-child {
+  margin-bottom: 0 !important;
+}
+
+main.main > .kb-page,
+main.main > .sk-page,
+main.main > .lib-page {
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  padding: 14px 20px 12px !important;
+  margin: 0 !important;
+}
+
+main.main > .kb-page .kb-card,
+main.main > .sk-page .sk-card {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  height: auto !important;
+  margin-bottom: 0 !important;
+}
+
+main.main > .kb-page .kb-head,
+main.main > .sk-page .sk-head {
+  flex-shrink: 0 !important;
+  margin-bottom: 12px !important;
+}
+
+main.main > .lib-page {
+  gap: 12px !important;
+}
+
+main.main > .lib-page .lib-card.lib-topbar {
+  flex-shrink: 0 !important;
+  margin: 0 !important;
+}
+
 main.main > .lib-page > .lib-card:not(.lib-topbar) {
-  flex: 1 1 auto !important; min-height: 0 !important; height: auto !important; margin: 0 !important;
-  display: flex !important; flex-direction: column !important; overflow: hidden !important;
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  height: auto !important;
+  margin: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  justify-content: flex-start !important;
+  gap: 0 !important;
 }
-main.main > .lib-page > .lib-card:not(.lib-topbar) { justify-content: flex-start !important; gap: 0 !important; }
+
 main.main > .lib-page > .lib-card:not(.lib-topbar) > .lib-head {
-  flex: 0 0 auto !important; height: auto !important; margin: 0 0 10px 0 !important;
+  flex: 0 0 auto !important;
+  height: auto !important;
+  margin: 0 0 10px 0 !important;
 }
+
 main.main > .lib-page > .lib-card:not(.lib-topbar) > .lib-toolbar {
-  flex: 0 0 auto !important; height: auto !important; margin: 0 0 0 0 !important; padding-bottom: 10px !important;
+  flex: 0 0 auto !important;
+  height: auto !important;
+  margin: 0 0 0 0 !important;
+  padding-bottom: 10px !important;
 }
-/* 最后一个子元素即列表区（.lib-grid / .lib-rows / .lib-table-wrap / .lib-empty），占满剩余高度内部滚动 */
+
 main.main > .lib-page > .lib-card:not(.lib-topbar) > :last-child {
-  flex: 1 1 auto !important; min-height: 0 !important; height: auto !important;
-  margin: 12px 0 0 0 !important; overflow-y: auto !important; align-content: start;
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  height: auto !important;
+  margin: 12px 0 0 0 !important;
+  overflow-y: auto !important;
+  align-content: start;
 }
+
 main.main > .lib-page > .lib-card:not(.lib-topbar) > .lib-empty {
-  padding: 6px 4px !important; display: block !important;
+  padding: 6px 4px !important;
+  display: block !important;
 }
 
-/* 觅验助手：底部输入舱距底栏统一 12px */
-main.main > .chat-page.jm-chat { height: auto !important; overflow: hidden !important; padding: 14px 20px 12px !important; }
-
-/* ---- 4. 素材库 / 任务中心 Hero 统一为 84px 紧凑横幅（与在线生成同款） ---- */
-.lib-page .ogp-hero.libpro-hero, .tc-page .ogp-hero.tcpro-hero {
-  height: 84px !important; min-height: 84px !important; max-height: 84px !important;
-  padding: 0 18px !important; border-radius: 16px !important; margin-bottom: 0 !important;
-  display: flex !important; flex-direction: row !important; align-items: center !important; justify-content: space-between !important;
-  flex-shrink: 0 !important; gap: 16px !important;
+main.main > .chat-page.jm-chat {
+  height: auto !important;
+  overflow: hidden !important;
+  padding: 14px 20px 12px !important;
 }
-.tc-page .ogp-hero.tcpro-hero { margin-bottom: 12px !important; }
-.libpro-hero::before, .tcpro-hero::before {
-  content: '🗂️'; width: 46px; height: 46px; border-radius: 13px; flex-shrink: 0;
-  display: inline-flex; align-items: center; justify-content: center; font-size: 22px;
-  background: var(--ac-grad, linear-gradient(135deg,#6c7cff,#a855f7)); color: #fff; box-shadow: 0 6px 16px rgba(0,0,0,.22);
-}
-.tcpro-hero::before { content: '☰'; }
-.libpro-hero .ogp-eyebrow, .tcpro-hero .ogp-eyebrow,
-.libpro-hero .ogp-pills, .tcpro-hero .ogp-pills { display: none !important; }
-.libpro-hero .ogp-title-lg, .tcpro-hero .ogp-title-lg { font-size: 20px !important; line-height: 1.25 !important; margin: 0 0 5px !important; }
-.libpro-hero .ogp-sub, .tcpro-hero .ogp-sub { font-size: 12.5px !important; margin: 0 !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.libpro-hero .ogp-hero-right, .tcpro-hero .ogp-hero-right { flex-direction: row !important; align-items: center !important; gap: 10px !important; }
-.tcpro-hero .tcpro-stat, .libpro-hero .libpro-stat { padding: 5px 12px !important; border-radius: 999px !important; }
-.libpro-ins-btn { white-space: nowrap; }
 
-/* ---- 5. 首页「最近项目」：新建项目虚线框与左侧项目封面框尺寸像素级一致（同宽 + 3:4 同高） ---- */
-.proj-grid { align-items: start !important; }
-.proj-cover { aspect-ratio: 3 / 4 !important; }
+.lib-page .ogp-hero.libpro-hero,
+.tc-page .ogp-hero.tcpro-hero {
+  height: 84px !important;
+  min-height: 84px !important;
+  max-height: 84px !important;
+  padding: 0 18px !important;
+  border-radius: 16px !important;
+  margin-bottom: 0 !important;
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  flex-shrink: 0 !important;
+  gap: 16px !important;
+}
+
+.tc-page .ogp-hero.tcpro-hero {
+  margin-bottom: 12px !important;
+}
+
+.libpro-hero::before,
+.tcpro-hero::before {
+  content: '🗂️';
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  background: var(--ac-grad, linear-gradient(135deg,#6c7cff,#a855f7));
+  color: #fff;
+  box-shadow: 0 6px 16px rgba(0,0,0,.22);
+}
+
+.tcpro-hero::before {
+  content: '☰';
+}
+
+.libpro-hero .ogp-eyebrow,
+.tcpro-hero .ogp-eyebrow,
+.libpro-hero .ogp-pills,
+.tcpro-hero .ogp-pills {
+  display: none !important;
+}
+
+.libpro-hero .ogp-title-lg,
+.tcpro-hero .ogp-title-lg {
+  font-size: 20px !important;
+  line-height: 1.25 !important;
+  margin: 0 0 5px !important;
+}
+
+.libpro-hero .ogp-sub,
+.tcpro-hero .ogp-sub {
+  font-size: 12.5px !important;
+  margin: 0 !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.libpro-hero .ogp-hero-right,
+.tcpro-hero .ogp-hero-right {
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 10px !important;
+}
+
+.tcpro-hero .tcpro-stat,
+.libpro-hero .libpro-stat {
+  padding: 5px 12px !important;
+  border-radius: 999px !important;
+}
+
+.libpro-ins-btn {
+  white-space: nowrap;
+}
+
+.proj-grid {
+  align-items: start !important;
+}
+
+.proj-cover {
+  aspect-ratio: 3 / 4 !important;
+}
+
 .proj-card.proj-new {
-  align-self: start !important; height: auto !important; min-height: 0 !important; max-height: none !important;
-  aspect-ratio: 3 / 4 !important; border-radius: 12px !important; box-sizing: border-box !important;
-  padding: 16px 12px !important; justify-content: center !important;
+  align-self: start !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  aspect-ratio: 3 / 4 !important;
+  border-radius: 12px !important;
+  box-sizing: border-box !important;
+  padding: 16px 12px !important;
+  justify-content: center !important;
 }
-.proj-card.proj-new .proj-name { font-size: 13px !important; }
-.proj-card.proj-new .proj-meta { font-size: 11px !important; line-height: 1.45 !important; max-width: 92%; }
 
-/* 窄屏适配 */
+.proj-card.proj-new .proj-name {
+  font-size: 13px !important;
+}
+
+.proj-card.proj-new .proj-meta {
+  font-size: 11px !important;
+  line-height: 1.45 !important;
+  max-width: 92%;
+}
+
 @media (max-width: 900px) {
-  main.main > .kb-page, main.main > .sk-page, main.main > .lib-page,
-  main.main > .home2, main.main > .tc-page, main.main > .dp-page, main.main > .ac-page { padding: 12px 12px 12px !important; }
+  main.main > .kb-page,
+  main.main > .sk-page,
+  main.main > .lib-page,
+  main.main > .home2,
+  main.main > .tc-page,
+  main.main > .dp-page,
+  main.main > .ac-page {
+    padding: 12px 12px 12px !important;
+  }
+
 }
 
-/* ---- 修复：恢复服务与接口原生左右分栏、任务中心/调度中心原生 flex 纵向间距（仅覆盖 display/flex/gap，不改变统一外壳 padding 与底间距） ---- */
 main.main > .tc-page {
-  display: flex !important; flex-direction: column !important; gap: 14px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 14px !important;
 }
-main.main > .tc-page > * { margin-top: 0 !important; margin-bottom: 0 !important; }
+
+main.main > .tc-page > * {
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
 
 main.main > .dp-page {
-  display: flex !important; flex-direction: column !important; gap: 10px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 10px !important;
 }
-main.main > .dp-page > * { margin-top: 0 !important; margin-bottom: 0 !important; }
+
+main.main > .dp-page > * {
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
 
 main.main > .ac-page {
-  display: flex !important; flex-direction: row !important; align-items: flex-start !important;
-  gap: 16px !important; overflow-y: auto !important; overflow-x: hidden !important;
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: flex-start !important;
+  gap: 16px !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
 }
+
 main.main > .ac-page > .ac-nav {
-  flex: 0 0 196px !important; width: 196px !important; flex-shrink: 0 !important;
-  position: sticky !important; top: 0 !important; align-self: flex-start !important;
-  max-height: calc(100vh - 146px) !important; overflow-y: auto !important; margin-bottom: 0 !important;
+  flex: 0 0 196px !important;
+  width: 196px !important;
+  flex-shrink: 0 !important;
+  position: sticky !important;
+  top: 0 !important;
+  align-self: flex-start !important;
+  max-height: calc(100vh - 146px) !important;
+  overflow-y: auto !important;
+  margin-bottom: 0 !important;
 }
+
 main.main > .ac-page > .ac-main {
-  flex: 1 1 auto !important; width: auto !important; min-width: 0 !important;
-  margin-top: 0 !important; margin-bottom: 0 !important; padding-bottom: 0 !important;
+  flex: 1 1 auto !important;
+  width: auto !important;
+  min-width: 0 !important;
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+  padding-bottom: 0 !important;
 }
-main.main > .ac-page > .ac-main > :last-child { margin-bottom: 0 !important; }
+
+main.main > .ac-page > .ac-main > :last-child {
+  margin-bottom: 0 !important;
+}
 
 @media (max-width: 1000px) {
-  main.main > .ac-page { flex-direction: column !important; }
-  main.main > .ac-page > .ac-nav {
-    flex: 0 0 auto !important; width: 100% !important; position: static !important;
-    max-height: none !important; display: flex !important; flex-wrap: wrap !important; gap: 4px !important;
+  main.main > .ac-page {
+    flex-direction: column !important;
   }
-  main.main > .ac-page > .ac-nav .ac-nav-title { width: 100% !important; }
-  main.main > .ac-page > .ac-nav .ac-nav-item { width: auto !important; }
+
+  main.main > .ac-page > .ac-nav {
+    flex: 0 0 auto !important;
+    width: 100% !important;
+    position: static !important;
+    max-height: none !important;
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 4px !important;
+  }
+
+  main.main > .ac-page > .ac-nav .ac-nav-title {
+    width: 100% !important;
+  }
+
+  main.main > .ac-page > .ac-nav .ac-nav-item {
+    width: auto !important;
+  }
+
 }
 
-/* ---- 6. 项目库 / 专家 SKILL / 智能调度中心 顶部统一升级为 84px 渐变横幅（与任务中心、素材库完全一致） ---- */
 main.main > .kb-page .kb-head.kb-head,
 main.main > .sk-page .sk-head.sk-head,
 main.main > .dp-page .dp-head.dp-head {
-  position: relative !important; overflow: visible !important;
-  height: 84px !important; min-height: 84px !important; max-height: 84px !important;
-  padding: 0 18px !important; border-radius: 16px !important; margin: 0 0 12px !important;
-  display: flex !important; flex-direction: row !important; flex-wrap: nowrap !important;
-  align-items: center !important; justify-content: flex-start !important; gap: 14px !important;
+  position: relative !important;
+  overflow: visible !important;
+  height: 84px !important;
+  min-height: 84px !important;
+  max-height: 84px !important;
+  padding: 0 18px !important;
+  border-radius: 16px !important;
+  margin: 0 0 12px !important;
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 14px !important;
   flex-shrink: 0 !important;
   background: radial-gradient(circle at 88% 0%, rgba(72,215,247,.16), transparent 45%), radial-gradient(circle at 12% 100%, rgba(244,111,178,.13), transparent 45%), linear-gradient(120deg, rgba(46,38,92,.88), rgba(30,33,66,.9) 55%, rgba(24,44,78,.88)) !important;
   border: 1px solid rgba(139,122,255,.32) !important;
   box-shadow: 0 14px 36px rgba(0,0,0,.22) !important;
 }
-/* 46px 渐变图标方块（重置旧版 4px 竖条伪元素） */
+
 main.main > .kb-page .kb-head.kb-head::before,
 main.main > .sk-page .sk-head.sk-head::before,
 main.main > .dp-page .dp-head.dp-head::before {
-  position: static !important; left: auto !important; top: auto !important; bottom: auto !important;
-  width: 46px !important; height: 46px !important; min-width: 46px !important;
-  border-radius: 13px !important; flex-shrink: 0 !important;
-  display: inline-flex !important; align-items: center !important; justify-content: center !important;
-  font-size: 23px !important; background: var(--ac-grad, linear-gradient(135deg,#6c7cff,#a855f7)) !important;
-  color: #fff !important; box-shadow: 0 6px 16px rgba(0,0,0,.22) !important;
+  position: static !important;
+  left: auto !important;
+  top: auto !important;
+  bottom: auto !important;
+  width: 46px !important;
+  height: 46px !important;
+  min-width: 46px !important;
+  border-radius: 13px !important;
+  flex-shrink: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  font-size: 23px !important;
+  background: var(--ac-grad, linear-gradient(135deg,#6c7cff,#a855f7)) !important;
+  color: #fff !important;
+  box-shadow: 0 6px 16px rgba(0,0,0,.22) !important;
 }
-main.main > .kb-page .kb-head.kb-head::before { content: '📚'; }
-main.main > .sk-page .sk-head.sk-head::before { content: '🧩'; }
-main.main > .dp-page .dp-head.dp-head::before { content: '🎛️'; }
 
-/* 标题与副标题 */
+main.main > .kb-page .kb-head.kb-head::before {
+  content: '📚';
+}
+
+main.main > .sk-page .sk-head.sk-head::before {
+  content: '🧩';
+}
+
+main.main > .dp-page .dp-head.dp-head::before {
+  content: '🎛️';
+}
+
 main.main > .kb-page .kb-head > div:first-child,
 main.main > .sk-page .sk-head > .sk-head-tt {
-  flex: 1 1 auto !important; min-width: 0 !important; margin: 0 auto 0 0 !important;
-  display: flex !important; flex-direction: column !important; justify-content: center !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  margin: 0 auto 0 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: center !important;
 }
+
 main.main > .kb-page .kb-head.kb-head h1,
 main.main > .sk-page .sk-head.sk-head h1 {
-  font-size: 20px !important; font-weight: 800 !important; line-height: 1.25 !important;
-  margin: 0 0 5px !important; color: #fff !important; letter-spacing: .3px !important;
+  font-size: 20px !important;
+  font-weight: 800 !important;
+  line-height: 1.25 !important;
+  margin: 0 0 5px !important;
+  color: #fff !important;
+  letter-spacing: .3px !important;
 }
+
 main.main > .kb-page .kb-head.kb-head p,
 main.main > .sk-page .sk-head.sk-head p {
-  font-size: 12.5px !important; line-height: 1.4 !important; margin: 0 !important;
-  color: rgba(255,255,255,.78) !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important;
+  font-size: 12.5px !important;
+  line-height: 1.4 !important;
+  margin: 0 !important;
+  color: rgba(255,255,255,.78) !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
 }
 
-/* 调度中心左侧标题区（.dp-head-l 内是 b + span） */
 main.main > .dp-page .dp-head .dp-head-l {
-  flex: 1 1 auto !important; min-width: 0 !important; margin: 0 !important;
-  display: flex !important; flex-direction: column !important; justify-content: center !important;
-}
-main.main > .dp-page .dp-head .dp-head-l > b {
-  display: block !important; font-size: 20px !important; font-weight: 800 !important; line-height: 1.25 !important;
-  color: #fff !important; margin: 0 0 5px !important;
-}
-main.main > .dp-page .dp-head .dp-head-l > span {
-  display: block !important; font-size: 12.5px !important; line-height: 1.4 !important; margin: 0 !important;
-  color: rgba(255,255,255,.78) !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: center !important;
 }
 
-/* 右侧按钮胶囊化（横幅深底上半透明白胶囊） */
-main.main > .kb-page .kb-head .kb-setting-wrap { flex-shrink: 0 !important; margin: 0 !important; }
-main.main > .kb-page .kb-head .kb-btn-ghost {
-  height: 34px !important; border-radius: 999px !important; padding: 0 15px !important;
-  font-size: 12.5px !important; font-weight: 600 !important; white-space: nowrap !important;
-  background: rgba(255,255,255,.1) !important; border: 1px solid rgba(255,255,255,.2) !important; color: #fff !important;
-  box-shadow: none !important; transition: background .15s ease, border-color .15s ease;
+main.main > .dp-page .dp-head .dp-head-l > b {
+  display: block !important;
+  font-size: 20px !important;
+  font-weight: 800 !important;
+  line-height: 1.25 !important;
+  color: #fff !important;
+  margin: 0 0 5px !important;
 }
-main.main > .kb-page .kb-head .kb-btn-ghost:hover { background: rgba(255,255,255,.18) !important; border-color: rgba(255,255,255,.32) !important; color: #fff !important; }
+
+main.main > .dp-page .dp-head .dp-head-l > span {
+  display: block !important;
+  font-size: 12.5px !important;
+  line-height: 1.4 !important;
+  margin: 0 !important;
+  color: rgba(255,255,255,.78) !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+main.main > .kb-page .kb-head .kb-setting-wrap {
+  flex-shrink: 0 !important;
+  margin: 0 !important;
+}
+
+main.main > .kb-page .kb-head .kb-btn-ghost {
+  height: 34px !important;
+  border-radius: 999px !important;
+  padding: 0 15px !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  white-space: nowrap !important;
+  background: rgba(255,255,255,.1) !important;
+  border: 1px solid rgba(255,255,255,.2) !important;
+  color: #fff !important;
+  box-shadow: none !important;
+  transition: background .15s ease, border-color .15s ease;
+}
+
+main.main > .kb-page .kb-head .kb-btn-ghost:hover {
+  background: rgba(255,255,255,.18) !important;
+  border-color: rgba(255,255,255,.32) !important;
+  color: #fff !important;
+}
 
 main.main > .dp-page .dp-head .dp-head-actions {
-  flex: 0 0 auto !important; margin-left: auto !important; display: flex !important; flex-direction: row !important;
-  align-items: center !important; gap: 8px !important; flex-wrap: nowrap !important;
+  flex: 0 0 auto !important;
+  margin-left: auto !important;
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 8px !important;
+  flex-wrap: nowrap !important;
 }
+
 main.main > .dp-page .dp-head .dp-head-actions .dp-btn {
-  height: 34px !important; min-height: 34px !important; border-radius: 999px !important; padding: 0 15px !important;
-  font-size: 12.5px !important; font-weight: 600 !important; white-space: nowrap !important;
-  background: rgba(255,255,255,.1) !important; border: 1px solid rgba(255,255,255,.2) !important; color: #fff !important;
-  box-shadow: none !important; margin: 0 !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  border-radius: 999px !important;
+  padding: 0 15px !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  white-space: nowrap !important;
+  background: rgba(255,255,255,.1) !important;
+  border: 1px solid rgba(255,255,255,.2) !important;
+  color: #fff !important;
+  box-shadow: none !important;
+  margin: 0 !important;
 }
-main.main > .dp-page .dp-head .dp-head-actions .dp-btn:hover { background: rgba(255,255,255,.18) !important; border-color: rgba(255,255,255,.32) !important; color: #fff !important; }
+
+main.main > .dp-page .dp-head .dp-head-actions .dp-btn:hover {
+  background: rgba(255,255,255,.18) !important;
+  border-color: rgba(255,255,255,.32) !important;
+  color: #fff !important;
+}
+
 main.main > .dp-page .dp-head .dp-head-actions .dp-btn.warn {
-  background: rgba(245,158,11,.16) !important; border-color: rgba(245,158,11,.4) !important; color: #fde68a !important;
+  background: rgba(245,158,11,.16) !important;
+  border-color: rgba(245,158,11,.4) !important;
+  color: #fde68a !important;
 }
-main.main > .dp-page .dp-head .dp-head-actions .dp-btn.warn:hover { background: rgba(245,158,11,.26) !important; }
+
+main.main > .dp-page .dp-head .dp-head-actions .dp-btn.warn:hover {
+  background: rgba(245,158,11,.26) !important;
+}
+
 main.main > .dp-page .dp-head .dp-head-actions .dp-btn.primary {
-  background: var(--ac-grad, linear-gradient(135deg,#6c7cff,#a855f7)) !important; border-color: transparent !important; color: #fff !important;
+  background: var(--ac-grad, linear-gradient(135deg,#6c7cff,#a855f7)) !important;
+  border-color: transparent !important;
+  color: #fff !important;
 }
-main.main > .dp-page .dp-stats { margin-top: 0 !important; }
+
+main.main > .dp-page .dp-stats {
+  margin-top: 0 !important;
+}
 
 @media (max-width: 1280px) {
   main.main > .kb-page .kb-head.kb-head p,
   main.main > .sk-page .sk-head.sk-head p,
-  main.main > .dp-page .dp-head .dp-head-l > span { max-width: 520px !important; }
+  main.main > .dp-page .dp-head .dp-head-l > span {
+    max-width: 520px !important;
+  }
+
 }
 
-/* ---- 6b. 三页 84px 横幅的浅色模式适配（与任务中心 / 素材库 body.light .ogp-hero 完全同款） ---- */
 body.light main.main > .kb-page .kb-head.kb-head,
 body.light main.main > .sk-page .sk-head.sk-head,
 body.light main.main > .dp-page .dp-head.dp-head {
@@ -251,37 +552,52 @@ body.light main.main > .dp-page .dp-head.dp-head {
   border-color: #d9e0ff !important;
   box-shadow: 0 10px 26px rgba(50, 60, 120, .07) !important;
 }
+
 body.light main.main > .kb-page .kb-head.kb-head h1,
 body.light main.main > .sk-page .sk-head.sk-head h1,
 body.light main.main > .dp-page .dp-head .dp-head-l > b {
   color: #1d2338 !important;
 }
+
 body.light main.main > .kb-page .kb-head.kb-head p,
 body.light main.main > .sk-page .sk-head.sk-head p,
 body.light main.main > .dp-page .dp-head .dp-head-l > span {
   color: #556180 !important;
 }
+
 body.light main.main > .kb-page .kb-head .kb-btn-ghost,
 body.light main.main > .dp-page .dp-head .dp-head-actions .dp-btn {
-  background: #fff !important; border-color: #c7d0fe !important; color: #4f46e5 !important;
+  background: #fff !important;
+  border-color: #c7d0fe !important;
+  color: #4f46e5 !important;
   box-shadow: 0 2px 6px rgba(80, 90, 180, .05) !important;
 }
+
 body.light main.main > .kb-page .kb-head .kb-btn-ghost:hover,
 body.light main.main > .dp-page .dp-head .dp-head-actions .dp-btn:hover {
-  background: #f5f6ff !important; border-color: #a5b4fc !important; color: #4338ca !important;
-}
-body.light main.main > .dp-page .dp-head .dp-head-actions .dp-btn.warn {
-  background: #fffbeb !important; border-color: #fcd34d !important; color: #b45309 !important;
-}
-body.light main.main > .dp-page .dp-head .dp-head-actions .dp-btn.warn:hover {
-  background: #fef3c7 !important; border-color: #fbbf24 !important; color: #92400e !important;
-}
-body.light main.main > .dp-page .dp-head .dp-head-actions .dp-btn.primary {
-  background: var(--ac-grad, linear-gradient(135deg,#6c7cff,#a855f7)) !important;
-  border-color: transparent !important; color: #fff !important;
+  background: #f5f6ff !important;
+  border-color: #a5b4fc !important;
+  color: #4338ca !important;
 }
 
-/* ---- 7. 全站横幅阴影统一：浅色模式统一柔和浅紫灰投影（避免深色模式 0.22 黑阴影在浅底发灰，也不致过淡看不见） ---- */
+body.light main.main > .dp-page .dp-head .dp-head-actions .dp-btn.warn {
+  background: #fffbeb !important;
+  border-color: #fcd34d !important;
+  color: #b45309 !important;
+}
+
+body.light main.main > .dp-page .dp-head .dp-head-actions .dp-btn.warn:hover {
+  background: #fef3c7 !important;
+  border-color: #fbbf24 !important;
+  color: #92400e !important;
+}
+
+body.light main.main > .dp-page .dp-head .dp-head-actions .dp-btn.primary {
+  background: var(--ac-grad, linear-gradient(135deg,#6c7cff,#a855f7)) !important;
+  border-color: transparent !important;
+  color: #fff !important;
+}
+
 body.light .ogp-hero,
 body.light .lib-page .ogp-hero.libpro-hero,
 body.light .tc-page .ogp-hero.tcpro-hero,
