@@ -144,6 +144,13 @@ function WaveCanvas({ peaks, duration, segments, selIdx, playhead, onPick, ratio
   )
 }
 
+const MV_STEPS_META = [
+  { title: '选曲与卡点分段', sub: '真实波形 · 乐句节奏切点', tip: '小贴士：在第 1 步选曲或上传歌曲后，可直接框选波形只听副歌，也可以手动添加/删除分段切点微调卡点。' },
+  { title: '视觉圣经画风', sub: '风格预设 · 锁主角形象 · 引擎', tip: '小贴士：先设定好画风与主角参考图，再点生成视觉圣经与分段构想，能最大程度避免全片角色换脸跳戏。' },
+  { title: '分镜画面与出片', sub: '首帧定画面 · 视频生成 · 多版本', tip: '小贴士：建议先批量把各段首帧图出好，挑出满意的画面后再批量图生视频（I2V），出片率最高最省算力。' },
+  { title: '混音成片与导出', sub: '原曲精准铺底 · MP4 放映下载', tip: '小贴士：成片会自动按每段原曲时间码精确裁切你的视频并铺回原曲，导出后可直接下载发布到抖音/红果。' },
+]
+
 export default function MV({ pid, project, setProject, ensureProject, now }) {
   const [audios, setAudios] = useState([])
   const [assetId, setAssetId] = useState('')
@@ -186,6 +193,21 @@ export default function MV({ pid, project, setProject, ensureProject, now }) {
   const [allowPartial, setAllowPartial] = useState(false)
   const [watchUrl, setWatchUrl] = useState('')
   const hydratedPidRef = useRef('')
+  const [mvsStep, setMvsStep] = useState(0)
+  const mvsRootRef = useRef(null)
+  const switchMvStep = (s) => {
+    const next = Math.max(0, Math.min(MV_STEPS_META.length - 1, s))
+    setMvsStep(next)
+    setTimeout(() => {
+      try {
+        if (mvsRootRef.current) {
+          mvsRootRef.current.querySelectorAll('.mvs-step-hidden video').forEach(v => { try { v.pause() } catch (e) {} })
+          mvsRootRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        }
+      } catch (e) {}
+    }, 50)
+  }
+
 
   const shots = (mv && (mv.shots || mv.items)) || []
   const scriptId = (mv && mv.script_id) || (mv && mv.mv && mv.mv.script_id) || ''
@@ -693,7 +715,7 @@ export default function MV({ pid, project, setProject, ensureProject, now }) {
   const pct = progress.total ? Math.round((progress.videos / progress.total) * 100) : 0
 
   return (
-    <div className={'mvs-root' + (document.body.classList.contains('light') ? ' mvs-light' : '')}>
+    <div ref={mvsRootRef} className={'mvs-root' + (document.body.classList.contains('light') ? ' mvs-light' : '')}>
       {/* 顶部 Hero */}
       <section className="mvs-hero">
         <div className="mvs-hero-row">
@@ -762,8 +784,24 @@ export default function MV({ pid, project, setProject, ensureProject, now }) {
         </div>
       )}
 
+      {/* 多页面步骤导航（一次只看当前一步） */}
+      <div className="mvs-stepper">
+        {MV_STEPS_META.map((st, i) => {
+          const done = i === 0 ? !!assetId : i === 1 ? !!(form.bible && form.bible.trim()) : i === 2 ? (shots.length > 0 && (progress.videos || 0) > 0) : !!activePlayUrl
+          return (
+            <button key={st.title} type="button" className={'mvs-step-btn' + (mvsStep === i ? ' mvs-on' : '')} onClick={() => switchMvStep(i)}>
+              <div className="mvs-stp-num">{mvsStep === i ? '▶' : i + 1}</div>
+              <div style={{ minWidth: 0 }}>
+                <div className="mvs-stp-tt">{st.title}{done && <span className="mvs-dot-ok" title="本步已有成果" />}</div>
+                <div className="mvs-stp-sub">{st.sub}</div>
+              </div>
+            </button>
+          )
+        })}
+      </div>
+
       {/* 第 1 步：歌曲与波形分镜台 */}
-      <section className="mvs-card">
+      <section className={'mvs-card mvs-step-panel' + (mvsStep !== 0 ? ' mvs-step-hidden' : '')}>
         <div className="mvs-card-head">
           <div className="mvs-step-title">
             <div className="mvs-step-num">1</div>
@@ -892,7 +930,7 @@ export default function MV({ pid, project, setProject, ensureProject, now }) {
       </section>
 
       {/* 第 2 步：视觉圣经与出片引擎 */}
-      <section className="mvs-card">
+      <section className={'mvs-card mvs-step-panel' + (mvsStep !== 1 ? ' mvs-step-hidden' : '')}>
         <div className="mvs-card-head">
           <div className="mvs-step-title">
             <div className="mvs-step-num">2</div>
@@ -1025,7 +1063,7 @@ export default function MV({ pid, project, setProject, ensureProject, now }) {
       </section>
 
       {/* 第 3 步：分镜画廊 */}
-      <section className="mvs-card">
+      <section className={'mvs-card mvs-step-panel' + (mvsStep !== 2 ? ' mvs-step-hidden' : '')}>
         <div className="mvs-card-head">
           <div className="mvs-step-title">
             <div className="mvs-step-num">3</div>
@@ -1200,7 +1238,7 @@ export default function MV({ pid, project, setProject, ensureProject, now }) {
       </section>
 
       {/* 第 4 步：成片混音放映室 */}
-      <section className="mvs-card">
+      <section className={'mvs-card mvs-step-panel' + (mvsStep !== 3 ? ' mvs-step-hidden' : '')}>
         <div className="mvs-card-head">
           <div className="mvs-step-title">
             <div className="mvs-step-num">4</div>
@@ -1284,6 +1322,19 @@ export default function MV({ pid, project, setProject, ensureProject, now }) {
           </div>
         </div>
       </section>
+
+      {/* 底部步骤切换栏 */}
+      <div className="mvs-step-foot">
+        <div className="mvs-foot-hint">{MV_STEPS_META[mvsStep].tip}</div>
+        <div className="mvs-row" style={{ flexWrap: 'nowrap' }}>
+          <button type="button" className="mvs-btn" disabled={mvsStep === 0} onClick={() => switchMvStep(mvsStep - 1)}>← 上一步</button>
+          {mvsStep < MV_STEPS_META.length - 1 ? (
+            <button type="button" className="mvs-btn mvs-btn-primary" onClick={() => switchMvStep(mvsStep + 1)}>下一步：{MV_STEPS_META[mvsStep + 1].title} →</button>
+          ) : (
+            <button type="button" className="mvs-btn mvs-btn-primary" onClick={() => switchMvStep(0)}>↻ 回到第 1 步</button>
+          )}
+        </div>
+      </div>
 
       {/* 放大预览 Lightbox */}
       {lightboxIdx !== null && shots[lightboxIdx] && (

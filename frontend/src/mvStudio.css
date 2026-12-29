@@ -21,10 +21,11 @@
   color: var(--mvs-text);
   display: flex;
   flex-direction: column;
-  gap: 20px;
-  max-width: 1520px;
-  margin: 0 auto;
-  padding-bottom: 110px;
+  gap: 12px;
+  max-width: none;
+  width: 100%;
+  margin: 0;
+  padding: 14px 20px 115px;
 }
 .mvs-root * { box-sizing: border-box; }
 
@@ -293,4 +294,43 @@ body.light .mvs-badge-role { color: #5744d6; }
   .mvs-card-head, .mvs-card-body { padding-left: 15px; padding-right: 15px; }
   .mvs-gallery { grid-template-columns: 1fr; }
   .mvs-styles { grid-template-columns: 1fr 1fr; }
+}
+
+
+/* 多页面步骤导航（对齐 AI 音乐工作室视觉与宽度节奏） */
+.mvs-stepper { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+.mvs-step-btn {
+  position: relative; display: flex; align-items: center; gap: 11px; text-align: left;
+  background: var(--mvs-card); border: 1px solid var(--mvs-border); border-radius: 14px;
+  padding: 12px 14px; color: var(--mvs-text); overflow: hidden;
+  backdrop-filter: blur(12px); transition: all 0.18s ease;
+}
+.mvs-step-btn:hover { border-color: var(--mvs-border-strong); transform: translateY(-1px); }
+.mvs-step-btn.mvs-on {
+  border-color: rgba(139, 122, 255, 0.72);
+  background: linear-gradient(135deg, rgba(139, 122, 255, 0.2), rgba(72, 215, 247, 0.08)), var(--mvs-card-solid);
+  box-shadow: 0 10px 26px -14px rgba(124, 107, 255, 0.85);
+}
+.mvs-stp-num {
+  width: 32px; height: 32px; border-radius: 10px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 14px;
+  background: rgba(255, 255, 255, 0.05); color: var(--mvs-sub); border: 1px solid var(--mvs-border);
+}
+.mvs-step-btn.mvs-on .mvs-stp-num {
+  background: var(--mvs-grad); color: #fff; border-color: transparent;
+  box-shadow: 0 4px 12px -4px rgba(124, 107, 255, 0.9);
+}
+.mvs-stp-tt { font-weight: 700; font-size: 13.5px; display: flex; align-items: center; gap: 6px; color: var(--mvs-text); }
+.mvs-stp-sub { font-size: 11px; color: var(--mvs-sub); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mvs-dot-ok { width: 6px; height: 6px; border-radius: 50%; background: var(--mvs-ok); box-shadow: 0 0 6px var(--mvs-ok); display: inline-block; }
+.mvs-step-hidden { display: none !important; }
+.mvs-step-panel { margin-bottom: 0 !important; min-height: 540px; }
+.mvs-step-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 12px 16px; border: 1px solid var(--mvs-border); border-radius: 14px;
+  background: var(--mvs-card); backdrop-filter: blur(12px); margin-top: 12px;
+}
+.mvs-foot-hint { color: var(--mvs-sub); font-size: 12px; line-height: 1.5; flex: 1; min-width: 240px; }
+@media (max-width: 1100px) {
+  .mvs-stepper { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
