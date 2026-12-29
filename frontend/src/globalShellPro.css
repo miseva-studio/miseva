@@ -242,3 +242,41 @@ main.main > .dp-page .dp-stats { margin-top: 0 !important; }
   main.main > .sk-page .sk-head.sk-head p,
   main.main > .dp-page .dp-head .dp-head-l > span { max-width: 520px !important; }
 }
+
+/* ---- 6b. 三页 84px 横幅的浅色模式适配（与任务中心 / 素材库 body.light .ogp-hero 完全同款） ---- */
+body.light main.main > .kb-page .kb-head.kb-head,
+body.light main.main > .sk-page .sk-head.sk-head,
+body.light main.main > .dp-page .dp-head.dp-head {
+  background: linear-gradient(120deg, #eef2ff, #f5f0ff 55%, #e6f7ff) !important;
+  border-color: #d9e0ff !important;
+  box-shadow: 0 10px 26px rgba(50, 60, 120, .07) !important;
+}
+body.light main.main > .kb-page .kb-head.kb-head h1,
+body.light main.main > .sk-page .sk-head.sk-head h1,
+body.light main.main > .dp-page .dp-head .dp-head-l > b {
+  color: #1d2338 !important;
+}
+body.light main.main > .kb-page .kb-head.kb-head p,
+body.light main.main > .sk-page .sk-head.sk-head p,
+body.light main.main > .dp-page .dp-head .dp-head-l > span {
+  color: #556180 !important;
+}
+body.light main.main > .kb-page .kb-head .kb-btn-ghost,
+body.light main.main > .dp-page .dp-head .dp-head-actions .dp-btn {
+  background: #fff !important; border-color: #c7d0fe !important; color: #4f46e5 !important;
+  box-shadow: 0 2px 6px rgba(80, 90, 180, .05) !important;
+}
+body.light main.main > .kb-page .kb-head .kb-btn-ghost:hover,
+body.light main.main > .dp-page .dp-head .dp-head-actions .dp-btn:hover {
+  background: #f5f6ff !important; border-color: #a5b4fc !important; color: #4338ca !important;
+}
+body.light main.main > .dp-page .dp-head .dp-head-actions .dp-btn.warn {
+  background: #fffbeb !important; border-color: #fcd34d !important; color: #b45309 !important;
+}
+body.light main.main > .dp-page .dp-head .dp-head-actions .dp-btn.warn:hover {
+  background: #fef3c7 !important; border-color: #fbbf24 !important; color: #92400e !important;
+}
+body.light main.main > .dp-page .dp-head .dp-head-actions .dp-btn.primary {
+  background: var(--ac-grad, linear-gradient(135deg,#6c7cff,#a855f7)) !important;
+  border-color: transparent !important; color: #fff !important;
+}
