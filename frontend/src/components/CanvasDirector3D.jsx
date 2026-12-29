@@ -108,8 +108,8 @@ function calibrateHumanArms(bn, grip, spreadAmt) {
   for (const side of ['L', 'R']) {
     const sgn = side === 'L' ? 1 : -1
     rotHumanWorld(bn['upperarm01.' + side], 0, 0, 1, sgn * 10)
-    rotHumanWorld(bn['lowerarm01.' + side], 1, 0, 0, 35)
-    rotHumanWorld(bn['wrist.' + side], 1, 0, 0, 24)
+    rotHumanWorld(bn['lowerarm01.' + side], 1, 0, 0, 36)
+    rotHumanWorld(bn['wrist.' + side], 1, 0, 0, 36)
   }
   curlHumanFingers(bn, grip, spreadAmt)
 }
@@ -128,7 +128,7 @@ function animateHumanRig(rig, anim, t) {
 
   if (anim === 'idle') {
     const s = Math.sin(tt * 1.15)
-    calibrateHumanArms(bn, 0.08, 0)
+    calibrateHumanArms(bn, 0.16, 0)
     if (rootB) rootB.position.y += Math.sin(tt * 2.3) * 0.0035
     R('spine02', 1, 0, 0, 1.2 + Math.sin(tt * 2.3) * 1.2)
     R('head', 0, 1, 0, Math.sin(tt * 0.65) * 5.5)
@@ -659,7 +659,7 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
     const fillL = new THREE.DirectionalLight('#ffffff', 2)
     const rimL = new THREE.DirectionalLight('#ffffff', 1)
     scene.add(ambient, keyL, keyL.target, fillL, fillL.target, rimL, rimL.target)
-    const clayMat = new THREE.MeshStandardMaterial({ color: 0xccd1dc, roughness: 0.88, metalness: 0.03 })
+    const clayMat = new THREE.MeshStandardMaterial({ color: 0xbdc3cf, roughness: 0.9, metalness: 0.03 })
     const clayState = { on: false }
     const objGroup = new THREE.Group()
     scene.add(objGroup)
