@@ -93,7 +93,11 @@ def _fmt_t(sec):
 
 
 def create_mv(pid, body):
-    """在当前项目（或新建项目）里创建 MV 分段：新 script + 每段一个 shots 行，自动挂上整曲音频。"""
+    """在当前项目（或新建项目）里创建 MV 分段：新 script + 每段一个 shots 行，自动挂上整曲音频。
+
+    升级点：支持智能音乐能量卡点 / 前端自定义波形切点、结构标签、首帧 I2V 默认工作流、画幅与通道参数持久化。
+    """
+    from . import mv_studio
     body = body if isinstance(body, dict) else {}
     pid = str(body.get("project_id") or pid or "").strip()
     asset_id = str(body.get("asset_id") or "").strip()
@@ -103,94 +107,94 @@ def create_mv(pid, body):
     dur = probe_duration(path)
     if dur <= 1.0:
         raise RuntimeError("音频时长无效")
-    raw_segs = body.get("segments") if isinstance(body.get("segments"), list) and body.get("segments") else analyze_audio(asset_id)["segments"]
+
+    target_len = float(body.get("target_len") or 12.0)
+    seg_mode = str(body.get("mode") or "smart").strip()
+    raw_segs = body.get("segments") if isinstance(body.get("segments"), list) and body.get("segments") else None
+    if not raw_segs:
+        raw_segs = mv_studio.analyze_music(asset_id, target_len=target_len, mode=seg_mode)["segments"]
+
     clean = []
-    for s in raw_segs[:30]:
+    for s in raw_segs[:60]:
         try:
             st = max(0.0, float(s.get("start") or 0))
-            en = min(dur, max(st + 1.0, float(s.get("end") or 0)))
+            en = min(dur, max(st + 0.8, float(s.get("end") or 0)))
         except Exception:
             continue
-        if en - st < 0.8:
+        if en - st < 0.6:
             continue
-        clean.append({"idx": 0, "start": round(st, 2), "end": round(en, 2), "duration": round(en - st, 2)})
+        clean.append({
+            "idx": 0, "start": round(st, 2), "end": round(en, 2), "duration": round(en - st, 2),
+            "role": str(s.get("role") or "")[:40], "mood": str(s.get("mood") or "")[:30],
+            "energy": float(s.get("energy") or 0), "zh": str(s.get("zh") or "")[:200],
+        })
     if not clean:
         raise RuntimeError("没有有效的音乐段落")
     for i, s in enumerate(clean, start=1):
         s["idx"] = i
+
+    out_mode = str(body.get("out_mode") or "first_frame")
+    endpoint = str(body.get("endpoint") or "local")
+    wf = str(body.get("workflowId") or ("pika-h3-flex-t2v" if out_mode == "t2v" else "cinecore-v24"))
+    ratio = str(body.get("ratio") or "16:9")
+    if ratio not in ("16:9", "9:16"):
+        ratio = "16:9"
+    gen_seconds = int(body.get("gen_seconds") or 10)
+
     now = db.now()
-    name = str(body.get("name") or (a.get("name") or "MV") + " · MV").strip()[:40]
-    concept = str(body.get("concept") or "").strip()[:300]
-    style = str(body.get("style") or "").strip()[:120]
+    name = str(body.get("name") or body.get("title") or (a.get("name") or "MV") + " · MV").strip()[:60]
+    concept = str(body.get("concept") or "").strip()[:600]
+    style = str(body.get("style") or "").strip()[:200]
     proj = db.one("SELECT * FROM projects WHERE id=?", (pid,)) if pid else None
     if not proj:
         pid = db.uid()
         db.execute("INSERT INTO projects(id,name,description,cover,created_at,updated_at) VALUES(?,?,?,?,?,?)",
                    (pid, name, "MV · 整曲音乐视频", "", now, now))
     sid = db.uid()
-    title = "MV · " + (concept[:16] if concept else (a.get("name") or "整曲")[:16])
-    db.execute("INSERT INTO scripts(id,project_id,title,content,created_at,updated_at) VALUES(?,?,?,?,?,?)", (sid, pid, title, "", now, now))
+    stitle = "MV · " + (concept[:16] if concept else (a.get("name") or "整曲")[:16])
+    db.execute("INSERT INTO scripts(id,project_id,title,content,created_at,updated_at) VALUES(?,?,?,?,?,?)", (sid, pid, stitle, "", now, now))
     slots = {"img": [""] * 9, "aud": [asset_id, "", ""], "vid": ["", "", ""]}
     out_shots = []
     for s in clean:
         shid = db.uid()
-        params = {"mv": True, "mvStart": s["start"], "mvEnd": s["end"], "workflow": "pika-h3-flex-t2v"}
+        role_txt = s["role"] or ("段落 %02d" % s["idx"])
+        params = {
+            "mv": True, "mvStart": s["start"], "mvEnd": s["end"],
+            "workflow": wf, "workflowId": wf, "endpoint": endpoint, "ratio": ratio, "gen_seconds": gen_seconds,
+            "mvRole": role_txt, "mvMood": s["mood"], "mvEnergy": s["energy"], "mvZh": s["zh"],
+        }
         desc = ("MV 第 %02d 段 · %s–%s · %s；%s" % (s["idx"], _fmt_t(s["start"]), _fmt_t(s["end"]),
                 ("主题：" + concept) if concept else "整曲音乐视频", ("风格：" + style) if style else "电影感")).strip("；")
-        db.execute("INSERT INTO shots(id,project_id,script_id,segment_id,idx,title,duration,description,status,params,slots,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-                   (shid, pid, sid, "", s["idx"], "音乐段落 %02d · %s–%s" % (s["idx"], _fmt_t(s["start"]), _fmt_t(s["end"])),
-                    str(s["duration"]), desc, "idle", json.dumps(params, ensure_ascii=False), json.dumps(slots, ensure_ascii=False), now))
-        out_shots.append({"id": shid, "idx": s["idx"], "title": "音乐段落 %02d" % s["idx"], "duration": s["duration"]})
-    db.set_setting("mv_" + pid, {"asset_id": asset_id, "audio_name": a.get("name") or "", "duration": round(dur, 2),
-                                 "segments": clean, "style": style, "concept": concept, "script_id": sid, "at": int(time.time() * 1000)})
+        sh_title = "%02d · %s" % (s["idx"], role_txt)
+        db.execute("INSERT INTO shots(id,project_id,script_id,segment_id,idx,title,duration,description,status,params,slots,prompt,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                   (shid, pid, sid, "", s["idx"], sh_title, str(s["duration"]), desc, "idle",
+                    json.dumps(params, ensure_ascii=False), json.dumps(slots, ensure_ascii=False), str(s.get("prompt") or "")[:4000], now))
+        out_shots.append({"id": shid, "idx": s["idx"], "title": sh_title, "duration": s["duration"]})
+
+    meta = {
+        "asset_id": asset_id, "audio_name": a.get("name") or "", "duration": round(dur, 2),
+        "segments": clean, "style": style, "concept": concept, "title": name, "script_id": sid,
+        "bible": str(body.get("bible") or "")[:1000], "lyrics": str(body.get("lyrics") or "")[:8000],
+        "ratio": ratio, "endpoint": endpoint, "workflowId": wf, "out_mode": out_mode,
+        "gen_seconds": gen_seconds, "ref_asset_id": str(body.get("ref_asset_id") or ""),
+        "ref_desc": str(body.get("ref_desc") or "")[:300],
+        "img_mode": str(body.get("img_mode") or ""), "img_local_model": str(body.get("img_local_model") or ""),
+        "img_provider_id": str(body.get("img_provider_id") or ""), "img_model": str(body.get("img_model") or ""),
+        "denoise": float(body.get("denoise") or 0.72), "use_ref_image": bool(body.get("use_ref_image", True)),
+        "target_len": target_len, "mode": seg_mode,
+        "at": int(time.time() * 1000),
+    }
+    db.set_setting("mv_" + pid, meta)
     return {"ok": True, "project_id": pid, "script_id": sid, "count": len(out_shots), "shots": out_shots,
             "segments": clean, "audio": {"asset_id": asset_id, "name": a.get("name") or "", "duration": round(dur, 2)}}
 
 
 def mv_status(pid):
-    if not db.one("SELECT id FROM projects WHERE id=?", (pid,)):
-        raise RuntimeError("项目不存在")
-    mv = db.get_setting("mv_" + pid, {}) or {}
-    sid = mv.get("script_id") or ""
-    shots = db.query("SELECT id, idx, title, duration, prompt, status, params FROM shots WHERE project_id=? AND script_id=? ORDER BY idx", (pid, sid)) if sid else []
-    script = db.one("SELECT id, title, project_id, updated_at FROM scripts WHERE id=?", (sid,)) if sid else None
-    return {"ok": True, "project_id": pid, "mv": mv, "script": script, "shots": shots, "count": len(shots)}
+    from . import mv_studio
+    return mv_studio.mv_status(pid)
 
 
-async def generate_prompts(pid, script_id=""):
-    """为 MV 各段批量生成英文镜头提示词（使用默认写作接口；逐段按时间范围与主题/风格生成）。"""
-    from . import llm
-    mv = db.get_setting("mv_" + pid, {}) or {}
-    sid = script_id or mv.get("script_id") or ""
-    shots = db.query("SELECT * FROM shots WHERE project_id=? AND script_id=? ORDER BY idx", (pid, sid)) if sid else []
-    if not shots:
-        raise RuntimeError("还没创建 MV 段落：请先分析音频并创建 MV 段落")
-    provider, model = llm.resolve_llm()
-    if not provider or not model:
-        raise RuntimeError("还没配置写作模型：请先到「服务与接口 → 写作与分镜」设置默认写作接口")
-    concept = mv.get("concept") or ""
-    style = mv.get("style") or ""
-    updated, errors = 0, []
-    sys_msg = ("你是音乐视频（MV）导演与分镜师。根据整曲主题/风格与当前音乐段落的时间范围，写这一段的镜头画面英文提示词（用于文生视频模型）。"
-               "要求：单段画面连贯、有镜头运动与光线氛围、与歌曲情绪匹配；只输出英文提示词正文，不要标题、解释或 Markdown。")
-    for sh in shots:
-        p = json.loads(sh.get("params") or "{}")
-        st, en = p.get("mvStart"), p.get("mvEnd")
-        user = ("整曲主题/概念：%s\n风格：%s\n整曲时长：%ss\n当前段落：第 %s 段，%s 秒 → %s 秒（%s 秒）\n"
-                "请输出这一段的英文镜头提示词（60~110 个英文单词），包含主体、场景、光线、镜头运动与情绪。") % (
-            concept or "（未填写：请围绕音乐氛围设定一个连贯的视觉主题）", style or "电影感", mv.get("duration") or "?",
-            sh.get("idx"), st, en, sh.get("duration"))
-        try:
-            msg = await llm.chat_once_raw(provider, model, [{"role": "system", "content": sys_msg}, {"role": "user", "content": user}],
-                                          temperature=0.7, max_tokens=520)
-            text = str((msg or {}).get("content") or "").strip()
-            text = re.sub(r"^```[a-zA-Z]*\s*|\s*```$", "", text).strip()
-            if not text:
-                raise RuntimeError("模型没有返回内容")
-            db.execute("UPDATE shots SET prompt=? WHERE id=?", (text[:4000], sh["id"]))
-            updated += 1
-        except Exception as e:
-            errors.append({"idx": sh.get("idx"), "error": str(e)[:120]})
-    if updated:
-        db.execute("UPDATE projects SET updated_at=? WHERE id=?", (db.now(), pid))
-    return {"ok": updated > 0, "updated": updated, "errors": errors, "script_id": sid, "count": len(shots), "provider": provider.get("name") or "", "model": model}
+async def generate_prompts(pid, script_id="", shot_ids=None, direction=""):
+    """为 MV 段落生成带全局视觉圣经与上下文联动的中英文分镜（支持整曲或指定段落重生成）。"""
+    from . import mv_studio
+    return await mv_studio.generate_prompts(pid, script_id=script_id, shot_ids=shot_ids, extra_direction=direction)
