@@ -595,3 +595,47 @@ body.light .fx-cine-card .fx-kind-badge {
 /* 修正：角标绝对定位贴左上后，右侧 ⋯ 菜单强制靠右上 */
 .fx-cine-top { justify-content: flex-end !important; }
 .fx-kind-badge { padding: 7px 16px 8px 18px !important; }
+
+
+/* ==========================================================================
+   精修3：鼠标仅悬停书(.fx-cine-stage)才触发书的光影动画；书角度与文字像素零变化
+   ========================================================================== */
+/* 取消整张卡片 hover 触发书动效 */
+.fx-cine-card:hover .fx-3d-sheen { transform: translateX(-130%); }
+.fx-cine-card:hover .fx-3d-shadow { transform: none; opacity: 1; }
+
+/* 书体角度锁定，永不旋转缩放位移，文字不做任何重采样 */
+.fx-3d-book,
+.fx-cine-card:hover .fx-3d-book,
+.fx-cine-stage:hover .fx-3d-book {
+  transform: perspective(900px) rotateY(-20deg) rotateX(5deg) !important;
+  transition: none !important;
+  filter: none !important;
+}
+
+/* 书封外围呼吸光晕（位于书后，封面不透明不会干扰文字底色） */
+.fx-3d-halo {
+  position: absolute; width: 128px; height: 156px; left: 50%; top: 50%; margin-left: -64px; margin-top: -80px;
+  border-radius: 50%; z-index: 0; pointer-events: none; opacity: 0; transform: scale(0.82);
+  background: radial-gradient(ellipse, rgba(108,124,255,0.55) 0%, rgba(168,85,247,0.22) 45%, transparent 72%);
+  filter: blur(10px); transition: opacity .45s ease, transform .6s cubic-bezier(.2,.8,.2,1);
+}
+
+/* 仅鼠标移到书上才触发：封面流光连续扫动 + 光晕浮现 + 底部阴影漂浮 */
+.fx-cine-stage:hover .fx-3d-sheen {
+  transform: translateX(130%);
+  transition: transform .85s cubic-bezier(.3,.6,.3,1);
+}
+.fx-cine-stage:hover .fx-3d-halo { opacity: 1; transform: scale(1.08); }
+.fx-cine-stage:hover .fx-3d-shadow {
+  transform: scale(1.25) translateY(7px); opacity: .65;
+}
+.fx-cine-stage:hover ~ * { transform: none; }
+
+/* 悬停书时卡片仅外框微亮，右侧所有文字与按钮保持原样 */
+.fx-cine-card:has(.fx-cine-stage:hover) {
+  border-color: rgba(139, 122, 255, 0.55);
+}
+.fx-cine-card:hover .fx-cine-enter {
+  box-shadow: 0 4px 14px rgba(108,124,255,0.25) !important;
+}

@@ -331,6 +331,7 @@ export default function HomeFeed(P) {
                     <img className="fx-cine-cover" src={p.cover} alt={p.name || ''} loading="lazy" />
                   ) : (
                     <div className="fx-3d-bookbox">
+                      <div className="fx-3d-halo" />
                       <div className="fx-3d-shadow" />
                       <div className="fx-3d-book">
                         <div className="fx-3d-spine" />
