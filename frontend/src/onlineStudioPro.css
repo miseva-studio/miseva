@@ -257,8 +257,8 @@ body.light .tpro-desc { color: #64708e; }
 
 /* 补充修正：6 页边距对齐 & 图片工坊内部防重叠 & 浅色细节 */
 .imgpro-page .is-main > * { flex-shrink: 0; }
-.imgpro-page .is-prompt { flex: 1 1 auto !important; min-height: 0 !important; }
-.imgpro-page .is-prompt textarea:first-of-type { flex: 1 1 auto; min-height: 100px !important; resize: vertical; }
+.imgpro-page .is-prompt { flex: none !important; min-height: 0 !important; }
+.imgpro-page .is-prompt textarea:first-of-type { flex: none; height: 96px; min-height: 96px !important; resize: vertical; }
 .imgpro-page .is-prompt textarea.neg { min-height: 44px !important; flex: none; }
 .imgpro-page .is-footer { flex-shrink: 0 !important; }
 
