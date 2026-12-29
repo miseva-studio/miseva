@@ -140,22 +140,28 @@ export default function CanvasHome(P) {
       return Math.max(120, Math.min(linesCap, avail))
     }
     const applyH = () => {
+      // 先临时还原 auto 高度以测量文字真实高度，避免把已撑开的高度误当成内容高度
+      el.style.setProperty('height', 'auto', 'important')
+      el.style.setProperty('max-height', 'none', 'important')
+      const sh = el.scrollHeight
       const maxH = calcMaxH()
       if (manualH) {
         const h = Math.min(maxH, Math.max(120, manualH))
         el.style.setProperty('height', h + 'px', 'important')
         el.style.setProperty('max-height', maxH + 'px', 'important')
-        el.style.overflowY = el.scrollHeight > h + 2 ? 'auto' : 'hidden'
+        el.style.overflowY = sh > h + 2 ? 'auto' : 'hidden'
         return
       }
-      const sh = el.scrollHeight
       const target = Math.min(maxH, Math.max(150, sh))
       el.style.setProperty('height', target + 'px', 'important')
       el.style.setProperty('max-height', maxH + 'px', 'important')
       el.style.overflowY = sh > target + 2 ? 'auto' : 'hidden'
     }
     applyH()
-    const ro = new ResizeObserver(() => applyH())
+    let lastW = el.clientWidth
+    const ro = new ResizeObserver(() => {
+      if (el.clientWidth !== lastW) { lastW = el.clientWidth; applyH() }
+    })
     ro.observe(el)
     window.addEventListener('resize', applyH)
     return () => { ro.disconnect(); window.removeEventListener('resize', applyH) }
