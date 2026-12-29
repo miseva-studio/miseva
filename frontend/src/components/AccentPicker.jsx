@@ -16,7 +16,7 @@ export default function AccentPicker({ accent, setAccent }) {
   }, [open])
 
   return (
-    <div className={'apick-wrap' + (open ? ' open' : '')} ref={wrapRef}>
+    <div data-no-theme="1" className={'apick-wrap' + (open ? ' open' : '')} ref={wrapRef}>
       {open && (
         <div className="apick-list">
           <div className="apick-list-head">
