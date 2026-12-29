@@ -346,7 +346,7 @@ export default function CanvasHome(P) {
           </div>
         </section>
 
-        <section className="cvs-sec">
+        <section className="cvs-sec cvs-sec-mine">
           <div className="cvs-sec-h">我的画布 <span className="cvs-cnt">{mine.length}</span></div>
           {mine.length ? (
             <div className="cvs-mine">
@@ -376,7 +376,7 @@ export default function CanvasHome(P) {
           ) : <div className="cvs-empty-line">还没有画布，点上面的「新建画布」开始。</div>}
         </section>
 
-        <section className="cvs-sec">
+        <section className="cvs-sec cvs-sec-works">
           <div className="cvs-sec-h">画布作品 <span className="cvs-cnt">{assets.length}</span></div>
           {assets.length ? (
             <div className="cvs-works">

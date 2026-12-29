@@ -39,6 +39,7 @@ import './navGroups.css'
 import './onlineStudioPro.css'
 import './creatorStudio.css'
 import './chatStudioPro.css'
+import './settingsPro.css'
 
 function useRoute() {
   const parse = () => {
