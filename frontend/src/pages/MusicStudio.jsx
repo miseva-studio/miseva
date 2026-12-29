@@ -782,7 +782,7 @@ export default function MusicStudio({ nav }) {
                 {!engine?.runnable && (
                   <div className="mt10" style={{ background: 'var(--ams-card3)', borderRadius: 11, padding: 10 }}>
                     <div className="ams-hint" style={{ fontSize: 11.5 }}>
-                      权重文件状态（模型盘当前可用 <b style={{ color: '#fbbf24' }}>{engine?.disk_avail_gb ?? '-'} GB</b>，权重共 <b>{engine?.total_size_gb || 10.03} GB</b>）：
+                      权重文件状态（模型盘当前可用 <b style={{ color: '#fbbf24' }}>{engine?.disk_avail_gb ?? '-'} GB</b>，权重共 <b>{engine?.total_size_gb || 10} GiB（约 10 GB）</b>）：
                     </div>
                     {(engine?.files || []).map(f => (
                       <div key={f.target_rel} className="ams-file-row">
@@ -793,7 +793,7 @@ export default function MusicStudio({ nav }) {
                     <div className="ams-label mt10" style={{ fontSize: 11.5 }}>下载到外置存储目录（留空则直接装默认模型目录）：</div>
                     <input type="text" value={modelTargetRoot} placeholder="例如 AutoDL 挂载的数据盘目录（会自动软链接，不占系统盘）" style={{ width: '100%' }} onChange={e => setModelTargetRoot(e.target.value)} />
                     <button type="button" className="ams-btn ams-btn-sm mt8" style={{ width: '100%', justifyContent: 'center', padding: '8px 10px' }} disabled={dlBusy} onClick={doDownloadModels}>
-                      {dlBusy ? `📥 正在下载模型权重… ${dlProg}%` : `📥 一键下载安装模型权重（${engine?.total_size_gb || 10} GB）`}
+                      {dlBusy ? `📥 正在下载模型权重… ${dlProg}%` : `📥 一键下载安装模型权重（${engine?.total_size_gb || 10} GiB ≈ 10 GB）`}
                     </button>
                     {dlBusy && <div className="ams-prog-bar"><div className="ams-prog-in" style={{ width: dlProg + '%' }} /></div>}
                   </div>
