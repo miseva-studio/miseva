@@ -234,7 +234,7 @@
   transition: background .2s ease, border-color .2s ease, color .2s ease, box-shadow .2s ease !important;
   transform: none !important;
 }
-.home2 .skill-chip::first-letter { color: var(--ac2); font-weight: 800; }
+.home2 .skill-chip:not(.more)::first-letter { color: var(--ac2); font-weight: 800; }
 .home2 .skill-chip:hover {
   background: rgba(var(--ac-rgb), .14) !important;
   border-color: rgba(var(--ac-rgb), .45) !important;
@@ -242,10 +242,10 @@
   box-shadow: 0 8px 24px -8px rgba(var(--ac-rgb), .36);
 }
 .home2 .skill-chip.more {
-  background: rgba(var(--ac-rgb), .09) !important;
-  border-color: rgba(var(--ac-rgb), .32) !important;
-  color: color-mix(in srgb, var(--ac1) 30%, #ffffff) !important;
-  font-weight: 600;
+  background: rgba(24, 29, 47, .86) !important;
+  border-color: rgba(255, 255, 255, .085) !important;
+  color: #c3cce2 !important;
+  font-weight: 500;
 }
 .home2 .skill-chip.more:hover {
   background: rgba(var(--ac-rgb), .18) !important;
@@ -333,7 +333,7 @@ body.light .home2 .skill-chip {
   color: #49566f !important;
   box-shadow: 0 4px 14px rgba(35, 50, 105, .06) !important;
 }
-body.light .home2 .skill-chip::first-letter { color: var(--ac1); }
+body.light .home2 .skill-chip:not(.more)::first-letter { color: var(--ac1); }
 body.light .home2 .skill-chip:hover {
   background: rgba(var(--ac-rgb), .08) !important;
   border-color: rgba(var(--ac-rgb), .42) !important;
@@ -341,8 +341,8 @@ body.light .home2 .skill-chip:hover {
   box-shadow: 0 8px 20px -8px rgba(var(--ac-rgb), .22) !important;
 }
 body.light .home2 .skill-chip.more {
-  background: rgba(var(--ac-rgb), .06) !important;
-  border-color: rgba(var(--ac-rgb), .28) !important;
-  color: var(--ac1) !important;
+  background: rgba(255, 255, 255, .94) !important;
+  border-color: #e3e8f4 !important;
+  color: #49566f !important;
 }
-body.light .home2 .skill-chip.more:hover { background: rgba(var(--ac-rgb), .12) !important; color: var(--ac1) !important; }
+body.light .home2 .skill-chip.more:hover { background: rgba(var(--ac-rgb), .08) !important; color: #182036 !important; }
