@@ -178,7 +178,6 @@ main.main > .chat-page.jm-chat {
   background: rgba(30, 34, 52, .88) !important;
   border: 1px solid rgba(124, 140, 255, .24) !important;
   box-shadow: 0 16px 40px rgba(0, 0, 0, .32) !important;
-  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   transition: border-color .2s ease, box-shadow .2s ease !important;
 }
 .jm-chat.jm-chat .jm-home-composer .prompt-card:focus-within {
@@ -263,3 +262,6 @@ body.light .jm-chat.jm-chat .prompt-card .prompt-opts .opt.accent { background: 
 body.light .jm-chat.jm-chat .jm-home-composer .prompt-card {
   background: #ffffff !important;
 }
+
+/* 弹层定位保护：输入舱及对话面板内绝不使用 backdrop-filter / filter / transform 容器化，避免破坏内部 position:fixed 弹层（AGENT 接口、模型、技能面板）的视口坐标计算 */
+.jm-chat .prompt-card, .jm-chat .prompt-card:focus-within { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; filter: none !important; }
