@@ -33,8 +33,10 @@ const Workflows = lazy(() => import('./pages/Workflows.jsx'))
 const Tools = lazy(() => import('./pages/Tools.jsx'))
 const MV = lazy(() => import('./pages/MV.jsx'))
 const MusicStudio = lazy(() => import('./pages/MusicStudio.jsx'))
+const CreatorStudio = lazy(() => import('./pages/CreatorStudio.jsx'))
 import './navGroups.css'
 import './onlineStudioPro.css'
+import './creatorStudio.css'
 import './chatStudioPro.css'
 
 function useRoute() {
@@ -52,7 +54,7 @@ function useRoute() {
   return route
 }
 
-const TASK_LABEL = { image: '图片', video: '视频', prompt: '提示词', script: '剧本', asset: '资产', polish: '润色', workflow: '工作流', chat: 'AI 对话', llm: '大模型', canvas: '画布' }
+const TASK_LABEL = { image: '图片', video: '视频', prompt: '提示词', script: '剧本', asset: '资产', polish: '润色', workflow: '工作流', chat: 'AI 对话', llm: '大模型', canvas: '画布', digital: '数字人', motion: '动作模仿', model3d: '3D 生成' }
 const TASK_KIND_LABEL = { chat: 'AI 对话', wizard_outline: 'AI 编剧', wizard_script: 'AI 编剧', post_mix: '混音', post_audio: '配乐/环境音', post_voice: '配音', storyboard: '剧本', resplit: '剧本', segments: '剧本', segments_all: '剧本', transitions: '剧本', shot_prompt: '提示词', prompt_fix: '提示词', prompt_translate: '提示词', asset_extract: '资产', asset_optimize: '资产', polish: '润色', take: '视频' }
 const taskLabel = (t) => (t && TASK_KIND_LABEL[(t.payload || {}).kind]) || TASK_LABEL[t && t.type] || (t && t.type) || '任务'
 const TASK_STATUS = { pending: '排队中', running: '进行中', done: '已完成', failed: '失败', cancelled: '已停止' }
@@ -66,6 +68,12 @@ const ONLINE_TABS = [
   { key: 'tools', label: 'AI 工具', icon: '🧰', badge: <span className="badge hot">HOT</span> },
 ]
 const ONLINE_VIEWS = ONLINE_TABS.map(x => x.key)
+const ONLINE_HUB_TABS = [...ONLINE_TABS,
+  { key: 'digital', label: '数字人', icon: '🧑', badge: <span className="badge new">NEW</span> },
+  { key: 'motion', label: '动作模仿', icon: '🤸', badge: <span className="badge new">NEW</span> },
+  { key: '3d', label: '3D 生成', icon: '🧊', badge: <span className="badge new">NEW</span> },
+]
+const ONLINE_HUB_VIEWS = ONLINE_HUB_TABS.map(x => x.key)
 
 const TOOLS = [
   { id: 'cinecore-qwen-turbo-t2i', use: 'image', ic: '✨', name: '文生图 Turbo' },
@@ -534,6 +542,9 @@ export default function App() {
           <div className="snav-group">
             <div className="snav-group-b">
               {link('workflows', '在线生成', '✨', null, 'workflows', ONLINE_VIEWS)}
+              {link('digital', '数字人', '🧑', <span className="badge new">NEW</span>)}
+              {link('motion', '动作模仿', '🤸', <span className="badge new">NEW</span>)}
+              {link('3d', '3D 生成', '🧊', <span className="badge new">NEW</span>)}
             </div>
           </div>
 
@@ -652,11 +663,11 @@ export default function App() {
 
         <main className="main">
           <Suspense fallback={<div className="page"><div className="hint" style={{ padding: 24 }}>页面加载中…</div></div>}>
-            {ONLINE_VIEWS.includes(view) ? (
+            {ONLINE_HUB_VIEWS.includes(view) ? (
               <div className="online-hub">
                 <div className="og-tabs">
                   <span className="og-title">在线生成</span>
-                  {ONLINE_TABS.map(t => (
+                  {ONLINE_HUB_TABS.map(t => (
                     <button key={t.key} type="button" className={'og-tab' + (view === t.key ? ' active' : '')} onClick={() => nav(t.key)}>
                       <span className="og-tab-ic">{t.icon}</span><span>{t.label}</span>{t.badge}
                     </button>
@@ -669,6 +680,9 @@ export default function App() {
                   {view === 'mv' && <MV {...ctx} />}
                   {view === 'music' && <MusicStudio {...ctx} />}
                   {view === 'tools' && <Tools {...ctx} />}
+                  {view === 'digital' && <CreatorStudio {...ctx} feature="digital" />}
+                  {view === 'motion' && <CreatorStudio {...ctx} feature="motion" />}
+                  {view === '3d' && <CreatorStudio {...ctx} feature="3d" />}
                 </div>
               </div>
             ) : (

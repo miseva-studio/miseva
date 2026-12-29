@@ -6,9 +6,9 @@ export const TYPES = [
   { key: 'video', ic: '🎬', label: '视频生成' },
   { key: 'music', ic: '🎵', label: '音乐生成' },
   { key: 'audio', ic: '🔊', label: '音频生成' },
-  { key: 'digital', ic: '🧑', label: '数字人', soon: true },
-  { key: 'motion', ic: '🤸', label: '动作模仿', soon: true },
-  { key: '3d', ic: '🧊', label: '3D 生成', soon: true },
+  { key: 'digital', ic: '🧑', label: '数字人', studio: true },
+  { key: 'motion', ic: '🤸', label: '动作模仿', studio: true },
+  { key: '3d', ic: '🧊', label: '3D 生成', studio: true },
 ]
 
 export const PLACEHOLDER = {

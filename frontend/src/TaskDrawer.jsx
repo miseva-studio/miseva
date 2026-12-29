@@ -3,7 +3,7 @@ import { del, post } from './api.js'
 import { invalidateTasksCache } from './taskCache.js'
 import { uiAlert } from './ui.js'
 
-const TYPE_LABEL = { image: '图片', video: '视频', prompt: '提示词', script: '剧本', asset: '资产', polish: '润色', workflow: '工作流', chat: 'AI 对话', llm: '大模型', canvas: '画布' }
+const TYPE_LABEL = { image: '图片', video: '视频', prompt: '提示词', script: '剧本', asset: '资产', polish: '润色', workflow: '工作流', chat: 'AI 对话', llm: '大模型', canvas: '画布', digital: '数字人', motion: '动作模仿', model3d: '3D 生成' }
 const KIND_LABEL = {
   chat: 'AI 对话', storyboard: '剧本', resplit: '剧本', segments: '剧本', segments_all: '剧本', transitions: '剧本',
   shot_prompt: '提示词', prompt_fix: '提示词', prompt_translate: '提示词',
@@ -18,7 +18,7 @@ const typeLabel = (t) => {
 const STATUS_TEXT = { pending: '排队', running: '进行中', done: '已完成', failed: '失败', cancelled: '已停止' }
 const TITLES = { pending: '排队', running: '进行中', done: '已完成', failed: '失败', cancelled: '已停止', all: '全部任务' }
 const EMPTY = { pending: '没有排队的任务', running: '没有进行中的任务', done: '没有已完成的任务', failed: '没有失败的任务', cancelled: '没有已停止的任务', all: '暂无任务' }
-const PAGE_OF = { image: '#/images', video: '#/video', workflow: '#/workflows', prompt: '#/scripts', script: '#/scripts', asset: '#/scripts' }
+const PAGE_OF = { image: '#/images', video: '#/video', workflow: '#/workflows', prompt: '#/scripts', script: '#/scripts', asset: '#/scripts', digital: '#/digital', motion: '#/motion', model3d: '#/3d' }
 
 const fmtTime = (t) => {
   if (!t) return '—'

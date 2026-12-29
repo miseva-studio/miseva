@@ -113,10 +113,18 @@ export default function HomePromptCard(P) {
             <div className="ct-menu">
               <div className="ct-title">创作类型</div>
               {TYPES.map(t => (
-                <div key={t.key} className={'ct-item' + (t.key === type ? ' active' : '') + (t.soon ? ' disabled' : '')} onClick={() => pickType(t)}>
+                <div key={t.key} className={'ct-item' + (t.key === type ? ' active' : '') + (t.soon ? ' disabled' : '')} onClick={() => {
+                  if (t.studio) {
+                    setMenuOpen(false)
+                    const q = (prompt || '').trim()
+                    location.hash = '#/' + t.key + (q ? ('?prompt=' + encodeURIComponent(q)) : '')
+                    return
+                  }
+                  pickType(t)
+                }}>
                   <span className="ct-item-ic">{t.ic}</span>
                   <span>{t.label}</span>
-                  {t.soon ? <span className="ct-soon">待接入</span> : (t.key === type && <span className="ct-tic">✓</span>)}
+                  {t.studio ? <span className="ct-go-tag">工作室 ↗</span> : t.soon ? <span className="ct-soon">待接入</span> : (t.key === type && <span className="ct-tic">✓</span>)}
                 </div>
               ))}
             </div>
