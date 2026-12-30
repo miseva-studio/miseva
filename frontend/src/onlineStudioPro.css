@@ -8,7 +8,7 @@
 }
 .og-tab { padding: 7px 15px !important; border-radius: 11px !important; font-size: 12.5px !important; background: rgba(25,30,50,.75) !important; border: 1px solid rgba(139,122,255,.16) !important; color: #b4bed8 !important; }
 .og-tab:hover { border-color: rgba(139,122,255,.5) !important; background: rgba(40,46,78,.85) !important; color: #fff !important; }
-.og-tab.active { background: linear-gradient(120deg,#6c7cff,#a855f7) !important; color: #fff !important; border-color: transparent !important; font-weight: 700 !important; box-shadow: 0 4px 16px rgba(124,92,255,.32) !important; }
+.og-tab.active { background: linear-gradient(120deg,#6c7cff,#a855f7) !important; color: #fff !important; border-color: transparent !important;  box-shadow: 0 4px 16px rgba(124,92,255,.32) !important; }
 .og-tab .badge { margin-left: 2px; }
 body.light .og-tabs { background: rgba(248,250,255,.94) !important; border-bottom-color: #e5e9f2 !important; }
 body.light .og-title { background: linear-gradient(120deg,#4f46e5,#9333ea); -webkit-background-clip: text; background-clip: text; }
@@ -65,7 +65,7 @@ body.light .og-tab.active { background: linear-gradient(120deg,#6c7cff,#a855f7) 
 .wfpro-left .wf-list-panel h2 { font-size: 14px; color: var(--ogp-text); }
 .wfpro-left .wf-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0; }
 .wfpro-left .wf-filters .feed-tab { padding: 5px 12px; border-radius: 9px; font-size: 12px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); color: #b8c2de; cursor: pointer; }
-.wfpro-left .wf-filters .feed-tab.active { background: var(--ogp-grad); color: #fff; border-color: transparent; font-weight: 700; }
+.wfpro-left .wf-filters .feed-tab.active { background: var(--ogp-grad); color: #fff; border-color: transparent;  }
 .wfpro-left .wf-ready { font-size: 12px; color: #aab4d4; margin-left: auto; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
 .wfpro-left .wf-search { width: 100%; box-sizing: border-box; height: 36px; border-radius: 10px; background: rgba(8,12,24,.7); border: 1px solid rgba(139,122,255,.22); color: #eef0ff; padding: 0 12px; font-size: 12.5px; outline: none; margin-bottom: 12px; }
 .wfpro-left .wf-search:focus { border-color: #8b7aff; box-shadow: 0 0 0 3px rgba(139,122,255,.15); }

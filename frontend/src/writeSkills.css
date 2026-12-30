@@ -5,7 +5,7 @@
 .ws-seg { display: inline-flex; padding: 2px; border-radius: 9px; background: #0b0c12; border: 1px solid #1b2a41; gap: 2px; }
 .ws-seg button { height: 26px; padding: 0 10px; border-radius: 7px; border: 1px solid transparent; background: transparent; color: #9fb4c9; font-size: 12px; font-weight: 600; cursor: pointer; }
 .ws-seg button:hover { color: #eafcff; }
-.ws-seg button.on { background: #14dff5; color: #041018; border-color: #14dff5; font-weight: 700; }
+.ws-seg button.on { background: #14dff5; color: #041018; border-color: #14dff5;  }
 .ws-seg button:disabled { opacity: .45; cursor: default; }
 .ws-btn { height: 28px; padding: 0 10px; border-radius: 7px; border: 1px solid #22344f; background: #0b0c12; color: #cfe4f5; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .ws-btn:hover { border-color: #22d3ee; color: #eafcff; }
@@ -35,7 +35,7 @@
 .ws-modes button { height: 24px; padding: 0 8px; border: none; border-right: 1px solid #22344f; background: #0b0c12; color: #8da1b8; font-size: 11.5px; cursor: pointer; }
 .ws-modes button:last-child { border-right: none; }
 .ws-modes button:hover { color: #eafcff; }
-.ws-modes button.on { background: #14dff5; color: #041018; font-weight: 700; }
+.ws-modes button.on { background: #14dff5; color: #041018;  }
 .ws-modes button:disabled { opacity: .5; cursor: default; }
 .ws-inherit { width: 24px; height: 24px; border-radius: 6px; border: 1px solid #22344f; background: #0b0c12; color: #8fc4ff; font-size: 12px; cursor: pointer; }
 .ws-inherit:hover { border-color: #22d3ee; color: #eafcff; }
@@ -72,7 +72,7 @@
 .pst-seg { display: inline-flex; padding: 2px; border-radius: 9px; background: #0b0c12; border: 1px solid #1b2a41; gap: 2px; }
 .pst-seg button { height: 28px; padding: 0 11px; border-radius: 7px; border: 1px solid transparent; background: transparent; color: #9fb4c9; font-size: 12.5px; font-weight: 600; cursor: pointer; }
 .pst-seg button:hover { color: #eafcff; }
-.pst-seg button.on { background: #14dff5; color: #041018; border-color: #14dff5; font-weight: 700; }
+.pst-seg button.on { background: #14dff5; color: #041018; border-color: #14dff5;  }
 .pst-seg button:disabled { opacity: .45; cursor: default; }
 .pst-chip { font-size: 11px; padding: 2px 8px; border-radius: 6px; background: #0e1220; border: 1px solid #1b2a41; color: #9fb4c9; }
 .pst-chip.ok { color: #3ee0a0; border-color: #1c4a36; }
@@ -92,7 +92,7 @@
 .pst-chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .pst-chipbtn { height: 30px; padding: 0 11px; border-radius: 8px; border: 1px solid #22344f; background: #0b0c12; color: #b9c9dc; font-size: 12px; cursor: pointer; }
 .pst-chipbtn:hover { border-color: #22d3ee; color: #eafcff; }
-.pst-chipbtn.on { border-color: #14dff5; background: #103a4a; color: #eafcff; font-weight: 700; }
+.pst-chipbtn.on { border-color: #14dff5; background: #103a4a; color: #eafcff;  }
 .pst-chipbtn.ghost { border-style: dashed; }
 .pst-input, .pst-select, .pst-area { border: 1px solid #22344f; background: #0b0c12; color: #e6eefb; border-radius: 8px; font-size: 12.5px; padding: 7px 9px; outline: none; font-family: inherit; box-sizing: border-box; width: 100%; }
 .pst-input { height: 34px; }

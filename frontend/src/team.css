@@ -26,7 +26,7 @@
 .tm-chips { display: inline-flex; border: 1px solid #22344f; border-radius: 8px; overflow: hidden; flex-wrap: wrap; }
 .tm-chip { height: 26px; padding: 0 10px; border: none; border-right: 1px solid #22344f; background: #0b0c12; color: #9fb4c9; font-size: 11.5px; cursor: pointer; }
 .tm-chip:last-child { border-right: none; }
-.tm-chip.on { background: #14dff5; color: #041018; font-weight: 700; }
+.tm-chip.on { background: #14dff5; color: #041018;  }
 .tm-tag { font-size: 10.5px; padding: 1px 7px; border-radius: 5px; border: 1px solid #22344f; color: #9fb4c9; white-space: nowrap; }
 .tm-tag.disp { color: #6fd3ff; border-color: #1c3a55; background: #0c1a28; }
 .tm-tag.sub { color: #f5b356; border-color: #4a3a1c; background: #1a1408; }

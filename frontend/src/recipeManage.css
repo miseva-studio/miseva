@@ -8,7 +8,7 @@
 .rm-x{width:28px;height:28px;border-radius:8px;border:1px solid var(--line,#222634);background:transparent;color:#aab6c8;font-size:16px;cursor:pointer;line-height:1}
 .rm-x:hover{background:rgba(255,255,255,.06);color:#fff}
 .rm-tab{padding:5px 12px;border-radius:8px;border:1px solid var(--line,#222634);background:transparent;color:#aab6c8;cursor:pointer;font-size:12px}
-.rm-tab.on{background:rgba(76,141,255,.16);border-color:rgba(76,141,255,.45);color:#cfe3ff;font-weight:600}
+.rm-tab.on{background:rgba(76,141,255,.16);border-color:rgba(76,141,255,.45);color:#cfe3ff;}
 .rm-err{padding:6px 10px;border-radius:8px;background:rgba(255,86,86,.12);border:1px solid rgba(255,86,86,.35);color:#ffb4b4}
 .rm-msg{padding:6px 10px;border-radius:8px;background:rgba(63,200,130,.1);border:1px solid rgba(63,200,130,.3);color:#a9ecd0}
 .rm-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap}

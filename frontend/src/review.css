@@ -32,7 +32,7 @@
 .rv-kinds { display: inline-flex; border: 1px solid #22344f; border-radius: 8px; overflow: hidden; }
 .rv-kind { height: 28px; padding: 0 11px; border: none; border-right: 1px solid #22344f; background: #0b0c12; color: #9fb4c9; font-size: 12px; cursor: pointer; }
 .rv-kind:last-child { border-right: none; }
-.rv-kind.on { background: #14dff5; color: #041018; font-weight: 700; }
+.rv-kind.on { background: #14dff5; color: #041018;  }
 .rv-input { flex: 1; min-width: 200px; height: 30px; border-radius: 8px; border: 1px solid #22344f; background: #0e1220; color: #e6eefb; font-size: 12.5px; padding: 0 9px; outline: none; }
 .rv-input:focus { border-color: #22d3ee; }
 .rv-notes { display: flex; flex-direction: column; gap: 4px; }

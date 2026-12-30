@@ -26,7 +26,7 @@
 .po-side { width: 236px; flex-shrink: 0; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
 .po-filters { display: flex; gap: 4px; flex-wrap: wrap; }
 .po-filter { height: 24px; padding: 0 7px; border-radius: 6px; border: 1px solid #22344f; background: #0b0c12; color: #9fb4c9; font-size: 11px; cursor: pointer; }
-.po-filter.on { background: #14dff5; color: #041018; border-color: #14dff5; font-weight: 700; }
+.po-filter.on { background: #14dff5; color: #041018; border-color: #14dff5;  }
 .po-list { display: flex; flex-direction: column; gap: 4px; overflow: auto; padding-right: 2px; min-height: 0; }
 .po-item { border: 1px solid #1b2a41; border-radius: 9px; background: #0b0c12; padding: 6px 8px; cursor: pointer; display: flex; flex-direction: column; gap: 3px; }
 .po-item:hover { border-color: #22d3ee; }
@@ -69,7 +69,7 @@
 .po-chips { display: inline-flex; border: 1px solid #22344f; border-radius: 8px; overflow: hidden; }
 .po-chip { height: 26px; padding: 0 10px; border: none; border-right: 1px solid #22344f; background: #0b0c12; color: #9fb4c9; font-size: 11.5px; cursor: pointer; }
 .po-chip:last-child { border-right: none; }
-.po-chip.on { background: #14dff5; color: #041018; font-weight: 700; }
+.po-chip.on { background: #14dff5; color: #041018;  }
 .po-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .po-label { font-size: 12px; color: #9fb4c9; min-width: 56px; }
 .po-sub-row { display: flex; gap: 5px; align-items: center; padding: 5px 6px; border-radius: 8px; background: #0e1220; border: 1px solid #16233a; flex-wrap: wrap; }

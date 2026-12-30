@@ -47,7 +47,7 @@
 .npw-chips{display:flex;flex-wrap:wrap;gap:6px}
 .npw-chip{border:1px solid var(--line);background:var(--panel2);color:#aeb7c8;border-radius:999px;padding:5px 11px;font-size:12px;cursor:pointer}
 .npw-chip:hover{color:var(--text);border-color:#3a4258}
-.npw-chip.on{background:rgba(76,141,255,.18);border-color:rgba(76,141,255,.65);color:#dbe9ff;font-weight:600}
+.npw-chip.on{background:rgba(76,141,255,.18);border-color:rgba(76,141,255,.65);color:#dbe9ff;}
 .npw-drop{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:14px;border:1px dashed #2e3648;border-radius:12px;background:rgba(255,255,255,.015)}
 .npw-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:9px;padding:7px 14px;font-size:13px;cursor:pointer;white-space:nowrap}
 .npw-btn:hover{border-color:#3d4860}

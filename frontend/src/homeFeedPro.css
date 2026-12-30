@@ -10,7 +10,7 @@
 .fx-tabs { display: inline-flex; align-items: center; gap: 4px; padding: 4px; border-radius: 13px; background: rgba(139, 149, 180, 0.08); border: 1px solid rgba(139, 149, 180, 0.12); }
 .fx-tab { height: 34px; padding: 0 20px; border-radius: 9px; border: 0; background: transparent; color: #98a4bf; font-size: 13px; font-weight: 600; cursor: pointer; transition: all .2s ease; }
 .fx-tab:hover { color: #eef2ff; }
-.fx-tab.active { background: linear-gradient(135deg, #6c7cff, #a855f7); color: #fff; font-weight: 700; box-shadow: 0 6px 16px rgba(108, 124, 255, 0.32); }
+.fx-tab.active { background: linear-gradient(135deg, #6c7cff, #a855f7); color: #fff;  box-shadow: 0 6px 16px rgba(108, 124, 255, 0.32); }
 .fx-tools-r { display: flex; align-items: center; gap: 10px; }
 .fx-search-wrap { position: relative; display: inline-flex; align-items: center; }
 .fx-search-ic { position: absolute; left: 12px; top: 50%; width: 11px; height: 11px; margin-top: -6px; border: 1.8px solid #8b95ad; border-radius: 50%; pointer-events: none; }

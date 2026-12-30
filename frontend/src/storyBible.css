@@ -14,7 +14,7 @@
 .bbl-subs{display:flex;align-items:center;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:6px}
 .bbl-sub{display:inline-flex;align-items:center;gap:4px;border:1px solid transparent;background:transparent;color:#9aa6bb;border-radius:8px;padding:4px 10px;font-size:12.5px;cursor:pointer}
 .bbl-sub:hover{color:var(--text);background:var(--panel2)}
-.bbl-sub.on{color:#dbe9ff;background:rgba(76,141,255,.14);border-color:rgba(76,141,255,.4);font-weight:600}
+.bbl-sub.on{color:#dbe9ff;background:rgba(76,141,255,.14);border-color:rgba(76,141,255,.4);}
 .bbl-sub i{font-style:normal;font-size:10px;min-width:15px;height:15px;padding:0 4px;border-radius:999px;background:rgba(245,158,11,.25);color:#ffcf8a;display:inline-flex;align-items:center;justify-content:center}
 .bbl-body{display:flex;flex-direction:column;gap:8px;min-height:0}
 .bbl-sec{display:flex;flex-direction:column;gap:7px;min-width:0}
