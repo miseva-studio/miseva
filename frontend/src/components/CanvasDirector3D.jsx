@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js'
+import { TransformControls } from 'three/addons/controls/TransformControls.js'
+import { D3_EXTRA_ACTIONS, D3_STATIC_POSES, D3_ALL_ANIM_CHOICES, D3_EXTRA_ANIM_EN_MAP, applyExtraPose } from '../director3dExtraPoses.js'
 import '../director3dEasy.css'
 import { D3_MOVE_INFO, D3_MOVE_KEYS, D3_CHAR_ANIM_MAP, d3GetTl, d3EvalCharPose, d3ComputeMovePose, d3DescribeSegmentActions } from '../director3dTimeline.js'
 
@@ -42,7 +44,12 @@ const PROP_GROUPS = [
 ]
 const PROP_GLB_MAP = {}
 PROP_MODELS.forEach(([k]) => { if (k !== 'sphere') PROP_GLB_MAP[k] = { url: '/models/props/' + k + '.glb', thumb: '/models/props/thumb_' + k + '.jpg' } })
-const CHAR_ANIMS = [['idle', '站立'], ['walk', '行走'], ['run', '奔跑'], ['punch', '出拳'], ['kick', '踢腿'], ['fly', '飞行'], ['jump', '跃起'], ['wave', '挥手'], ['arms', '举手'], ['sit', '坐下']]
+Object.assign(D3_CHAR_ANIM_MAP, D3_EXTRA_ANIM_EN_MAP)
+const CHAR_ANIMS = D3_ALL_ANIM_CHOICES
+const D3_ACTION_CARD_LIST = [
+  ...CHAR_ANIMS.filter(([k]) => !D3_STATIC_POSES.some(x => x.key === k)).map(([key, label]) => ({ key, label, kind: 'action', thumb: '/models/anim_thumbs/' + key + '.jpg', sub: (D3_EXTRA_ACTIONS.find(x => x.key === key) || {}).sub || '经典角色动作' })),
+]
+const D3_POSE_CARD_LIST = D3_STATIC_POSES.map(x => ({ ...x, kind: 'pose', thumb: '/models/anim_thumbs/' + x.key + '.jpg' }))
 
 /* ---------------- CC0 真人带骨骼角色库（MakeHuman 163 骨骼、真实五官皮肤与服装，面朝 +Z、米单位） ---------------- */
 const HUMAN_MODEL_PRESETS = [
@@ -186,6 +193,7 @@ function animateHumanRig(rig, anim, t) {
     b.position.copy(p)
   }
   rig.innerRoot.position.y = rig.baseInnerY
+  rig.innerRoot.rotation.set(0, 0, 0)
   const bn = rig.byName
   const inner = rig.innerRoot
   const rootB = rig.rootBone
@@ -315,7 +323,8 @@ function animateHumanRig(rig, anim, t) {
     R('lowerleg01L', 1, 0, 0, 18 + air * 64)
     R('lowerleg01R', 1, 0, 0, 18 + air * 64)
     R('spine01', 1, 0, 0, -air * 8)
-  } else {
+  } else if (applyExtraPose(rig, anim, t, { aimNaturalArm, curlHumanFingersNatural, R, lerp3, rootB, inner })) { }
+  else {
     aimNaturalArm(rig, 'L', null, NAT_UPPER_L, NAT_LOWER_L, NAT_HAND, 20, 0)
     aimNaturalArm(rig, 'R', null, [-NAT_UPPER_L[0], NAT_UPPER_L[1], NAT_UPPER_L[2]], [-NAT_LOWER_L[0], NAT_LOWER_L[1], NAT_LOWER_L[2]], [-NAT_HAND[0], NAT_HAND[1], NAT_HAND[2]], -20, 0)
     curlHumanFingersNatural(bn, 0.05, true)
@@ -919,9 +928,9 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
         let g = oldById[o.id]
         if (g && g.userData.oSig === sig) {
           const k = Number(o.scale) || 1
-          if (!g.userData.dragging) g.position.set(Number(o.pos?.[0]) || 0, Number(o.pos?.[1]) || 0, Number(o.pos?.[2]) || 0)
-          g.rotation.y = ((Number(o.rotY) || 0) * Math.PI) / 180
-          g.scale.set(k, k, k)
+          if (!g.userData.dragging && !g.userData.tcBusy) g.position.set(Number(o.pos?.[0]) || 0, Number(o.pos?.[1]) || 0, Number(o.pos?.[2]) || 0)
+          if (!g.userData.tcBusy) { g.rotation.set(((Number(o.rotX) || 0) * Math.PI) / 180, ((Number(o.rotY) || 0) * Math.PI) / 180, ((Number(o.rotZ) || 0) * Math.PI) / 180); g.scale.set(k, k, k) }
+          g.visible = !o.hidden
           keepSet.add(g); nextList.push(g)
         } else {
           if (g && !keepSet.has(g)) disposeGroupOf(g)
@@ -1005,7 +1014,7 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
             if (st) {
               tlCharStates[oid] = st
               const g = gById[oid]
-              if (g) { g.position.set(st.pos[0], st.pos[1], st.pos[2]); g.rotation.y = st.rotY * D3_RAD }
+              if (g && !g.userData.dragging && !g.userData.tcBusy) { g.position.set(st.pos[0], st.pos[1], st.pos[2]); g.rotation.y = st.rotY * D3_RAD }
             }
           }
         })
@@ -1065,7 +1074,35 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
         const c = (s.cameras || []).find(x => x.id === viewRef.current) || (s.cameras || [])[0]
         if (c) { applyShotCam(c); camForView = shotCam } else camForView = orbitCam
       }
-      if (outline) outline.update()
+      if (outline) { outline.visible = !clayState.on; if (outline.visible) outline.update() }
+      try {
+        updateGizmo()
+        const _dirShow = isOrbitFullScreen()
+        if (_dirShow && showHelpersRef.current && !drawModeRef.current) {
+          const _W = mount.clientWidth || 800, _H = mount.clientHeight || 500
+          const _vr = el.getBoundingClientRect(), _wr = mount.parentElement ? mount.parentElement.getBoundingClientRect() : _vr
+          const _ox = _vr.left - _wr.left, _oy = _vr.top - _wr.top
+          const _selO = selRef.current || {}
+          so.forEach(o => {
+            const tel = charTagElsRef.current && charTagElsRef.current[o.id]
+            if (!tel) return
+            const og = objGroup.children.find(c => c.userData.oid === o.id)
+            if (!og || o.hidden || !og.visible) { tel.style.display = 'none'; return }
+            const hh = (o.kind === 'character' ? 1.86 : 1.35) * (Number(o.scale) || 1) + (Number(o.pos?.[1]) || 0)
+            const pv = new THREE.Vector3(og.position.x, hh, og.position.z).project(orbitCam)
+            if (pv.z > 1 || pv.z < -1) { tel.style.display = 'none'; return }
+            tel.style.display = ''
+            tel.style.transform = `translate(${_ox + (pv.x * 0.5 + 0.5) * _vr.width}px, ${_oy + (-pv.y * 0.5 + 0.5) * _vr.height}px) translate(-50%, -100%)`
+            const isS = _selO.kind === 'object' && _selO.id === o.id
+            if (tel.classList.contains('sel') !== isS) { if (isS) tel.classList.add('sel'); else tel.classList.remove('sel') }
+          })
+          syncCamRigGroup()
+        } else {
+          if (charTagElsRef.current) Object.keys(charTagElsRef.current).forEach(k => { const t = charTagElsRef.current[k]; if (t) t.style.display = 'none' })
+          syncCamRigGroup()
+          hideAuxCamLines()
+        }
+      } catch (e) {}
       if (tlPreviewing && tlLive.camPreview && modeRef.current !== 'dynamic') {
         const mPose = d3ComputeMovePose(s, tlD, tlLive.t, d3ComputeCameraPose, tlCharStates)
         if (mPose) {
@@ -1144,17 +1181,72 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
     }
     const onDown = (ev) => {
       if (ev.button !== 0) return
+      if (drawModeRef.current) {
+        // 绘制轨迹模式：左键单击地面/角色当前高度平面添加路径点
+        // 用 getViewRay 同款相机求射线（避免重复计算误差）：直接根据屏幕矩形构造 NDC
+        const { cam: vc, box: vb } = getViewRay(ev)
+        const nx = ((ev.clientX - vb.left) / Math.max(1, vb.width)) * 2 - 1
+        const ny = -((ev.clientY - vb.top) / Math.max(1, vb.height)) * 2 + 1
+        ray.setFromCamera(new THREE.Vector2(nx, ny), vc)
+        const selD = selRef.current
+        const selObjD = selD ? (scRef.current.objects || []).find(o => o.id === selD.id) : null
+        const planeY = selObjD && Number.isFinite(Number(selObjD.pos?.[1])) ? Number(selObjD.pos[1]) : 0
+        const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -planeY)
+        const pt = new THREE.Vector3()
+        if (ray.ray.intersectPlane(plane, pt) && Math.abs(pt.x) < 40 && Math.abs(pt.z) < 40) {
+          appendPathPoint([+pt.x.toFixed(2), +planeY.toFixed(2), +pt.z.toFixed(2)])
+          try { el.setPointerCapture && el.setPointerCapture(ev.pointerId) } catch (e) {}
+        }
+        return
+      }
+      if (tcDragging || (tc && tc.axis)) return
       drag.lastX = ev.clientX; drag.lastY = ev.clientY
       drag.downX = ev.clientX; drag.downY = ev.clientY
       drag.moved = false; drag.startPos = null
       const editingDirector = modeRef.current !== 'dynamic' && viewRef.current === 'director'
       const { cam, box } = getViewRay(ev)
+      // 导演视角下优先拾取机位线框透明球或注视红点
+      if (camRigGroup.visible) {
+        ray.setFromCamera(new THREE.Vector2(((ev.clientX - box.left) / Math.max(1, box.width)) * 2 - 1, -((ev.clientY - box.top) / Math.max(1, box.height)) * 2 + 1), cam)
+        const chits = ray.intersectObjects(camPickMeshes, false)
+        if (chits.length) {
+          const cp = chits[0].object.userData.camPick
+          const isObjHit = (() => { const oh = ray.intersectObjects(objGroup.children, true); return oh.length > 0 && oh[0].distance + 0.35 < chits[0].distance })()
+          if (!isObjHit || cp.part === 'target') {
+            const part = (selRef.current && selRef.current.kind === 'camera' && selRef.current.id === cp.id) ? (selRef.current.part || cp.part) : cp.part
+            setSel({ kind: 'camera', id: cp.id, part }); setTab('prop')
+            if (modeRef.current !== 'dynamic' && viewRef.current === 'director') {
+              const cObj = (scRef.current.cameras || []).find(x => x.id === cp.id)
+              if (cObj) {
+                const pArr = part === 'target' ? (cObj.target || [0, 1, 0]) : (cObj.pos || [5, 2.5, 6])
+                const pStart = [Number(pArr[0]) || 0, Number(pArr[1]) || 0, Number(pArr[2]) || 0]
+                const p3 = new THREE.Vector3(pStart[0], pStart[1], pStart[2])
+                const camDir = cam.getWorldDirection(new THREE.Vector3())
+                const rw = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0); rw.y = 0
+                if (rw.lengthSq() < 1e-6) rw.set(1, 0, 0); rw.normalize()
+                const fw = camDir.clone(); fw.y = 0
+                if (fw.lengthSq() < 1e-6) fw.set(0, 0, -1); fw.normalize()
+                drag.rightW.copy(rw); drag.fwdW.copy(fw)
+                drag.mPerPx = (2 * Math.max(0.5, cam.position.distanceTo(p3)) * Math.tan(((cam.fov || 45) * Math.PI) / 360)) / Math.max(200, box.height || 600)
+                drag.mode = 'moveCam'; drag.camId = cp.id; drag.part = part; drag.startPos = pStart; drag.moved = false
+                const entry = camRigMap[cp.id]
+                if (entry) (part === 'target' ? entry.targetGroup : entry.root).userData.dragging = true
+                try { el.setPointerCapture && el.setPointerCapture(ev.pointerId) } catch (e) {}
+                return
+              }
+            }
+            return
+          }
+        }
+      }
       const hits = ray.intersectObjects(objGroup.children, true)
       if (hits.length) {
         let og = hits[0].object; while (og && og.parent !== objGroup) og = og.parent
         if (og && og.userData && og.userData.oid) {
           const oid = og.userData.oid
+          const oData = (scRef.current.objects || []).find(x => x.id === oid)
           setSel({ kind: 'object', id: oid }); setTab('prop')
+          if (oData && oData.locked) { setStatus('「' + (oData.name || '对象') + '」已锁定（右键或按 L 解锁后可移动）'); return }
           // 以点中物体表面的真实交点为锚点：按当前相机像素尺度与水平右/前双轴做纯线性位移映射，零角度放大、任何视角都不跳
           const p0 = hits[0].point.clone()
           drag.mode = 'move'; drag.oid = oid
@@ -1206,9 +1298,34 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
             drag.moved = true
           }
         }
+      } else if (drag.mode === 'moveCam') {
+        if (!drag.moved && Math.hypot(ev.clientX - drag.downX, ev.clientY - drag.downY) < 3) return
+        const wR = (ev.clientX - drag.downX) * drag.mPerPx, wF = -(ev.clientY - drag.downY) * drag.mPerPx
+        const tx = drag.startPos[0] + drag.rightW.x * wR + drag.fwdW.x * wF
+        const tz = drag.startPos[2] + drag.rightW.z * wR + drag.fwdW.z * wF
+        if (Number.isFinite(tx) && Number.isFinite(tz)) {
+          const entry = camRigMap[drag.camId]
+          if (entry) {
+            const tg = drag.part === 'target' ? entry.targetGroup : entry.root
+            tg.position.x = tx; tg.position.z = tz
+            drag.moved = true
+          }
+        }
       }
     }
     const onUp = (ev) => {
+      if (drag.mode === 'moveCam') {
+        const entry = camRigMap[drag.camId]
+        if (entry) {
+          const tg = drag.part === 'target' ? entry.targetGroup : entry.root
+          delete tg.userData.dragging
+          if (drag.moved) {
+            const v = [+tg.position.x.toFixed(2), +tg.position.y.toFixed(2), +tg.position.z.toFixed(2)]
+            const cid = drag.camId, part = drag.part
+            update(s => ({ ...s, cameras: (s.cameras || []).map(c => c.id === cid ? (part === 'target' ? { ...c, target: v } : { ...c, pos: v }) : c) }))
+          }
+        }
+      }
       if (drag.mode === 'move') {
         const og = objGroup.children.find(c => c.userData.oid === drag.oid)
         if (og) {
@@ -1229,12 +1346,37 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
     }
     el.addEventListener('pointerdown', onDown); window.addEventListener('pointermove', onMove); window.addEventListener('pointerup', onUp)
     el.addEventListener('wheel', onWheel, { passive: false })
-    el.addEventListener('contextmenu', e => e.preventDefault())
+    const onContextMenuNative = (ev) => {
+      ev.preventDefault()
+      try {
+        const { cam, box } = getViewRay(ev)
+        ray.setFromCamera(new THREE.Vector2(((ev.clientX - box.left) / Math.max(1, box.width)) * 2 - 1, -((ev.clientY - box.top) / Math.max(1, box.height)) * 2 + 1), cam)
+        const hits = ray.intersectObjects(objGroup.children, true)
+        let oid = null
+        for (let i = 0; i < hits.length; i++) {
+          let og = hits[i].object; while (og && og.parent !== objGroup) og = og.parent
+          if (og && og.userData && og.userData.oid) {
+            const oo = (scRef.current.objects || []).find(x => x.id === og.userData.oid)
+            if (!oo || !oo.hidden) { oid = og.userData.oid; break }
+          }
+        }
+        const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
+        const pt = new THREE.Vector3()
+        let gp = [0, 0, 0]
+        if (ray.ray.intersectPlane(plane, pt)) gp = [+Math.max(-30, Math.min(30, pt.x)).toFixed(2), 0, +Math.max(-30, Math.min(30, pt.z)).toFixed(2)]
+        ctxInfoRef.current = { x: ev.clientX, y: ev.clientY, oid, groundPoint: gp }
+      } catch (e) { ctxInfoRef.current = null }
+    }
+    el.addEventListener('contextmenu', onContextMenuNative)
+    const onDblClick = () => { if (drawModeRef.current && finishDrawRef.current) finishDrawRef.current() }
+    el.addEventListener('dblclick', onDblClick)
 
     const keys = {}
     const onKeyDown = (ev) => {
       if (ev.target && ev.target.closest && ev.target.closest('input,textarea,select')) return
-      keys[ev.key.toLowerCase()] = true
+      const kk = ev.key.toLowerCase()
+      if (kk === 'l' || ev.ctrlKey || ev.metaKey) return
+      keys[kk] = true
     }
     const onKeyUp = (ev) => { keys[ev.key.toLowerCase()] = false }
     window.addEventListener('keydown', onKeyDown); window.addEventListener('keyup', onKeyUp)
@@ -1257,6 +1399,235 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
       if (moved) { orbit.target.x = Math.max(-30, Math.min(30, orbit.target.x)); orbit.target.z = Math.max(-30, Math.min(30, orbit.target.z)) }
     }, 16)
 
+
+    /* ---- 即梦参考：TransformControls 三模式手柄 + 机位视锥线框 + 轨迹预览线 ---- */
+    const isOrbitFullScreen = () => { if (modeRef.current === 'dynamic' || viewRef.current !== 'director' || splitRef.current) return false; const tlL = tlLiveRef.current || {}; return !(tlL.preview && tlL.camPreview) }
+    let tcDragging = false
+    const tc = new TransformControls(orbitCam, renderer.domElement)
+    tc.setSize(0.88)
+    try { scene.add(tc.getHelper()) } catch (err) { try { scene.add(tc) } catch (e2) {} }
+    const pathGroup = new THREE.Group(); pathGroup.visible = true; scene.add(pathGroup)
+    let pathPtsArr = []
+    const rebuildPathLines = () => {
+      while (pathGroup.children.length) {
+        const ch = pathGroup.children.pop(); pathGroup.remove(ch)
+        if (ch.geometry) ch.geometry.dispose()
+        if (ch.material) ch.material.dispose()
+      }
+      if (!pathPtsArr.length) return
+      const vts = []
+      pathPtsArr.forEach(p => { vts.push(new THREE.Vector3(p[0], (p[1] || 0) + 0.05, p[2])) })
+      if (vts.length >= 2) {
+        const geo = new THREE.BufferGeometry().setFromPoints(vts)
+        const mat = new THREE.LineBasicMaterial({ color: 0x38bdf8, depthTest: false, transparent: true, opacity: 0.95 })
+        const ln = new THREE.Line(geo, mat); ln.renderOrder = 999; ln.userData.helperObj = true
+        pathGroup.add(ln)
+      }
+      pathPtsArr.forEach((p, i) => {
+        const g = new THREE.SphereGeometry(i === 0 ? 0.11 : (i === pathPtsArr.length - 1 ? 0.12 : 0.085), 16, 12)
+        const m = new THREE.MeshBasicMaterial({ color: i === 0 ? 0x4ade80 : (i === pathPtsArr.length - 1 ? 0xf59e0b : 0x38bdf8), depthTest: false })
+        const sm = new THREE.Mesh(g, m); sm.position.set(p[0], (p[1] || 0) + 0.05, p[2]); sm.renderOrder = 1000; sm.userData.helperObj = true
+        pathGroup.add(sm)
+      })
+    }
+    const clearPathPreview = () => { pathPtsArr = []; rebuildPathLines() }
+    const appendPathPoint = (pt) => {
+      const last = pathPtsArr[pathPtsArr.length - 1]
+      if (last && Math.hypot(last[0] - pt[0], last[2] - pt[2]) < 0.28) return
+      pathPtsArr.push(pt); rebuildPathLines()
+      if (setPathCountRef.current) setPathCountRef.current(pathPtsArr.length)
+    }
+
+    // 机位视锥线框集合（只在全屏导演视角显示，出图渲染时强制隐藏）
+    const camRigGroup = new THREE.Group(); scene.add(camRigGroup)
+    const camPickMeshes = []
+    const camRigMap = {}
+    const _zAxis = new THREE.Vector3(0, 0, 1)
+    const makeCamRigEntry = (cid) => {
+      const root = new THREE.Group()
+      root.userData.camProxyId = cid
+      const lineMat = new THREE.LineBasicMaterial({ color: 0x9aa4b8, transparent: true, opacity: 0.78 })
+      // 视锥机身四棱锥线框（沿局部 +Z 朝注视方向延伸）
+      const L = 1.05, w = 0.29, h = 0.165, w0 = 0.075, h0 = 0.045
+      const segs = [
+        -w0, -h0, 0, -w, -h, L,   w0, -h0, 0, w, -h, L,   w0, h0, 0, w, h, L,   -w0, h0, 0, -w, h, L,
+        -w, -h, L, w, -h, L,   w, -h, L, w, h, L,   w, h, L, -w, h, L,   -w, h, L, -w, -h, L,
+        -w0, -h0, 0, w0, -h0, 0,   w0, -h0, 0, w0, h0, 0,   w0, h0, 0, -w0, h0, 0,   -w0, h0, 0, -w0, -h0, 0,
+        // 取景器顶部小三角锥
+        -0.11, h0, 0.18, 0, h0 + 0.22, 0.34,   0.11, h0, 0.18, 0, h0 + 0.22, 0.34,
+        -0.11, h0, 0.18, 0.11, h0, 0.18,   -0.11, h0, 0.18, 0, h0, 0.36,   0.11, h0, 0.18, 0, h0, 0.36,   0, h0 + 0.22, 0.34, 0, h0, 0.36
+      ]
+      const fg = new THREE.BufferGeometry()
+      fg.setAttribute('position', new THREE.Float32BufferAttribute(segs, 3))
+      const frameLines = new THREE.LineSegments(fg, lineMat)
+      const frame = new THREE.Group()
+      frame.add(frameLines)
+      root.add(frame)
+      // 机身实体小菱块（半透明灰，方便看清机位朝向）
+      const bodyMesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.15, 0), new THREE.MeshBasicMaterial({ color: 0x5b6478, transparent: true, opacity: 0.85 }))
+      bodyMesh.scale.set(0.85, 0.75, 1.5); bodyMesh.position.z = -0.04
+      frame.add(bodyMesh)
+      // 机身透明拾取球（鼠标点击线框区域即可选中机位）
+      const pickMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+      const pickBody = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 8), pickMat)
+      pickBody.userData.camPick = { id: cid, part: 'pos' }
+      root.add(pickBody); camPickMeshes.push(pickBody)
+      // 垂直高度虚线与地面圆环
+      const hGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, -2, 0)])
+      const hLine = new THREE.Line(hGeo, new THREE.LineDashedMaterial({ color: 0x9aa4b8, dashSize: 0.14, gapSize: 0.1, transparent: true, opacity: 0.8 }))
+      scene.add(hLine)
+      const groundRing = new THREE.Mesh(new THREE.RingGeometry(0.11, 0.15, 24), new THREE.MeshBasicMaterial({ color: 0xcbd5e1, side: THREE.DoubleSide, transparent: true, opacity: 0.8 }))
+      groundRing.rotation.x = -Math.PI / 2
+      scene.add(groundRing)
+      // 机位到注视点的连线
+      const tGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, 1)])
+      const tLine = new THREE.Line(tGeo, new THREE.LineDashedMaterial({ color: 0xe2e8f0, dashSize: 0.12, gapSize: 0.08, transparent: true, opacity: 0.72 }))
+      scene.add(tLine)
+      // 注视目标红点（可点击选中并拖动 / tc attach）
+      const targetGroup = new THREE.Group()
+      const tDot = new THREE.Mesh(new THREE.SphereGeometry(0.085, 16, 12), new THREE.MeshBasicMaterial({ color: 0xe5484d }))
+      tDot.userData.camPick = { id: cid, part: 'target' }
+      const tPick = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 8), pickMat)
+      tPick.userData.camPick = { id: cid, part: 'target' }
+      targetGroup.add(tDot); targetGroup.add(tPick)
+      scene.add(targetGroup); camPickMeshes.push(tDot); camPickMeshes.push(tPick)
+      camRigGroup.add(root)
+      return { root, frame, lineMat, hLine, groundRing, tLine, targetGroup, bodyMesh, pickMeshes: [pickBody, tDot, tPick], cid }
+    }
+    const removeCamRigEntry = (cid, entry) => {
+      entry.pickMeshes.forEach(m => { const idx = camPickMeshes.indexOf(m); if (idx >= 0) camPickMeshes.splice(idx, 1) })
+      camRigGroup.remove(entry.root); scene.remove(entry.hLine); scene.remove(entry.groundRing); scene.remove(entry.tLine); scene.remove(entry.targetGroup)
+      entry.root.traverse(x => { if (x.geometry) x.geometry.dispose(); if (x.material && x.material !== entry.lineMat) x.material.dispose() })
+      entry.lineMat.dispose()
+      entry.hLine.geometry.dispose(); entry.hLine.material.dispose(); entry.groundRing.geometry.dispose(); entry.groundRing.material.dispose()
+      entry.tLine.geometry.dispose(); entry.tLine.material.dispose()
+      delete camRigMap[cid]
+    }
+    const syncCamRigGroup = () => {
+      const isDir = isOrbitFullScreen() && showHelpersRef.current && !drawModeRef.current
+      camRigGroup.visible = isDir
+      const s = scRef.current
+      const wantIds = isDir ? new Set((s.cameras || []).map(c => c.id)) : new Set()
+      Object.keys(camRigMap).forEach(cid => { if (!wantIds.has(cid)) removeCamRigEntry(cid, camRigMap[cid]) })
+      // 高度线与注视连线是非 camRigGroup 子级的独立对象，按 isDir 控制显隐
+      if (!isDir) return
+      const sel = selRef.current || {}
+      const W = mount.clientWidth || 800, H = mount.clientHeight || 500
+      const viewRect = el.getBoundingClientRect()
+      const wrapEl = mount.parentElement
+      const wrapRect = wrapEl ? wrapEl.getBoundingClientRect() : viewRect
+      const offX = viewRect.left - wrapRect.left, offY = viewRect.top - wrapRect.top
+      const projPt = (v3) => {
+        const p = v3.clone().project(orbitCam)
+        if (p.z > 1 || p.z < -1) return null
+        return [offX + (p.x * 0.5 + 0.5) * viewRect.width, offY + (-p.y * 0.5 + 0.5) * viewRect.height]
+      }
+      ;(s.cameras || []).forEach(c => {
+        let entry = camRigMap[c.id]
+        if (!entry) entry = camRigMap[c.id] = makeCamRigEntry(c.id)
+        const px = Number(c.pos?.[0]) || 0, py = Number(c.pos?.[1]) || 0, pz = Number(c.pos?.[2]) || 0
+        const tx = Number(c.target?.[0]) || 0, ty = Number(c.target?.[1]) || 0, tz = Number(c.target?.[2]) || 0
+        if (!entry.root.userData.dragging && !(tcDragging && tc.object === entry.root)) entry.root.position.set(px, py, pz)
+        const camNow = entry.root.position
+        if (!entry.targetGroup.userData.dragging && !(tcDragging && tc.object === entry.targetGroup)) entry.targetGroup.position.set(tx, ty, tz)
+        const dirV = new THREE.Vector3(tx - camNow.x, ty - camNow.y, tz - camNow.z)
+        if (dirV.lengthSq() > 1e-5) entry.frame.quaternion.setFromUnitVectors(_zAxis, dirV.normalize())
+        // 高度虚线
+        const hp = entry.hLine.geometry.attributes.position
+        hp.setXYZ(0, camNow.x, camNow.y, camNow.z); hp.setXYZ(1, camNow.x, 0, camNow.z); hp.needsUpdate = true
+        entry.hLine.computeLineDistances(); entry.hLine.visible = true
+        entry.groundRing.position.set(camNow.x, 0.025, camNow.z); entry.groundRing.visible = true
+        // 注视连线
+        const tp = entry.tLine.geometry.attributes.position
+        tp.setXYZ(0, camNow.x, camNow.y, camNow.z); tp.setXYZ(1, entry.targetGroup.position.x, entry.targetGroup.position.y, entry.targetGroup.position.z); tp.needsUpdate = true
+        entry.tLine.computeLineDistances(); entry.tLine.visible = true
+        const isSel = sel.kind === 'camera' && sel.id === c.id
+        entry.lineMat.color.set(isSel ? 0xf2c94c : 0x9aa4b8)
+        entry.lineMat.opacity = isSel ? 1 : 0.72
+        entry.bodyMesh.material.color.set(isSel ? 0xf2c94c : 0x5b6478)
+        // 名称与高度 DOM 标签
+        const nameEl = camLabelElsRef.current && camLabelElsRef.current[c.id]
+        if (nameEl) {
+          const sp = projPt(new THREE.Vector3(camNow.x, camNow.y + 0.48, camNow.z))
+          if (sp) { nameEl.style.display = ''; nameEl.style.transform = `translate(${sp[0]}px, ${sp[1]}px) translate(-50%, -50%)` } else nameEl.style.display = 'none'
+        }
+        const hEl = camHeightElsRef.current && camHeightElsRef.current[c.id]
+        if (hEl) {
+          const sp = projPt(new THREE.Vector3(camNow.x, camNow.y * 0.5, camNow.z))
+          if (sp) { hEl.style.display = ''; hEl.textContent = camNow.y.toFixed(2) + 'm'; hEl.style.transform = `translate(${sp[0]}px, ${sp[1]}px) translate(12px, -50%)` } else hEl.style.display = 'none'
+        }
+      })
+      // 隐藏已移除机位的残留 DOM（React 卸载会清理，此处兜底）
+      if (camLabelElsRef.current) Object.keys(camLabelElsRef.current).forEach(cid => {
+        if (!wantIds.has(cid)) { const n = camLabelElsRef.current[cid]; if (n) n.style.display = 'none'; const h = camHeightElsRef.current[cid]; if (h) h.style.display = 'none' }
+      })
+    }
+    // 关闭机位线框时把高度线/圆环/注视线一并隐藏
+    const hideAuxCamLines = () => {
+      Object.keys(camRigMap).forEach(cid => {
+        const e = camRigMap[cid]
+        e.hLine.visible = false; e.groundRing.visible = false; e.tLine.visible = false; e.targetGroup.visible = false
+      })
+      Object.keys(camLabelElsRef.current || {}).forEach(cid => {
+        const n = camLabelElsRef.current[cid]; if (n) n.style.display = 'none'
+        const h = camHeightElsRef.current[cid]; if (h) h.style.display = 'none'
+      })
+    }
+
+    // TransformControls 每帧同步挂载对象与模式（只在导演视角全屏挂载，杜绝相机射线错位）
+    const updateGizmo = () => {
+      const mode = transformModeRef.current
+      if (tc.mode !== mode) { tc.setMode(mode); tc.setSpace(mode === 'translate' ? 'world' : 'local') }
+      let target = null
+      const sel = selRef.current
+      const canShow = isOrbitFullScreen() && showHelpersRef.current && !drawModeRef.current
+      if (canShow && sel) {
+        if (sel.kind === 'object') {
+          const sObj = (scRef.current.objects || []).find(o => o.id === sel.id)
+          const og = objGroup.children.find(c => c.userData.oid === sel.id)
+          if (og && sObj && !sObj.hidden && !sObj.locked) target = og
+        } else if (sel.kind === 'camera') {
+          const entry = camRigMap[sel.id]
+          if (entry) target = sel.part === 'target' ? entry.targetGroup : entry.root
+        }
+      }
+      if (!target) { if (tc.object) tc.detach(); return }
+      if (tc.object !== target) tc.attach(target)
+    }
+    tc.addEventListener('dragging-changed', (e) => {
+      tcDragging = !!e.value
+      const obj = tc.object
+      if (obj && obj.userData) obj.userData.tcBusy = tcDragging
+      if (!e.value && obj) {
+        obj.userData.tcBusy = false
+        if (obj.userData.oid) {
+          const oid = obj.userData.oid
+          const nx = +obj.position.x.toFixed(2), ny = +obj.position.y.toFixed(2), nz = +obj.position.z.toFixed(2)
+          let degY = Math.round(THREE.MathUtils.radToDeg(obj.rotation.y)) % 360
+          let degX = Math.round(THREE.MathUtils.radToDeg(obj.rotation.x)), degZ = Math.round(THREE.MathUtils.radToDeg(obj.rotation.z))
+          const ns = Math.max(0.25, Math.min(4, +obj.scale.x.toFixed(2)))
+          update(s => ({ ...s, objects: (s.objects || []).map(o => o.id === oid ? { ...o, pos: [nx, ny, nz], rotY: degY, rotX: degX, rotZ: degZ, scale: ns } : o) }))
+        } else if (obj.userData.camProxyId || obj.parent === camRigGroup) {
+          const camId = obj.userData.camProxyId
+          if (camId) {
+            const np = [+obj.position.x.toFixed(2), +obj.position.y.toFixed(2), +obj.position.z.toFixed(2)]
+            update(s => ({ ...s, cameras: (s.cameras || []).map(c => c.id === camId ? { ...c, pos: np } : c) }))
+          }
+        } else {
+          // targetGroup（无 camProxyId，通过遍历 camRigMap 找 id）
+          Object.keys(camRigMap).forEach(cid => {
+            if (camRigMap[cid].targetGroup === obj) {
+              const nt = [+obj.position.x.toFixed(2), +obj.position.y.toFixed(2), +obj.position.z.toFixed(2)]
+              update(s => ({ ...s, cameras: (s.cameras || []).map(c => c.id === cid ? { ...c, target: nt } : c) }))
+            } else if (camRigMap[cid].root === obj) {
+              const np = [+obj.position.x.toFixed(2), +obj.position.y.toFixed(2), +obj.position.z.toFixed(2)]
+              update(s => ({ ...s, cameras: (s.cameras || []).map(c => c.id === cid ? { ...c, pos: np } : c) }))
+            }
+          })
+        }
+      }
+    })
+
     const renderShot = (camDef, W, H) => {
       const prevPR = renderer.getPixelRatio()
       const prevSize = new THREE.Vector2(); renderer.getSize(prevSize)
@@ -1264,10 +1635,16 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
       outCam.position.fromArray(camDef.pos || [5, 2.5, 6])
       outCam.lookAt(new THREE.Vector3().fromArray(camDef.target || [0, 1.1, 0]))
       if (outline) outline.visible = false
+      const _tcH = tc.getHelper(); const _tcVis = _tcH.visible; _tcH.visible = false
+      const _crVis = camRigGroup.visible; camRigGroup.visible = false
+      const _pathVis = pathGroup.visible; pathGroup.visible = false
+      const _auxVis = []; Object.keys(camRigMap).forEach(cid => { const e = camRigMap[cid]; _auxVis.push([e.hLine, e.hLine.visible], [e.groundRing, e.groundRing.visible], [e.tLine, e.tLine.visible], [e.targetGroup, e.targetGroup.visible]); e.hLine.visible = e.groundRing.visible = e.tLine.visible = e.targetGroup.visible = false })
       renderer.setPixelRatio(1); renderer.setSize(W, H, false)
       renderer.render(scene, outCam)
       const data = renderer.domElement.toDataURL('image/png')
       if (outline) outline.visible = true
+      _tcH.visible = _tcVis; camRigGroup.visible = _crVis; pathGroup.visible = _pathVis
+      _auxVis.forEach(([obj, vis]) => { obj.visible = vis })
       renderer.setPixelRatio(prevPR); renderer.setSize(prevSize.x, prevSize.y, false)
       return data
     }
@@ -1275,11 +1652,13 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
     const engine = {
       applyScene, applyShotCam, pixelRatio: () => renderer.getPixelRatio(),
       setSelection: (sr) => setOutline(sr && sr.kind === 'object' ? sr.id : null),
-      focusObject: (oid) => {
+      focusObject: (oid, closeUp) => {
         const og = objGroup.children.find(c => c.userData.oid === oid)
-        if (og) { orbit.target.set(og.position.x, 1.1, og.position.z) }
+        if (og) { orbit.target.set(og.position.x, 1.1, og.position.z); if (closeUp) orbit.dist = Math.max(3.2, Math.min(5.8, orbit.dist)) }
       },
       directorPose: orbitPose, pickCameraDef, renderShot,
+      clearPathPreview, getPathPoints: () => pathPtsArr.slice(),
+      resetOrbitNear: (oid) => { const og = objGroup.children.find(c => c.userData.oid === oid); if (og) { orbit.target.set(og.position.x, 1.05, og.position.z); orbit.dist = 5.2 } },
       resetView: () => { orbit.target.set(0, 1.15, 0); orbit.dist = 9.5; orbit.az = 0.55; orbit.el = 0.32 },
       setOrbitFromCamera: (cam) => {
         if (!cam) return
@@ -1320,10 +1699,16 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
         outCam.position.fromArray(camPose.pos || [5, 2.5, 6])
         outCam.lookAt(new THREE.Vector3().fromArray(camPose.target || [0, 1.1, 0]))
         if (outline) outline.visible = false
+        const _tcH = tc.getHelper(); const _tcVis = _tcH.visible; _tcH.visible = false
+        const _crVis = camRigGroup.visible; camRigGroup.visible = false
+        const _pathVis = pathGroup.visible; pathGroup.visible = false
+        const _auxVis = []; Object.keys(camRigMap).forEach(cid => { const e = camRigMap[cid]; _auxVis.push([e.hLine, e.hLine.visible], [e.groundRing, e.groundRing.visible], [e.tLine, e.tLine.visible], [e.targetGroup, e.targetGroup.visible]); e.hLine.visible = e.groundRing.visible = e.tLine.visible = e.targetGroup.visible = false })
         renderer.setPixelRatio(1); renderer.setSize(W, H, false)
         renderer.render(scene, outCam)
         const data = renderer.domElement.toDataURL('image/png')
         if (outline) outline.visible = true
+        _tcH.visible = _tcVis; camRigGroup.visible = _crVis; pathGroup.visible = _pathVis
+        _auxVis.forEach(([obj, vis]) => { obj.visible = vis })
         renderer.setPixelRatio(prevPR); renderer.setSize(prevSize.x, prevSize.y, false)
         applyScene(scRef.current)
         return data
@@ -1337,6 +1722,9 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
       cancelAnimationFrame(raf); clearInterval(keyLoop)
       el.removeEventListener('pointerdown', onDown); window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp)
       el.removeEventListener('wheel', onWheel); window.removeEventListener('keydown', onKeyDown); window.removeEventListener('keyup', onKeyUp)
+      el.removeEventListener('contextmenu', onContextMenuNative); el.removeEventListener('dblclick', onDblClick)
+      try { tc.detach(); tc.dispose(); if (tc.getHelper() && tc.getHelper().parent) tc.getHelper().parent.remove(tc.getHelper()) } catch (e) {}
+      Object.keys(camRigMap).forEach(cid => { try { removeCamRigEntry(cid, camRigMap[cid]) } catch (e) {} })
       renderer.dispose()
       if (el.parentElement) el.parentElement.removeChild(el)
       engineRef.current = null
@@ -1346,6 +1734,269 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
   useEffect(() => { const E = engineRef.current; if (E) E.applyScene(sc) }, [sc])
   useEffect(() => { const E = engineRef.current; if (E) E.setSelection(sel) }, [sel])
   useEffect(() => { if (mode === 'dynamic') { const E = engineRef.current; if (E) E.restartDynamic() } }, [mode])
+
+  /* ---------------- 即梦参考交互：变换模式 / 右键菜单 / 动作面板 / 绘制轨迹 ---------------- */
+  const [transformMode, setTransformMode] = useState('translate')
+  const [tfMenuOpen, setTfMenuOpen] = useState(false)
+  const [showHelpers, setShowHelpers] = useState(true)
+  const [ctxMenu, setCtxMenu] = useState(null)
+  const [renameBox, setRenameBox] = useState(null)
+  const [actTab, setActTab] = useState('action')
+  const [actQuery, setActQuery] = useState('')
+  const [actScope, setActScope] = useState('all')
+  const [favAnims, setFavAnims] = useState(() => { try { return JSON.parse(localStorage.getItem('d3_fav_anims') || 'null') || ['idle', 'walk', 'run', 'push', 'bow', 'slash', 'poseBack'] } catch (e) { return ['idle', 'walk', 'run', 'push', 'bow', 'slash'] } })
+  const [drawMode, setDrawMode] = useState(false)
+  const [drawSpeed, setDrawSpeed] = useState('walk')
+  const [pathCount, setPathCount] = useState(0)
+  const transformModeRef = useRef('translate')
+  const showHelpersRef = useRef(true)
+  const drawModeRef = useRef(false)
+  const drawSpeedRef = useRef('walk')
+  const ctxInfoRef = useRef(null)
+  const setPathCountRef = useRef(null)
+  const charTagElsRef = useRef({})
+  const camLabelElsRef = useRef({})
+  const camHeightElsRef = useRef({})
+  const actPanelRef = useRef(null)
+  const viewWrapRef = useRef(null)
+  const finishDrawRef = useRef(null)
+  setPathCountRef.current = setPathCount
+  useEffect(() => { transformModeRef.current = transformMode }, [transformMode])
+
+  const clipboardRef = useRef(null)
+  const engineApi = () => engineRef.current
+
+  // 动作卡片「我的」收藏切换
+  const toggleFavAnim = (k) => setFavAnims(prev => prev.includes(k) ? prev.filter(x => x !== k) : [k, ...prev])
+  // 记录最近使用到「我的」列表头部（不重复、最多保留 20 个常用）
+  const chooseAnim = (k) => {
+    patchSel({ anim: k })
+    setFavAnims(prev => {
+      const next = [k, ...prev.filter(x => x !== k)]
+      return next.slice(0, 24)
+    })
+  }
+
+  // 复制 / 粘贴 / 创建副本
+  const copyObjectToClip = (oid) => {
+    const o = curObjs.find(x => x.id === oid); if (!o) return
+    const data = JSON.parse(JSON.stringify(o)); delete data.id
+    clipboardRef.current = data
+    try { sessionStorage.setItem('d3_clip_obj', JSON.stringify(data)) } catch (e) {}
+    setStatus('已复制「' + (o.name || '对象') + '」，在画面右键选「粘贴到此处」或按 Ctrl+V')
+  }
+  const getClipData = () => {
+    if (clipboardRef.current) return clipboardRef.current
+    try { return JSON.parse(sessionStorage.getItem('d3_clip_obj') || 'null') } catch (e) { return null }
+  }
+  const pasteObjectAt = (groundPoint) => {
+    const data = getClipData()
+    if (!data) { setStatus('剪贴板里还没有对象，先复制或创建一个副本'); return }
+    const baseName = String(data.name || '对象').replace(/\s*副本\s*\d*$/, '')
+    const dupCount = curObjs.filter(x => String(x.name || '').indexOf(baseName + ' 副本') === 0).length
+    const gp = groundPoint || [(Number(data.pos?.[0]) || 0) + 0.9, Number(data.pos?.[1]) || 0, (Number(data.pos?.[2]) || 0) + 0.9]
+    const no = { ...JSON.parse(JSON.stringify(data)), id: uid('o'), name: dupCount >= 0 ? baseName + ' 副本' + (dupCount > 0 ? dupCount + 1 : '') : baseName, pos: [+Number(gp[0]).toFixed(2), Number(data.pos?.[1]) || 0, +Number(gp[2]).toFixed(2)] }
+    update(s => ({ ...s, objects: [...(s.objects || []), no] }))
+    setSel({ kind: 'object', id: no.id }); setTab('prop')
+    setStatus('已粘贴「' + no.name + '」')
+  }
+  const duplicateObject = (oid) => {
+    const o = curObjs.find(x => x.id === oid); if (!o) return
+    const data = JSON.parse(JSON.stringify(o))
+    const no = { ...data, id: uid('o'), name: String(o.name || '对象') + ' 副本', pos: [+(Number(o.pos?.[0]) + 0.85).toFixed(2), Number(o.pos?.[1]) || 0, +(Number(o.pos?.[2]) + 0.65).toFixed(2)] }
+    update(s => ({ ...s, objects: [...(s.objects || []), no] }))
+    setSel({ kind: 'object', id: no.id }); setTab('prop')
+    setStatus('已创建副本「' + no.name + '」（向右前方偏移 0.8m，可直接拖走）')
+  }
+  const patchObjById = (oid, patch) => update(s => ({ ...s, objects: (s.objects || []).map(o => o.id === oid ? { ...o, ...patch } : o) }))
+  const focusObjInScene = (oid) => {
+    setView('director'); setMode('static'); setSplit(false)
+    tlLiveRef.current = { ...tlLiveRef.current, camPreview: false }
+    setTimeout(() => { const E = engineApi(); if (E && E.focusObject) E.focusObject(oid, true) }, 30)
+  }
+  const openActionPanelFor = (oid) => {
+    setTab('prop'); setSel({ kind: 'object', id: oid }); setActTab('action')
+    setTimeout(() => { if (actPanelRef.current) { try { actPanelRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' }) } catch (e) { actPanelRef.current.scrollIntoView() } } }, 80)
+  }
+
+  // 右键菜单打开（按鼠标位置自适应上下左右防溢出）
+  const handleViewContextMenu = (ev) => {
+    ev.preventDefault()
+    const wrap = viewWrapRef.current
+    if (!wrap) return
+    const rect = wrap.getBoundingClientRect()
+    const info = ctxInfoRef.current || { x: ev.clientX, y: ev.clientY, oid: null, groundPoint: null }
+    const cx = info.x - rect.left, cy = info.y - rect.top
+    const mw = 216
+    const mh = info.oid ? 378 : 250
+    let left = cx + 4, top = cy + 4
+    if (left + mw > rect.width - 8) left = Math.max(8, cx - mw - 4)
+    if (top + mh > rect.height - 8) top = Math.max(8, cy - mh - 4)
+    if (info.oid) {
+      setSel({ kind: 'object', id: info.oid }); setTab('prop')
+      setCtxMenu({ x: left, y: top, kind: 'object', oid: info.oid, groundPoint: info.groundPoint })
+    } else {
+      setCtxMenu({ x: left, y: top, kind: 'empty', groundPoint: info.groundPoint })
+    }
+    setTfMenuOpen(false)
+  }
+  useEffect(() => {
+    if (!ctxMenu) return
+    const close = (e) => { if (!e.target.closest || !e.target.closest('.d3x-ctx-menu')) setCtxMenu(null) }
+    window.addEventListener('pointerdown', close)
+    return () => window.removeEventListener('pointerdown', close)
+  }, [ctxMenu])
+
+  // 绘制轨迹：开始 / 取消 / 生成关键帧
+  const startDrawFor = (oid) => {
+    const o = curObjs.find(x => x.id === oid) || curObjs.find(x => x.kind === 'character' || x.kind === 'model')
+    if (!o) { setStatus('请先添加一个真人角色，再为它绘制移动轨迹'); setTab('scene'); return }
+    if (view !== 'director') setView('director')
+    setMode('static')
+    setSel({ kind: 'object', id: o.id }); setTab('prop')
+    setTransformMode('translate'); transformModeRef.current = 'translate'
+    const E = engineApi(); if (E && E.clearPathPreview) E.clearPathPreview()
+    setPathCount(0); setCtxMenu(null)
+    drawModeRef.current = true; setDrawMode(true)
+    setStatus('正在为「' + (o.name || '角色') + '」绘制移动轨迹：在地面单击添加路径点，双击地面或点「完成」结束')
+  }
+  const cancelDraw = () => {
+    drawModeRef.current = false; setDrawMode(false); setPathCount(0)
+    const E = engineApi(); if (E && E.clearPathPreview) E.clearPathPreview()
+    setStatus('已取消绘制轨迹')
+  }
+  const commitDrawnPath = () => {
+    if (!drawModeRef.current) return
+    const E = engineApi()
+    const pts = E && E.getPathPoints ? E.getPathPoints() : []
+    if (pts.length < 2) { setStatus('轨迹至少需要 2 个路径点：请在地面单击起点和终点（双击地面会自动结束）'); return }
+    const oid = sel && sel.kind === 'object' ? sel.id : (curObjs.find(x => x.kind === 'character' || x.kind === 'model') || {}).id
+    const targetO = curObjs.find(x => x.id === oid)
+    if (!targetO) { setStatus('未找到轨迹目标角色'); return }
+    const t0 = Math.max(0, +Number(playT || 0).toFixed(2))
+    const speedMps = drawSpeed === 'run' ? 3.2 : 1.25
+    const times = [t0]
+    for (let i = 1; i < pts.length; i++) {
+      const d = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][2] - pts[i - 1][2])
+      const dt = Math.max(0.35, d / speedMps)
+      times.push(Math.max(times[i - 1] + 0.2, +(times[i - 1] + dt).toFixed(2)))
+    }
+    const rots = pts.map((p, i) => {
+      const n = pts[i + 1]
+      if (!n) return 0
+      let deg = Math.round(Math.atan2(n[0] - p[0], n[2] - p[2]) / D3_RAD)
+      return ((deg % 360) + 360) % 360
+    })
+    for (let i = pts.length - 2; i >= 0; i--) { if (i === pts.length - 2 && !pts[i + 2]) rots[i + 1] = rots[i] }
+    const tEnd = times[times.length - 1]
+    const newDur = Math.min(60, Math.max(tlData.duration, Math.ceil(tEnd + 1)))
+    const kfs = pts.map((p, i) => ({ id: uid('kf'), time: times[i], pos: [+p[0].toFixed(2), +p[1].toFixed(2), +p[2].toFixed(2)], rotY: rots[i], anim: drawSpeed }))
+    const kept = (tlData.charTracks[oid] || []).filter(k => Number(k.time) < t0 - 0.05)
+    const nextArr = [...kept, ...kfs].sort((a, b) => a.time - b.time)
+    saveTl({ ...tlData, duration: newDur, charTracks: { ...tlData.charTracks, [oid]: nextArr } })
+    setPlayT(+t0.toFixed(2)); setTlCharId(oid)
+    tlLiveRef.current = { ...tlLiveRef.current, playing: false, preview: true, camPreview: false, t: +t0.toFixed(2) }
+    setPlaying(false)
+    if (!tlOpen) openTimeline(); else setTlOpen(true)
+    drawModeRef.current = false; setDrawMode(false); setPathCount(0)
+    if (E && E.clearPathPreview) E.clearPathPreview()
+    setStatus('已为「' + (targetO.name || '角色') + '」排入 ' + kfs.length + ' 个轨迹关键帧（' + t0.toFixed(1) + 's ~ ' + tEnd.toFixed(1) + 's），点击时间轴「▶ 播放」查看沿轨迹' + (drawSpeed === 'run' ? '奔跑' : '行走') + '！')
+  }
+  finishDrawRef.current = commitDrawnPath
+
+  // 重命名提交
+  const submitRename = () => {
+    if (!renameBox) return
+    const nm = String(renameBox.value || '').trim()
+    if (nm && renameBox.id) patchObjById(renameBox.id, { name: nm })
+    setRenameBox(null)
+  }
+  // 本地关键词匹配动作（供动作面板底部「Agent生成」实用动作推荐）
+  const smartPickAction = (desc) => {
+    const map = [
+      ['slash', ['劈', '砍', '挥剑', '拔剑', '斩']], ['push', ['推掌', '双掌', '掌击', '推击']], ['parry', ['格挡', '防御', '挡住', '招架']],
+      ['bow', ['抱拳', '行礼', '作揖', '拱手']], ['point', ['剑指', '指着', '指向前', '怒指']], ['throw', ['投掷', '抛出', '扔', '甩出']],
+      ['kneel', ['跪', '单膝', '领命']], ['crouch', ['蹲', '马步', '蓄势', '蓄力']], ['dodge', ['闪', '躲', '避让', '侧身躲']],
+      ['fall', ['倒地', '躺下', '平躺', '倒下', '昏迷']], ['walk', ['走', '踱步', '漫步']], ['run', ['跑', '追', '冲刺']], ['punch', ['出拳', '打拳', '挥拳']],
+      ['kick', ['踢', '踹', '腿法']], ['fly', ['飞', '御剑', '腾空', '飘']], ['jump', ['跳', '跃起', '起跳', '纵身']], ['wave', ['挥手', '招手', '告别']],
+      ['arms', ['举手', '投降', '举手']], ['sit', ['坐', '休息']], ['poseCross', ['抱臂', '双臂交叉']], ['poseAkimb', ['叉腰', '掐腰']],
+      ['poseBack', ['负手', '背手', '双手背后']], ['poseChin', ['思考', '托腮', '沉思']], ['poseBowHi', ['鞠躬', '弯腰行礼']], ['poseMedit', ['打坐', '冥想', '修炼', '盘腿']],
+    ]
+    for (const [key, words] of map) { for (const w of words) if (desc.includes(w)) return key }
+    return null
+  }
+  const [agentActOpen, setAgentActOpen] = useState(false)
+  const [agentActText, setAgentActText] = useState('')
+  const runAgentAct = () => {
+    const txt = String(agentActText || '').trim()
+    const hit = txt ? smartPickAction(txt) : null
+    const keysPool = ['push', 'slash', 'bow', 'point', 'idle']
+    const k = hit || keysPool[Math.floor(Math.random() * keysPool.length)]
+    patchSel({ anim: k })
+    setActTab(D3_STATIC_POSES.some(x => x.key === k) ? 'pose' : 'action')
+    setAgentActOpen(false)
+    const found = [...D3_ACTION_CARD_LIST, ...D3_POSE_CARD_LIST].find(x => x.key === k)
+    setStatus('已应用「' + (found ? found.label : k) + '」到 ' + (selObj ? selObj.name : '角色') + (hit ? '（根据你的描述匹配）' : '（可直接再描述想做的动作，如：挥剑劈砍、抱拳行礼、盘腿打坐）'))
+  }
+
+  // 快捷键（Delete / Ctrl+C / Ctrl+V / Ctrl+D / F / H / L / F2 / Esc）— 带输入框保护
+  useEffect(() => {
+    const onKey = (ev) => {
+      const t = ev.target
+      if (t && t.closest && t.closest('input, textarea, select, [contenteditable="true"]')) return
+      const k = ev.key.toLowerCase()
+      if (k === 'escape') {
+        if (drawModeRef.current) { cancelDraw(); return }
+        if (ctxMenu) { setCtxMenu(null); return }
+        if (renameBox) { setRenameBox(null); return }
+        if (tfMenuOpen) { setTfMenuOpen(false); return }
+        return
+      }
+      if (k === 'delete' || k === 'backspace') { if (sel) { ev.preventDefault(); delSel(); setCtxMenu(null) } return }
+      if ((ev.ctrlKey || ev.metaKey) && k === 'c') {
+        if (sel && sel.kind === 'object') { ev.preventDefault(); copyObjectToClip(sel.id) }
+        return
+      }
+      if ((ev.ctrlKey || ev.metaKey) && k === 'v') {
+        ev.preventDefault()
+        const gp = ctxMenu && ctxMenu.groundPoint ? ctxMenu.groundPoint : null
+        pasteObjectAt(gp); setCtxMenu(null); return
+      }
+      if ((ev.ctrlKey || ev.metaKey) && k === 'd') {
+        if (sel && sel.kind === 'object') { ev.preventDefault(); duplicateObject(sel.id) }
+        return
+      }
+      if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.repeat) return
+      if (k === 'f' && sel) {
+        ev.preventDefault()
+        if (sel.kind === 'object') focusObjInScene(sel.id)
+        else { setView('director'); const E = engineApi(); if (E && E.setOrbitFromCamera) { const c = curCams.find(x => x.id === sel.id); if (c) E.setOrbitFromCamera(c) } }
+      } else if (k === 'h' && sel && sel.kind === 'object') {
+        ev.preventDefault()
+        const o = curObjs.find(x => x.id === sel.id)
+        if (o) { patchObjById(o.id, { hidden: !o.hidden }); setStatus(o.hidden ? '已恢复显示「' + o.name + '」' : '已隐藏「' + o.name + '」（再按 H 或点左下角胶囊恢复显示）') }
+      } else if (k === 'l' && sel && sel.kind === 'object') {
+        ev.preventDefault()
+        const o = curObjs.find(x => x.id === sel.id)
+        if (o) { patchObjById(o.id, { locked: !o.locked }); setStatus(o.locked ? '已解锁「' + o.name + '」' : '已锁定「' + o.name + '」（防止误拖动，再按 L 解锁）') }
+      } else if (k === 'f2' && sel && sel.kind === 'object') {
+        ev.preventDefault()
+        const o = curObjs.find(x => x.id === sel.id)
+        if (o && viewWrapRef.current) {
+          const w = viewWrapRef.current.clientWidth || 800
+          setRenameBox({ x: Math.max(16, Math.round(w * 0.5 - 125)), y: 64, value: o.name || '', id: o.id })
+        }
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [sel, sc, ctxMenu, drawMode, renameBox, tfMenuOpen, view])
+
+
+  useEffect(() => { showHelpersRef.current = showHelpers }, [showHelpers])
+  useEffect(() => { drawModeRef.current = drawMode }, [drawMode])
+  useEffect(() => { drawSpeedRef.current = drawSpeed }, [drawSpeed])
+  useEffect(() => { try { localStorage.setItem('d3_fav_anims', JSON.stringify(favAnims)) } catch (e) {} }, [favAnims])
 
   /* ---------------- 场景编辑操作 ---------------- */
   const curCams = sc.cameras || []
@@ -2657,8 +3308,130 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
         </div>
 
         {/* 中间：3D 视口 + 取景框遮幅 + 底部视角切换胶囊 */}
-        <div className="cxe-d3-view" style={{ '--d3-tl-h': tlOpen ? '202px' : '0px' }}>
+        <div className="cxe-d3-view" ref={viewWrapRef} style={{ '--d3-tl-h': tlOpen ? '202px' : '0px' }} onContextMenu={handleViewContextMenu}>
           <div className="cxe-d3-mount" ref={mountRef} />
+
+          {/* 人物头顶名称标签 + 选中时周围圆形快捷按钮（图三/图五参考） */}
+          <div className="d3x-ov-layer">
+            {curObjs.filter(o => (o.kind === 'character' || o.kind === 'model')).map(o => {
+              const isS = sel && sel.kind === 'object' && sel.id === o.id
+              return (
+                <div key={o.id} ref={el => { if (el) charTagElsRef.current[o.id] = el; else delete charTagElsRef.current[o.id] }} className="d3x-char-tag" style={{ display: 'none' }}>
+                  <div className="d3x-char-name">{o.name || '角色'}</div>
+                  {isS && (
+                    <div className="d3x-quick-btns">
+                      <button type="button" className="qb" title="动作与静态姿势" onClick={(e) => { e.stopPropagation(); openActionPanelFor(o.id) }}>♟</button>
+                      <button type="button" className="qb" title="镜头聚焦该角色" onClick={(e) => { e.stopPropagation(); focusObjInScene(o.id) }}>◎</button>
+                      <button type="button" className="qb" title="为TA绘制移动轨迹" onClick={(e) => { e.stopPropagation(); startDrawFor(o.id) }}>∿</button>
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+            {curCams.map(c => (
+              <React.Fragment key={'cl_' + c.id}>
+                <div ref={el => { if (el) camLabelElsRef.current[c.id] = el; else delete camLabelElsRef.current[c.id] }} className={'d3x-cam-name' + (sel && sel.kind === 'camera' && sel.id === c.id ? ' on' : '')} style={{ display: 'none' }} onClick={(e) => { e.stopPropagation(); setSel({ kind: 'camera', id: c.id, part: 'pos' }); setTab('prop') }}>{c.name}</div>
+                <div ref={el => { if (el) camHeightElsRef.current[c.id] = el; else delete camHeightElsRef.current[c.id] }} className="d3x-cam-h" style={{ display: 'none' }}>1.62m</div>
+              </React.Fragment>
+            ))}
+          </div>
+
+          {/* 左侧悬浮工具条：移动/旋转/缩放下拉 + 眼睛开关 + 新增机位 + 绘制轨迹（图四/图五参考） */}
+          <div className="d3x-left-tools" onMouseDown={e => e.stopPropagation()}>
+            <div className="d3x-tf-dd">
+              <button type="button" className={'d3x-lt-btn' + (tfMenuOpen ? ' on' : '')} onClick={() => setTfMenuOpen(v => !v)} title="切换鼠标变换模式：移动 / 旋转 / 缩放">
+                <span className="ic">{transformMode === 'translate' ? '✥' : (transformMode === 'rotate' ? '↻' : '⤢')}</span>
+                <span>{transformMode === 'translate' ? '移动' : (transformMode === 'rotate' ? '旋转' : '缩放')}</span>
+                <small>▾</small>
+              </button>
+              {tfMenuOpen && (
+                <div className="d3x-tf-menu">
+                  {[['rotate', '旋转', '↻'], ['scale', '缩放', '⤢'], ['translate', '移动', '➤']].map(([mk, ml, mi]) => (
+                    <button key={mk} type="button" className={'d3x-tf-item' + (transformMode === mk ? ' on' : '')} onClick={() => { setTransformMode(mk); transformModeRef.current = mk; setTfMenuOpen(false); if (view !== 'director') setView('director') }}>
+                      <span>{mk === transformMode ? '✓' : ''}</span><span className="mi">{mi}</span><span>{ml}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <button type="button" className={'d3x-lt-btn icon' + (showHelpers ? ' on-sub' : '')} title={showHelpers ? '隐藏辅助标记（人物名字、机位线框与三轴手柄）' : '显示辅助标记'} onClick={() => setShowHelpers(v => !v)}>
+              {showHelpers ? '👁' : '🚫'}
+            </button>
+            <button type="button" className="d3x-lt-btn icon" title="新增机位（放在当前导演视角）" onClick={() => addCamera()}>
+              🎥<small>新机位</small>
+            </button>
+            <button type="button" className={'d3x-lt-btn' + (drawMode ? ' on-draw' : '')} title="为选中角色在地面单击绘制移动路径，自动生成时间轴行走/奔跑关键帧" onClick={() => drawMode ? cancelDraw() : startDrawFor(sel && sel.kind === 'object' ? sel.id : null)}>
+              <span className="ic">∿</span><span>{drawMode ? '退出绘制' : '绘制轨迹'}</span>
+            </button>
+          </div>
+
+          {/* 绘制轨迹浮动提示条（居中偏上，绝不超底部屏幕） */}
+          {drawMode && (
+            <div className="d3x-draw-bar" onMouseDown={e => e.stopPropagation()}>
+              <span className="t">正在为「{selObj ? selObj.name : '角色'}」绘制轨迹 · 地面单击加点（已 {pathCount} 点）· 双击结束</span>
+              <button type="button" className={'mini' + (drawSpeed === 'walk' ? ' on' : '')} onClick={() => setDrawSpeed('walk')}>行走</button>
+              <button type="button" className={'mini' + (drawSpeed === 'run' ? ' on' : '')} onClick={() => setDrawSpeed('run')}>奔跑</button>
+              <button type="button" className="mini ok" onClick={commitDrawnPath}>✓ 完成</button>
+              <button type="button" className="mini" onClick={cancelDraw}>取消 Esc</button>
+            </div>
+          )}
+
+          {/* 隐藏对象恢复胶囊（确保隐藏后随时一键找回，绝不误丢） */}
+          {curObjs.filter(o => o.hidden).length > 0 && (
+            <div className="d3x-hidden-pill" onMouseDown={e => e.stopPropagation()}>
+              <span>{curObjs.filter(o => o.hidden).length} 个对象已隐藏</span>
+              <button type="button" onClick={() => update(s => ({ ...s, objects: (s.objects || []).map(o => ({ ...o, hidden: false })) }))}>全部显示</button>
+            </div>
+          )}
+
+          {/* 右键菜单（图一/图二参考，自适应上下显示） */}
+          {ctxMenu && (
+            <div className="d3x-ctx-menu" style={{ left: ctxMenu.x, top: ctxMenu.y }} onMouseDown={e => e.stopPropagation()} onContextMenu={e => e.preventDefault()}>
+              {(() => {
+                const canPaste = !!getClipData()
+                const o = ctxMenu.oid ? curObjs.find(x => x.id === ctxMenu.oid) : null
+                const act = (fn) => (e) => { e.stopPropagation(); setCtxMenu(null); fn() }
+                if (!o) return (
+                  <>
+                    <button type="button" className="mi-btn" disabled={!canPaste} onClick={act(() => pasteObjectAt(ctxMenu.groundPoint))}><span>📋 粘贴到此处</span><small>Ctrl+V</small></button>
+                    <div className="divi" />
+                    <button type="button" className="mi-btn" onClick={act(() => addHumanObject(null, ctxMenu.groundPoint || [0, 0, 0]))}><span>👤 新增角色</span></button>
+                    <button type="button" className="mi-btn" onClick={act(() => addCamera())}><span>🎥 新增机位</span></button>
+                    <button type="button" className="mi-btn" onClick={act(() => { setSel(null) })}><span>⌫ 清空选择</span></button>
+                    <button type="button" className="mi-btn" onClick={act(() => { setView('director'); const E = engineApi(); if (E && E.resetView) E.resetView() })}><span>⟳ 重置视角</span></button>
+                  </>
+                )
+                return (
+                  <>
+                    <button type="button" className="mi-btn" onClick={act(() => { openActionPanelFor(o.id); if (o.kind !== 'character') setStatus('已打开右侧属性面板') })}><span>♟ 姿势调节</span></button>
+                    <div className="divi" />
+                    <button type="button" className="mi-btn" onClick={act(() => duplicateObject(o.id))}><span>❏ 创建副本</span><small>Ctrl+D</small></button>
+                    <button type="button" className="mi-btn" disabled={!canPaste} onClick={act(() => pasteObjectAt(ctxMenu.groundPoint))}><span>📋 粘贴到此处</span><small>Ctrl+V</small></button>
+                    <button type="button" className="mi-btn" onClick={act(() => focusObjInScene(o.id))}><span>◎ 聚焦选区</span><small>F</small></button>
+                    <div className="divi" />
+                    <button type="button" className="mi-btn" onClick={act(() => { patchObjById(o.id, { hidden: !o.hidden }); setStatus(o.hidden ? '已恢复显示「' + o.name + '」' : '已隐藏「' + o.name + '」') })}><span>{o.hidden ? '👁 显示' : '🚫 隐藏'}</span><small>H</small></button>
+                    <button type="button" className="mi-btn" onClick={act(() => { patchObjById(o.id, { locked: !o.locked }); setStatus(o.locked ? '已解锁「' + o.name + '」' : '已锁定「' + o.name + '」') })}><span>{o.locked ? '🔓 解锁' : '🔒 锁定'}</span><small>L</small></button>
+                    <button type="button" className="mi-btn" onClick={act(() => { if (viewWrapRef.current) setRenameBox({ x: ctxMenu.x, y: Math.max(8, Math.min(ctxMenu.y, viewWrapRef.current.clientHeight - 110)), value: o.name || '', id: o.id }) })}><span>✎ 重命名</span><small>F2</small></button>
+                    <div className="divi" />
+                    <button type="button" className="mi-btn danger" onClick={act(() => { update(s => ({ ...s, objects: (s.objects || []).filter(x => x.id !== o.id) })); setSel(null) })}><span>🗑 删除</span><small>Delete</small></button>
+                  </>
+                )
+              })()}
+            </div>
+          )}
+
+          {/* 重命名小浮窗 */}
+          {renameBox && (
+            <div className="d3x-rename-box" style={{ left: renameBox.x, top: renameBox.y }} onMouseDown={e => e.stopPropagation()}>
+              <div className="t">重命名对象</div>
+              <input autoFocus value={renameBox.value} onChange={e => setRenameBox({ ...renameBox, value: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') submitRename(); if (e.key === 'Escape') setRenameBox(null) }} />
+              <div className="r">
+                <button type="button" className="d3x-btn sm" onClick={() => setRenameBox(null)}>取消</button>
+                <button type="button" className="d3x-btn sm on" onClick={submitRename}>确定</button>
+              </div>
+            </div>
+          )}
+
           <div className="d3x-view-ops">
             <button className={view === 'director' ? 'on' : ''} onClick={() => exitTlToFreeCam('director')}>自由导演视角</button>
             {infoCam && view !== 'director' && !(tlOpen && tlCamView) && <span className="d3x-view-camname">正在看：{infoCam.name}</span>}
@@ -2875,9 +3648,61 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
                       <button className={'d3x-btn sm' + (!selObj.modelUrl ? ' on' : '')} style={!selObj.modelUrl ? { borderColor: '#7c8cff', color: '#fff' } : {}} onClick={() => patchSel({ modelUrl: '', humanKey: '', name: '几何小人' })}>几何小人</button>
                       {!selObj.modelUrl && <span style={{ fontSize: 11, color: 'rgba(255,255,255,.5)' }}>点上方头像即可升级为真人</span>}
                     </div>
-                    <div className="d3x-sec-t" style={{ marginTop: 12 }}><span>动作姿态 <em>{selObj.modelUrl ? '骨骼实时驱动' : '几何动画'}</em></span></div>
-                    <div className="d3x-act-grid">
-                      {CHAR_ANIMS.map(([k, lb]) => <button key={k} className={(selObj.anim || 'idle') === k ? 'on' : ''} onClick={() => patchSel({ anim: k })}>{lb}</button>)}
+                    <div ref={actPanelRef} className="d3x-act-pro" style={{ marginTop: 12 }}>
+                      <div className="d3x-ap-tabs">
+                        <button type="button" className={actTab === 'action' ? 'on' : ''} onClick={() => setActTab('action')}>动作</button>
+                        <button type="button" className={actTab === 'pose' ? 'on' : ''} onClick={() => setActTab('pose')}>静态姿势</button>
+                      </div>
+                      <div className="d3x-ap-search">
+                        <span>⌕</span>
+                        <input placeholder={actTab === 'action' ? '搜索动作，如 推掌 / 劈砍 / 跑' : '搜索姿势，如 抱臂 / 叉腰 / 打坐'} value={actQuery} onChange={e => setActQuery(e.target.value)} />
+                        {actQuery && <i onClick={() => setActQuery('')}>×</i>}
+                      </div>
+                      <div className="d3x-ap-subbar">
+                        <div className="l">
+                          <button type="button" className={actScope === 'all' ? 'on' : ''} onClick={() => setActScope('all')}>全部预设</button>
+                          <button type="button" className={actScope === 'fav' ? 'on' : ''} onClick={() => setActScope('fav')}>我的</button>
+                        </div>
+                        <span className="applied">应用到：{selObj.name}</span>
+                      </div>
+                      {(() => {
+                        const src = actTab === 'action' ? D3_ACTION_CARD_LIST : D3_POSE_CARD_LIST
+                        const ql = actQuery.trim().toLowerCase()
+                        const list = src.filter(it => {
+                          if (actScope === 'fav' && !favAnims.includes(it.key)) return false
+                          if (ql && !(it.label.toLowerCase().includes(ql) || it.key.toLowerCase().includes(ql) || (it.sub || '').toLowerCase().includes(ql))) return false
+                          return true
+                        })
+                        return list.length ? (
+                          <div className="d3x-ap-grid">
+                            {list.map(it => {
+                              const on = (selObj.anim || 'idle') === it.key
+                              const fav = favAnims.includes(it.key)
+                              return (
+                                <div key={it.key} role="button" tabIndex={0} className={'d3x-ap-card' + (on ? ' on' : '')} onClick={() => chooseAnim(it.key)} onKeyDown={e => { if (e.key === 'Enter') chooseAnim(it.key) }} title={it.sub || it.label}>
+                                  <div className="thumb">
+                                    <img src={it.thumb} alt={it.label} loading="lazy" />
+                                    <span className="star" title={fav ? '移出我的常用' : '收藏到我的'} onClick={(e) => { e.stopPropagation(); toggleFavAnim(it.key) }}>{fav ? '★' : '☆'}</span>
+                                    {on && <em className="check">✓</em>}
+                                  </div>
+                                  <div className="nm">{it.label}</div>
+                                </div>
+                              )
+                            })}
+                          </div>
+                        ) : <div className="d3x-ap-empty">{actScope === 'fav' ? '「我的」里还没有匹配项，点卡片右上角 ☆ 收藏常用动作' : '没找到匹配的动作，换个关键词试试'}</div>
+                      })()}
+                      {agentActOpen && (
+                        <div className="d3x-ap-agentbox">
+                          <input placeholder="描述动作，如：白衣侠客挥剑劈砍 / 抱拳行礼 / 盘腿打坐" value={agentActText} onChange={e => setAgentActText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') runAgentAct() }} />
+                          <div className="r"><button type="button" onClick={() => setAgentActOpen(false)}>取消</button><button type="button" className="ok" onClick={runAgentAct}>生成并应用</button></div>
+                        </div>
+                      )}
+                      <button type="button" className="d3x-ap-agentbtn" onClick={() => setAgentActOpen(v => !v)}>✦ Agent生成</button>
+                    </div>
+                    <div style={{ marginTop: 8, marginBottom: 6, display: 'flex', gap: 6 }}>
+                      <button type="button" className="d3x-btn sm" style={{ flex: 1 }} onClick={() => patchSel({ locked: !selObj.locked })}>{selObj.locked ? '🔒 已锁定(点我解锁)' : '🔓 锁定防拖动 L'}</button>
+                      <button type="button" className="d3x-btn sm" style={{ flex: 1 }} onClick={() => patchSel({ hidden: true })}>🚫 暂时隐藏 H</button>
                     </div>
                     <button type="button" className="d3x-kf-quick" onClick={() => { if (!tlOpen) openTimeline(); recordKeyframe(playT) }}>⏱ 在 {playT.toFixed(1)}s 记时间轴关键帧</button>
                     {selObj.modelUrl && <div className="d3x-tip" style={{ marginTop: 6 }}>坐下臀部约在离地 0.5m 处（下方高度框可调）；飞行/跃起会自动离地悬浮。</div>}
@@ -2935,6 +3760,20 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
               <div className="d3x-pane">
                 {infoCam ? (
                   <>
+                    {sel && sel.kind === 'camera' && (
+                      <div className="d3x-card" style={{ marginBottom: 12, borderColor: 'rgba(242,201,76,.35)' }}>
+                        <div className="d3x-sec-t" style={{ marginTop: 0 }}><span>🎥 机位位置与朝向调节</span></div>
+                        <div className="d3x-row" style={{ marginBottom: 6 }}>
+                          <button type="button" className={'d3x-btn sm' + ((sel.part || 'pos') !== 'target' ? ' on' : '')} style={{ flex: 1 }} onClick={() => { setView('director'); setSel({ kind: 'camera', id: infoCam.id, part: 'pos' }) }}>✥ 拖动机身位置</button>
+                          <button type="button" className={'d3x-btn sm' + (sel.part === 'target' ? ' on' : '')} style={{ flex: 1 }} onClick={() => { setView('director'); setSel({ kind: 'camera', id: infoCam.id, part: 'target' }) }}>◎ 拖动红点改看向</button>
+                        </div>
+                        <div className="d3x-tip" style={{ fontSize: 11, lineHeight: 1.6 }}>切到「自由导演视角」：画面中的机位线框可直接点选；用红绿蓝三轴手柄拖动位置/高度，或按住线框水平拖动；点击地面红点拖动可改变镜头注视点。</div>
+                        <div className="d3x-row" style={{ marginTop: 6 }}>
+                          <button type="button" className="d3x-btn sm" onClick={() => { const y = (Number(infoCam.pos?.[1]) || 1.6); update(s => ({ ...s, cameras: (s.cameras || []).map(c => c.id === infoCam.id ? { ...c, pos: [c.pos[0], +Math.max(0.2, y - 0.3).toFixed(2), c.pos[2]] } : c) })) }}>机位降低 0.3m</button>
+                          <button type="button" className="d3x-btn sm" onClick={() => { const y = (Number(infoCam.pos?.[1]) || 1.6); update(s => ({ ...s, cameras: (s.cameras || []).map(c => c.id === infoCam.id ? { ...c, pos: [c.pos[0], +Math.min(30, y + 0.3).toFixed(2), c.pos[2]] } : c) })) }}>机位升高 0.3m</button>
+                        </div>
+                      </div>
+                    )}
                     <div className="d3x-sec-t"><span>切换机位</span><small onClick={() => setLTab('camera')}>去改构图 →</small></div>
                     <select className="d3x-sel" value={infoCam.id} onChange={e => setView(e.target.value)} style={{ marginBottom: 10 }}>
                       {curCams.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}

@@ -193,3 +193,96 @@
 .d3x-tl-chip:hover { background: rgba(124,140,255,.24); border-color: #8b9bff; color: #fff; }
 .d3x-tl-chip.kf { border-color: rgba(251,191,36,.4); background: rgba(251,191,36,.12); color: #fde68a; margin-left: 4px; }
 .d3x-tl-chip.kf:hover { background: rgba(251,191,36,.24); }
+
+/* ================= 即梦参考升级：悬浮工具条 / 右键菜单 / 头顶标签 / 机位视锥标签 / 动作卡片面板 ================= */
+.d3x-ov-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 8; }
+.d3x-char-tag { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; pointer-events: none; will-change: transform; }
+.d3x-char-name { font-size: 11.5px; line-height: 1; color: rgba(255,255,255,.92); background: rgba(16,18,26,.55); padding: 4px 9px; border-radius: 999px; white-space: nowrap; max-width: 160px; overflow: hidden; text-overflow: ellipsis; border: 1px solid rgba(255,255,255,.1); backdrop-filter: blur(4px); letter-spacing: .3px; }
+.d3x-char-tag.sel .d3x-char-name { background: rgba(36,40,62,.88); color: #eef2ff; border-color: rgba(124,140,255,.55); font-weight: 600; }
+.d3x-quick-btns { margin-top: 7px; display: none; align-items: center; gap: 16px; pointer-events: auto; }
+.d3x-char-tag.sel .d3x-quick-btns { display: flex; }
+.d3x-quick-btns .qb { width: 34px; height: 34px; border-radius: 50%; background: rgba(22,24,32,.82); border: 1px solid rgba(255,255,255,.14); color: #fff; font-size: 17px; display: flex; align-items: center; justify-content: center; cursor: pointer; backdrop-filter: blur(6px); transition: transform .14s ease, background .14s ease, border-color .14s ease; box-shadow: 0 4px 14px rgba(0,0,0,.32); padding: 0; }
+.d3x-quick-btns .qb:hover { transform: scale(1.1); background: rgba(96,108,255,.92); border-color: rgba(255,255,255,.45); }
+
+.d3x-cam-name { position: absolute; left: 0; top: 0; font-size: 12px; font-weight: 600; color: #f4f6fb; text-shadow: 0 1px 6px rgba(0,0,0,.85); white-space: nowrap; pointer-events: auto; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
+.d3x-cam-name.on { color: #f2c94c; background: rgba(24,22,12,.55); }
+.d3x-cam-h { position: absolute; left: 0; top: 0; font-size: 12px; font-weight: 600; color: #e6ebf5; text-shadow: 0 1px 6px rgba(0,0,0,.85); white-space: nowrap; pointer-events: none; }
+
+.d3x-left-tools { position: absolute; left: 12px; top: 54px; z-index: 15; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.d3x-lt-btn { display: flex; align-items: center; gap: 7px; height: 36px; padding: 0 11px; border-radius: 10px; background: rgba(22,24,33,.88); border: 1px solid rgba(255,255,255,.1); color: rgba(255,255,255,.88); font-size: 12px; cursor: pointer; backdrop-filter: blur(8px); box-shadow: 0 4px 14px rgba(0,0,0,.22); font-family: inherit; transition: background .14s ease, border-color .14s ease; }
+.d3x-lt-btn:hover { background: rgba(42,46,66,.95); border-color: rgba(140,150,255,.45); }
+.d3x-lt-btn.on { background: rgba(86,96,220,.9); border-color: rgba(170,178,255,.7); color: #fff; }
+.d3x-lt-btn .ic { font-size: 15px; line-height: 1; width: 16px; text-align: center; }
+.d3x-lt-btn small { font-size: 10px; opacity: .72; margin-left: 0; }
+.d3x-lt-btn.icon { min-width: 38px; padding: 0 9px; font-size: 15px; flex-direction: row; gap: 6px; }
+.d3x-lt-btn.icon small { font-size: 11px; opacity: .9; }
+.d3x-lt-btn.icon.on-sub { color: #b9c4ff; border-color: rgba(124,140,255,.38); }
+.d3x-lt-btn.on-draw { background: rgba(14,165,233,.24); border-color: #38bdf8; color: #7dd3fc; }
+
+.d3x-tf-dd { position: relative; }
+.d3x-tf-menu { position: absolute; left: 0; top: calc(100% + 6px); width: 164px; background: rgba(28,30,40,.97); border: 1px solid rgba(255,255,255,.12); border-radius: 12px; padding: 6px; z-index: 40; box-shadow: 0 12px 32px rgba(0,0,0,.42); backdrop-filter: blur(12px); }
+.d3x-tf-item { width: 100%; display: flex; align-items: center; gap: 9px; height: 36px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: rgba(255,255,255,.88); font-size: 13px; cursor: pointer; font-family: inherit; text-align: left; }
+.d3x-tf-item:hover { background: rgba(255,255,255,.08); }
+.d3x-tf-item.on { color: #c4cbff; font-weight: 600; }
+.d3x-tf-item > span:first-child { width: 14px; color: #9aa8ff; font-size: 13px; }
+.d3x-tf-item .mi { font-size: 15px; width: 20px; text-align: center; }
+
+.d3x-draw-bar { position: absolute; top: 54px; left: 50%; transform: translateX(-50%); z-index: 25; max-width: calc(100% - 230px); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; background: rgba(18,28,40,.94); border: 1px solid rgba(56,189,248,.5); border-radius: 12px; padding: 7px 10px; box-shadow: 0 8px 28px rgba(0,0,0,.38); color: #dff6ff; font-size: 11.5px; }
+.d3x-draw-bar .t { margin-right: 4px; }
+.d3x-draw-bar .mini { height: 25px; padding: 0 9px; border-radius: 7px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.07); color: #fff; font-size: 11.5px; cursor: pointer; font-family: inherit; }
+.d3x-draw-bar .mini.on { background: rgba(56,189,248,.28); border-color: #38bdf8; }
+.d3x-draw-bar .mini.ok { background: #10b981; border-color: #10b981; color: #04170f; font-weight: 700; }
+
+.d3x-hidden-pill { position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); z-index: 18; display: flex; align-items: center; gap: 9px; padding: 5px 7px 5px 12px; background: rgba(25,27,38,.92); border: 1px solid rgba(255,255,255,.14); border-radius: 999px; color: rgba(255,255,255,.78); font-size: 11.5px; }
+.d3x-hidden-pill button { height: 24px; padding: 0 10px; border: 0; border-radius: 999px; background: rgba(124,140,255,.24); color: #c9d1ff; font-size: 11px; cursor: pointer; }
+.d3x-hidden-pill button:hover { background: rgba(124,140,255,.42); color: #fff; }
+
+.d3x-ctx-menu { position: absolute; width: 216px; z-index: 60; background: rgba(30,32,40,.97); border: 1px solid rgba(255,255,255,.12); border-radius: 13px; padding: 7px; box-shadow: 0 16px 44px rgba(0,0,0,.52); backdrop-filter: blur(14px); }
+.d3x-ctx-menu .mi-btn { width: 100%; display: flex; align-items: center; justify-content: space-between; height: 34px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: #f1f3f9; font-size: 12.5px; cursor: pointer; font-family: inherit; text-align: left; }
+.d3x-ctx-menu .mi-btn small { font-size: 11px; color: rgba(255,255,255,.36); }
+.d3x-ctx-menu .mi-btn:hover:not(:disabled) { background: rgba(255,255,255,.1); }
+.d3x-ctx-menu .mi-btn:disabled { opacity: .34; cursor: not-allowed; }
+.d3x-ctx-menu .mi-btn.danger, .d3x-ctx-menu .mi-btn.danger small { color: #f0576c; }
+.d3x-ctx-menu .mi-btn.danger:hover { background: rgba(240,87,108,.13); }
+.d3x-ctx-menu .divi { height: 1px; background: rgba(255,255,255,.08); margin: 5px 8px; }
+
+.d3x-rename-box { position: absolute; width: 250px; z-index: 65; background: rgba(28,30,40,.97); border: 1px solid rgba(124,140,255,.4); border-radius: 12px; padding: 12px; box-shadow: 0 12px 36px rgba(0,0,0,.48); }
+.d3x-rename-box .t { font-size: 12px; color: rgba(255,255,255,.82); margin-bottom: 8px; font-weight: 600; }
+.d3x-rename-box input { width: 100%; box-sizing: border-box; height: 32px; border-radius: 8px; border: 1px solid rgba(255,255,255,.18); background: rgba(10,12,18,.65); color: #fff; padding: 0 10px; font-size: 12.5px; outline: none; }
+.d3x-rename-box input:focus { border-color: #7c8cff; }
+.d3x-rename-box .r { margin-top: 10px; display: flex; justify-content: flex-end; gap: 8px; }
+
+/* 动作 / 静态姿势缩略图卡片面板 */
+.d3x-act-pro { background: rgba(16,18,26,.55); border: 1px solid rgba(255,255,255,.08); border-radius: 12px; padding: 9px; }
+.d3x-ap-tabs { display: flex; background: rgba(255,255,255,.05); border-radius: 9px; padding: 3px; margin-bottom: 8px; }
+.d3x-ap-tabs button { flex: 1; height: 28px; border: 0; border-radius: 7px; background: transparent; color: rgba(255,255,255,.62); font-size: 12px; font-weight: 600; cursor: pointer; font-family: inherit; }
+.d3x-ap-tabs button.on { background: rgba(255,255,255,.14); color: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.22); }
+.d3x-ap-search { display: flex; align-items: center; gap: 6px; height: 31px; border-radius: 8px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.08); padding: 0 9px; margin-bottom: 8px; }
+.d3x-ap-search > span { color: rgba(255,255,255,.5); font-size: 15px; }
+.d3x-ap-search input { flex: 1; min-width: 0; border: 0; background: transparent; color: #fff; font-size: 12px; outline: none; }
+.d3x-ap-search input::placeholder { color: rgba(255,255,255,.36); }
+.d3x-ap-search i { font-style: normal; cursor: pointer; color: rgba(255,255,255,.55); padding: 0 3px; }
+.d3x-ap-subbar { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 8px; }
+.d3x-ap-subbar .l { display: flex; gap: 4px; flex-shrink: 0; }
+.d3x-ap-subbar .l button { height: 23px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: rgba(255,255,255,.55); font-size: 11px; cursor: pointer; font-family: inherit; }
+.d3x-ap-subbar .l button.on { background: rgba(255,255,255,.13); color: #fff; font-weight: 600; }
+.d3x-ap-subbar .applied { font-size: 11px; color: #aeb9ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 115px; }
+.d3x-ap-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; max-height: 348px; overflow-y: auto; padding-right: 2px; scrollbar-width: thin; }
+.d3x-ap-card { border-radius: 10px; background: rgba(255,255,255,.035); border: 1.5px solid transparent; overflow: hidden; cursor: pointer; transition: border-color .14s ease, background .14s ease, transform .12s ease; outline: none; }
+.d3x-ap-card:hover { background: rgba(255,255,255,.075); transform: translateY(-1px); }
+.d3x-ap-card.on { border-color: #7c8cff; background: rgba(124,140,255,.14); }
+.d3x-ap-card .thumb { position: relative; width: 100%; aspect-ratio: 1 / 0.92; background: #15161c; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.d3x-ap-card .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.d3x-ap-card .thumb .star { position: absolute; top: 4px; right: 5px; font-size: 13px; color: rgba(255,255,255,.62); background: rgba(0,0,0,.42); border-radius: 6px; width: 21px; height: 21px; display: flex; align-items: center; justify-content: center; line-height: 1; }
+.d3x-ap-card .thumb .star:hover { color: #facc15; background: rgba(0,0,0,.7); }
+.d3x-ap-card .thumb .check { position: absolute; left: 5px; top: 5px; font-style: normal; font-size: 11px; background: #7c8cff; color: #fff; border-radius: 50%; width: 18px; height: 18px; display: flex; align-items: center; justify-content: center; font-weight: 700; }
+.d3x-ap-card .nm { height: 28px; line-height: 28px; padding: 0 7px; font-size: 11.5px; color: rgba(255,255,255,.88); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
+.d3x-ap-card.on .nm { color: #cfd5ff; font-weight: 600; }
+.d3x-ap-empty { padding: 22px 10px; text-align: center; font-size: 11.5px; color: rgba(255,255,255,.48); line-height: 1.6; }
+.d3x-ap-agentbox { margin-top: 9px; padding: 8px; border-radius: 9px; background: rgba(124,140,255,.1); border: 1px solid rgba(124,140,255,.28); }
+.d3x-ap-agentbox input { width: 100%; box-sizing: border-box; height: 30px; border-radius: 7px; border: 1px solid rgba(255,255,255,.14); background: rgba(10,12,18,.55); color: #fff; font-size: 11.5px; padding: 0 8px; outline: none; }
+.d3x-ap-agentbox .r { display: flex; justify-content: flex-end; gap: 6px; margin-top: 7px; }
+.d3x-ap-agentbox .r button { height: 25px; padding: 0 10px; border: 0; border-radius: 6px; background: rgba(255,255,255,.08); color: rgba(255,255,255,.8); font-size: 11px; cursor: pointer; }
+.d3x-ap-agentbox .r button.ok { background: #7c8cff; color: #fff; font-weight: 600; }
+.d3x-ap-agentbtn { width: 100%; margin-top: 9px; height: 33px; border-radius: 9px; border: 1px solid rgba(255,255,255,.1); background: rgba(255,255,255,.07); color: #e7eaff; font-size: 12px; font-weight: 600; cursor: pointer; font-family: inherit; }
+.d3x-ap-agentbtn:hover { background: rgba(124,140,255,.24); border-color: rgba(124,140,255,.45); }
