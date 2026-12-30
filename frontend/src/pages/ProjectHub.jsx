@@ -490,6 +490,7 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
   const [aiSteps, setAiSteps] = useState([]) // {kind:'msg'|'trace'|'confirm', ...}
   const [aiTraceOpen, setAiTraceOpen] = useState({})
   const aiHistoryRef = useRef([]) // [{role, content}]
+  const lastCreatedScriptIdRef = useRef('')
   const pendingRef = useRef(null) // { sensitive: [...], priorReceipts: [...] }
   const aiScrollRef = useRef(null)
 
@@ -505,6 +506,7 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
 
   const resolveScriptIdLocal = (val) => {
     const s = String(val || '').trim()
+    if (!s || s === 'last_created' || s === 'last' || s === '当前剧集' || s === '新剧集') return lastCreatedScriptIdRef.current || ''
     if (!s) return ''
     const byId = scripts.find(x => x.id === s)
     if (byId) return byId.id
@@ -551,8 +553,9 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
         const content = String(args.content || '').trim()
         if (!content) return { ok: false, error: 'content 不能为空，请把完整剧本正文填入 content 后再调 create_episode' }
         const row = await post(`/api/projects/${pid}/scripts`, { title, content })
+        if (row?.id) lastCreatedScriptIdRef.current = row.id
         await loadAll(true)
-        return { ok: true, id: row?.id || '', title, message: '剧集已创建（如需继续拆镜头，请直接用此 script_id 调 create_shots）' }
+        return { ok: true, id: row?.id || '', title, message: '剧集已创建（如需继续拆镜头，script_id 填 ' + (row?.id || '') + ' 或 last_created 即可）' }
       }
       case 'update_episode': {
         const sid = resolveScriptIdLocal(args.script_id)
@@ -566,7 +569,7 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
         return { ok: true, id: sid, message: '剧集已更新并自动保存历史版本' }
       }
       case 'create_shots': {
-        const sid = resolveScriptIdLocal(args.script_id)
+        const sid = resolveScriptIdLocal(args.script_id) || lastCreatedScriptIdRef.current || epId
         if (!sid) return { ok: false, error: `找不到剧集「${args.script_id || ''}」，请使用剧集真实 id 或准确标题` }
         const items = Array.isArray(args.items) ? args.items.filter(x => x && typeof x === 'object').slice(0, 20) : []
         if (!items.length) return { ok: false, error: 'items 数组不能为空' }
@@ -692,7 +695,9 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
   }
 
   const runModelLoop = async (baseHistory, maxRounds = 6) => {
+    lastCreatedScriptIdRef.current = ''
     let history = baseHistory.slice()
+    let autoFixRetried = false
     let traceId = null
     const appendTraceItem = (st, status, detail) => {
       setAiSteps(prev => prev.map(it => {
@@ -725,8 +730,13 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
       }
       const calls = Array.isArray(r.calls) ? r.calls : []
       if (!calls.length) {
-        setLastTraceRunning(false)
         const txt = (r.content || r.say || '已完成处理。').trim()
+        if (!autoFixRetried && (txt.includes('请提供') || txt.includes('无法') || txt.includes('缺少')) && lastCreatedScriptIdRef.current && (txt.includes('id') || txt.includes('剧集'))) {
+          autoFixRetried = true
+          history = [...history, { role: 'assistant', content: txt }, { role: 'user', content: `[系统提示] 无需向用户索要参数。刚建好的剧集 script_id 是 ${lastCreatedScriptIdRef.current}（也可填 last_created），请立即继续用 create_shots 把剩余分镜镜头追加完成。` }]
+          continue
+        }
+        setLastTraceRunning(false)
         pushStep({ kind: 'msg', role: 'ai', text: txt })
         history = [...history, { role: 'assistant', content: txt }]
         aiHistoryRef.current = history
@@ -736,11 +746,17 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
       const sensitive = calls.filter(c => SENSITIVE_TOOLS.has(c.tool))
       const receipts = []
       if (r.say) receipts.push('助手说明：' + r.say)
+      let hadFail = false
       for (const c of normal) {
         addTraceStep(c.tool)
         const t0 = performance.now()
         try {
-          const res = await execHubTool(c.tool, c.args)
+          const adjArgs = { ...(c.args || {}) }
+          if (['create_shots', 'update_episode', 'read_episode', 'list_shots'].includes(c.tool) && (!adjArgs.script_id || adjArgs.script_id === 'last_created') && lastCreatedScriptIdRef.current) {
+            adjArgs.script_id = lastCreatedScriptIdRef.current
+          }
+          const res = await execHubTool(c.tool, adjArgs)
+          if (res?.ok === false) hadFail = true
           const dt = ((performance.now() - t0) / 1000).toFixed(1)
           appendTraceItem(c.tool, res?.ok === false ? 'err' : 'ok', `${TOOL_LABELS[c.tool] || c.tool} · ${dt}s${res?.error ? ' · ' + res.error : ''}`)
           receipts.push(`工具 ${c.tool} 执行结果：${JSON.stringify(res).slice(0, 6000)}`)
@@ -1109,7 +1125,7 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
                   <button className="phub-btn sm" onClick={() => setChecked({})}>取消选择</button>
                   <div className="phub-spacer" />
                   <button className="phub-btn primary sm" onClick={startBatchGenerate}>▦ 批量生成画面</button>
-                  <button className="phub-btn sm" onClick={() => { setPlayProgress(0); if (curShot) setPlaying(true) }}>✦ 智能预排</button>
+                  <button className="phub-btn sm" onClick={() => { if (filteredShots[0]) setSelShotId(filteredShots[0].id); setPlayProgress(0); setPlaying(true) }}>✦ 从头预排连播</button>
                   <button className="phub-btn sm" onClick={() => switchTab('canvas')}>画布与发送</button>
                 </div>
                 <div className="phub-film-strip">
