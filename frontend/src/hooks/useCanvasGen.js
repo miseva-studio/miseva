@@ -313,6 +313,36 @@ export default function useCanvasGen({ pid, ensureProject, nodes, setNodes, edge
   }
 
   /* ---------- 吸底生成器「生成」按钮：按节点类型与模式分派；结束后自动收起生成器并取消选中 ---------- */
+  /* 画布专属 Agent 直接生成：纯参数驱动（不依赖吸底面板 gen 状态，不关闭面板/不取消选中） */
+  const generateNodeDirect = async (node, opts = {}) => {
+    if (!node) return { ok: false, error: '节点不存在' }
+    if (jobs[node.id] && jobs[node.id].state === 'running') return { ok: false, error: '该节点已有生成任务正在进行中' }
+    const g = opts || {}
+    const p = String(g.prompt || node.vprompt || (node.type === 'text' ? node.text : '') || node.prompt || node.description || '').trim()
+    if (node.type === 'image') {
+      if (!p && !node.url) return { ok: false, error: '提示词为空，且节点还没有可参考的图片' }
+      runImageInto(node, { nodeId: node.id, mode: '', prompt: p, aspect: g.aspect || node.lastAspect || '', label: '画布AI出图', count: Math.max(1, Math.min(4, Number(g.count || 1))), modelKey: g.modelKey || '' }).catch(() => {})
+      return { ok: true, async: true, message: '图片生成任务已提交（后台异步出图）' }
+    }
+    if (node.type === 'video' || node.type === 'shot') {
+      await Promise.resolve()
+      runMediaGen(node, 'video', { prompt: p, seconds: Number(g.seconds || node.seconds || 5), modelKey: g.modelKey || '', aspect: g.aspect || node.lastAspect || '16:9', planLocked: node.type === 'shot' ? true : undefined }).catch(() => {})
+      return { ok: true, async: true, message: '视频生成任务已提交（后台异步生成）' }
+    }
+    if (node.type === 'audio') {
+      runMediaGen(node, g.audioKind || node.audioKind || 'music', { prompt: p }).catch(() => {})
+      return { ok: true, async: true, message: '音频生成任务已提交（后台异步生成）' }
+    }
+    if (node.type === 'text') {
+      if (!p) return { ok: false, error: '文本节点内容为空，请先用提示词填充' }
+      const inp = getInputs(node.id)
+      const refUrl = inp.refNode ? inp.refNode.url : ''
+      doGenerate({ prompt: p, refUrl, placeX: node.x + 330, placeY: node.y, linkFrom: node.id, note: refUrl ? '上游图片作参考' : '画布AI生成' }).catch(() => {})
+      return { ok: true, async: true, message: '已根据文本节点提交文生图任务（结果将生成在右侧相连的新节点上）' }
+    }
+    return { ok: false, error: '该类型节点（' + node.type + '）暂不支持直接生成' }
+  }
+
   const generate = async () => {
     const g = gen
     const node = nodes.find(n => n.id === g.nodeId)
@@ -730,6 +760,6 @@ export default function useCanvasGen({ pid, ensureProject, nodes, setNodes, edge
   return {
     editFor, setEditFor, editPrompt, setEditPrompt, genBusy, openEdit, doGenerate, runEdit, runFromNode, runScriptGen, runShotGen,
     jobs, runOp, openOpDialog, runOpDialog, runMediaGen, runConcat, opFor, setOpFor, opPrompt, setOpPrompt, opAspect, setOpAspect, clearJob: (nid) => setJob(nid, null),
-    gen, setGen, resetGenFor, closeGen, activateTool, generate, gridSplit, multiSize,
+    gen, setGen, resetGenFor, closeGen, activateTool, generate, generateNodeDirect, gridSplit, multiSize,
   }
 }

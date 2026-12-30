@@ -57,7 +57,7 @@ export default function CanvasEditor(P) {
     selectAll, setActive, setCtx, setCtxSub, setEdges, setEditFor, setEditPrompt, setImpOpen, setImpTab, setNodes, setOpAspect,
     setOpFor, setOpPrompt, setPickOpen, setPreview, setSel, setSelNode, setShowGrid, showGrid, stageRef, startFrom, startLink, toast,
     toolAction, undo, uploadRef, zoom, zoomBy, zoomShow, compareOpen, setCompareOpen, versionsOpen, setVersionsOpen, maskFor,
-    setMaskFor, restoreSnapshot, exportCanvasJSON, importCanvasJSON, runConcat, gen, setGen, activateTool, generate, closeGen, addMenu, setAddMenu, addConnectedNode, gridSplit, multiSize, nodeCtx, setNodeCtx, startConnect, dragging, setPan,
+    setMaskFor, restoreSnapshot, exportCanvasJSON, importCanvasJSON, runConcat, gen, setGen, activateTool, generate, closeGen, addMenu, setAddMenu, addConnectedNode, gridSplit, multiSize, nodeCtx, setNodeCtx, startConnect, dragging, setPan, generateNodeDirect,
   } = P
   const A = ArrowIcon || Arrow
   const selNodeObj = nodes.find(n => n.id === selNode)
@@ -87,27 +87,412 @@ export default function CanvasEditor(P) {
   const aiEndRef = useRef(null)
   const aiTaRef = useRef(null)
   useEffect(() => { if (aiEndRef.current) aiEndRef.current.scrollIntoView({ block: 'end' }) }, [aiMsgs])
+  /* ==================== 画布专属 AI Agent（权限仅限当前画布） ==================== */
+  const [aiStatus, setAiStatus] = useState('')
+  const aiTranscriptRef = useRef([])
+  const aiCancelRef = useRef(false)
+  const aiLastCreatedRef = useRef(null)
+  const aiCanvasRef = useRef({ nodes: [], edges: [], sel: [], pan: { x: 0, y: 0 }, zoom: 1 })
+  aiCanvasRef.current = { nodes, edges, sel, pan, zoom }
+
+  const AI_TOOL_CN = {
+    create_nodes: '新建节点', update_nodes: '修改节点', connect_nodes: '连接节点', disconnect_nodes: '断开连线',
+    move_nodes: '移动节点', auto_layout: '整理布局', delete_nodes: '删除节点', duplicate_nodes: '复制节点',
+    select_nodes: '选中节点', run_generation: '触发节点生成', read_nodes: '读取节点详情',
+  }
+  const AI_TYPE_ALIAS = {
+    text: 'text', txt: 'text', '文本': 'text', '文字': 'text',
+    image: 'image', img: 'image', picture: 'image', '图片': 'image', '图像': 'image',
+    video: 'video', '视频': 'video',
+    audio: 'audio', music: 'audio', '音频': 'audio', '音乐': 'audio',
+    shot: 'shot', storyboard: 'shot', '分镜': 'shot', '镜头': 'shot',
+  }
+  const normType = (t) => AI_TYPE_ALIAS[String(t || '').trim().toLowerCase()] || AI_TYPE_ALIAS[String(t || '').trim()] || null
+  const uniqNodeId = () => 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
+
+  /* 防重叠自动选址：优先放在参考起点右侧，放不下则向下/网格扩展 */
+  const placeFreeSpot = (w, h, preferX, preferY, extraRects) => {
+    const ns = aiCanvasRef.current.nodes || []
+    const rects = ns.map(n => { const z = nodeSize(n); return { x: n.x, y: n.y, w: z.w, h: z.h } }).concat(extraRects || [])
+    const overlap = (px, py) => rects.some(r => px < r.x + r.w + 28 && px + w + 28 > r.x && py < r.y + r.h + 32 && py + h + 32 > r.y)
+    const bx = Math.round(preferX), by = Math.round(preferY)
+    if (!overlap(bx, by)) return { x: bx, y: by }
+    for (let ring = 1; ring <= 14; ring++) {
+      const stepX = w + 80, stepY = h + 70
+      const cands = [
+        { x: bx + ring * stepX * 0.6, y: by }, { x: bx + ring * stepX * 0.6, y: by + Math.round(stepY / 2) },
+        { x: bx, y: by + ring * stepY }, { x: bx - ring * 120, y: by + ring * stepY },
+        { x: bx + ring * stepX, y: by - ring * 40 },
+      ]
+      for (const c of cands) { if (!overlap(c.x, c.y)) return { x: Math.round(c.x), y: Math.round(c.y) } }
+    }
+    return { x: bx, y: by + 2000 }
+  }
+
+  const buildCanvasContextText = () => {
+    const ns = nodes || [], es = edges || []
+    const lines = []
+    lines.push(`画布名称：${(active && active.title) || '当前画布'}；节点总数：${ns.length}；连线总数：${es.length}。`)
+    lines.push(`当前选中节点：${(sel || []).map(id => { const n = ns.find(x => x.id === id); return n ? `${n.name || n.title || n.type}(${id})` : id }).join('、') || '无'}。`)
+    if (!ns.length) {
+      lines.push('当前画布是空的，没有任何节点。')
+      return lines.join('\n')
+    }
+    lines.push('节点列表（格式：[节点id] 类型「名称」位置(x,y) 状态 | 提示词/内容）：')
+    ns.slice(0, 50).forEach(n => {
+      const tp = ({ image: '图片', video: '视频', audio: '音频', text: '文本', script: '剧本', shot: '分镜', subject: '主体', director3d: '3D导演台' }[n.type] || n.type)
+      const prompt = String(n.vprompt || (n.type === 'text' ? n.text : '') || n.prompt || n.text || n.description || '').replace(/\s+/g, ' ').slice(0, 260)
+      const st = (jobs[n.id] && jobs[n.id].state === 'running') ? '生成中' : (n.url ? '已有生成结果' : '未生成')
+      lines.push(`[${n.id}] ${tp}「${n.name || n.title || ''}」(${Math.round(n.x)},${Math.round(n.y)}) ${st} 画幅:${n.lastAspect || n.aspect || '默认'} | ${prompt || '（暂无内容）'}`)
+    })
+    if (ns.length > 50) lines.push(`…另有 ${ns.length - 50} 个节点未展开，可用 read_nodes 读取指定节点。`)
+    if (es.length) {
+      lines.push('现有连线：')
+      es.slice(0, 60).forEach(e => lines.push(`${e.from} -> ${e.to}`))
+    }
+    return lines.join('\n')
+  }
+
+  /* 工具执行器：只操作当前 CanvasEditor 的 nodes/edges/sel 与 generateNodeDirect，白名单字段合并，绝不碰外部接口或文件 */
+  const execCanvasTool = async (tool, rawArgs) => {
+    const args = (rawArgs && typeof rawArgs === 'object') ? rawArgs : {}
+    const curNodes = () => aiCanvasRef.current.nodes || []
+    const curEdges = () => aiCanvasRef.current.edges || []
+    const findN = (id) => curNodes().find(n => n.id === id)
+    const resolveId = (v) => {
+      const s0 = String(v == null ? '' : v).trim()
+      if (!s0) return ''
+      if (s0 === 'last_created' || s0 === '__last_created' || s0 === '最新节点' || s0 === '刚创建的节点') return aiLastCreatedRef.current || ''
+      if (findN(s0)) return s0
+      const clean = s0.replace(/^[「《"]|^[\"]|[」》"]+$/g, '').trim()
+      const byName = curNodes().find(n => (n.name || '') === clean || (n.title || '') === clean)
+      if (byName) return byName.id
+      const cand = curNodes().filter(n => { const nm = n.name || n.title || ''; return clean.length >= 2 && nm.length >= 2 && (nm.includes(clean) || clean.includes(nm)) })
+      return cand.length === 1 ? cand[0].id : ''
+    }
+    const toArr = (v) => Array.isArray(v) ? v : (v != null && v !== '' ? [v] : [])
+
+    if (tool === 'create_nodes') {
+      const rawItems = args.items || args.nodes || args.list || (args.type ? [args] : [])
+      const items = toArr(rawItems).slice(0, 30)
+      if (!items.length) return { ok: false, summary: '新建节点失败：未指定有效 items', result: { ok: false, error: 'items 为空' } }
+      const created = [], extraRects = []
+      const ns0 = curNodes()
+      const selIds = aiCanvasRef.current.sel || []
+      const selFirst = ns0.find(n => selIds.includes(n.id))
+      const vw = stageRef.current ? stageRef.current.clientWidth : 1200
+      const baseX = selFirst ? selFirst.x + nodeSize(selFirst).w + 100 : Math.max(60, Math.round((vw / 2 - aiCanvasRef.current.pan.x) / aiCanvasRef.current.zoom - 220))
+      const baseY = selFirst ? selFirst.y : Math.max(60, Math.round(320 / aiCanvasRef.current.zoom - aiCanvasRef.current.pan.y / aiCanvasRef.current.zoom))
+      const newNodes = []
+      let cx = baseX, cy = baseY, rowH = 0, colIdx = 0
+      for (const it of items) {
+        const tp = normType(it.type || it.kind || 'image') || 'image'
+        const prompt = String(it.prompt || it.vprompt || it.description || it.text || it.content || '').trim()
+        let x = Number(it.x), y = Number(it.y)
+        if (isFinite(x) && isFinite(y) && (it.x !== undefined && it.y !== undefined)) {
+          const spot = placeFreeSpot(tp === 'video' || tp === 'shot' ? 840 : 340, tp === 'video' || tp === 'shot' ? 420 : 220, x, y, extraRects)
+          x = spot.x; y = spot.y
+        } else {
+          if (colIdx >= 3) { cx = baseX; cy += rowH + 70; colIdx = 0; rowH = 0 }
+          const estW = (tp === 'video' || tp === 'shot') ? 860 : 340
+          const estH = (tp === 'video' || tp === 'shot') ? 430 : (tp === 'audio' ? 130 : (tp === 'text' ? 190 : 300))
+          const spot = placeFreeSpot(estW, estH, cx, cy, extraRects)
+          x = spot.x; y = spot.y
+          rowH = Math.max(rowH, estH)
+          cx = x + estW + 70
+          colIdx += 1
+        }
+        extraRects.push({ x, y, w: tp === 'video' || tp === 'shot' ? 860 : 340, h: tp === 'video' || tp === 'shot' ? 430 : 260 })
+        const id = uniqNodeId()
+        const base = { id, type: tp, x: Math.round(x), y: Math.round(y) }
+        const customName = String(it.name || it.title || '').trim()
+        if (tp === 'text') {
+          Object.assign(base, { name: customName || ('文本 ' + (ns0.filter(n => n.type === 'text').length + newNodes.filter(n => n.type === 'text').length + 1)), text: prompt })
+        } else if (tp === 'image') {
+          Object.assign(base, { name: customName || ('图片 ' + (ns0.filter(n => n.type === 'image').length + newNodes.filter(n => n.type === 'image').length + 1)), vprompt: prompt, lastPrompt: prompt, lastAspect: it.aspect || '16:9' })
+          if (it.prompt) base.prompt = prompt
+        } else if (tp === 'video') {
+          Object.assign(base, { name: customName || ('视频 ' + (ns0.filter(n => n.type === 'video').length + newNodes.filter(n => n.type === 'video').length + 1)), vprompt: prompt, lastPrompt: prompt, lastAspect: it.aspect || '16:9', seconds: Number(it.seconds) || 5 })
+          if (prompt) base.text = prompt
+        } else if (tp === 'audio') {
+          Object.assign(base, { name: customName || ('音频 ' + (ns0.filter(n => n.type === 'audio').length + newNodes.filter(n => n.type === 'audio').length + 1)), vprompt: prompt, text: prompt, audioKind: it.audioKind || 'music' })
+        } else if (tp === 'shot') {
+          Object.assign(base, { name: customName || ('分镜 ' + (ns0.filter(n => n.type === 'shot').length + newNodes.filter(n => n.type === 'shot').length + 1)), title: customName || String(it.title || ''), prompt, description: String(it.description || prompt), shotSize: it.shotSize || it.shot_size || '', vprompt: prompt })
+        }
+        if (customName) base.name = customName
+        newNodes.push(base)
+        created.push({ id, type: tp, name: base.name || '' })
+      }
+      setNodes(prev => [...prev, ...newNodes.filter(n => !prev.some(p => p.id === n.id))])
+      if (created.length) aiLastCreatedRef.current = created[created.length - 1].id
+      return { ok: true, summary: `新建了 ${created.length} 个节点（${created.map(c => c.name).slice(0, 3).join('、')}${created.length > 3 ? ' 等' : ''}）`, result: { ok: true, created } }
+    }
+
+    if (tool === 'update_nodes') {
+      const list = toArr(args.updates || args.items || args.nodes || (args.id ? [args] : [])).slice(0, 50)
+      if (!list.length) return { ok: false, summary: '修改节点失败：缺少 updates', result: { ok: false, error: 'updates 为空' } }
+      const mapUpdates = {}
+      const badIds = []
+      list.forEach(u => {
+        const id = resolveId(u.id || u.nodeId)
+        const n = findN(id)
+        if (!n) { badIds.push(id); return }
+        const patch = {}
+        if (u.name !== undefined) patch.name = String(u.name).slice(0, 120)
+        if (u.title !== undefined) patch.title = String(u.title).slice(0, 120)
+        const newPrompt = u.prompt !== undefined ? u.prompt : (u.vprompt !== undefined ? u.vprompt : undefined)
+        const newText = u.text !== undefined ? u.text : u.content
+        if (n.type === 'text') {
+          const tval = newPrompt !== undefined ? newPrompt : newText
+          if (tval !== undefined) { patch.text = String(tval); patch.vprompt = String(tval) }
+        } else {
+          if (newPrompt !== undefined) { patch.vprompt = String(newPrompt); patch.lastPrompt = String(newPrompt); if (n.type === 'shot' || n.type === 'image') patch.prompt = String(newPrompt) }
+          if (newText !== undefined && n.type !== 'image') { patch.text = String(newText); if (!patch.vprompt) patch.vprompt = String(newText) }
+          if (u.description !== undefined) patch.description = String(u.description)
+        }
+        if (u.scene !== undefined) patch.scene = String(u.scene)
+        if (u.shotSize !== undefined || u.shot_size !== undefined) patch.shotSize = String(u.shotSize || u.shot_size)
+        if (u.dialogue !== undefined) patch.dialogue = String(u.dialogue)
+        if (u.aspect !== undefined) { patch.lastAspect = String(u.aspect); patch.aspect = String(u.aspect) }
+        if (u.seconds !== undefined) patch.seconds = Number(u.seconds) || 5
+        if (Object.keys(patch).length) mapUpdates[id] = patch
+      })
+      const okIds = Object.keys(mapUpdates)
+      if (okIds.length) {
+        setNodes(prev => prev.map(n => mapUpdates[n.id] ? { ...n, ...mapUpdates[n.id] } : n))
+      }
+      const names = okIds.map(id => (findN(id) || {}).name || id)
+      return { ok: okIds.length > 0, summary: okIds.length ? `已更新 ${okIds.length} 个节点（${names.slice(0, 3).join('、')}${okIds.length > 3 ? ' 等' : ''}）${badIds.length ? `，${badIds.length} 个 id 未找到` : ''}` : '修改失败：目标节点 id 均不存在', result: { ok: okIds.length > 0, updatedIds: okIds, notFoundIds: badIds } }
+    }
+
+    if (tool === 'connect_nodes' || tool === 'disconnect_nodes') {
+      const list = toArr(args.connections || args.edges || args.pairs || args.items || ((args.from && args.to) ? [{ from: args.from, to: args.to }] : [])).slice(0, 80)
+      const valid = [], invalid = []
+      list.forEach(c => {
+        const from = resolveId(c.from || c.source)
+        const to = resolveId(c.to || c.target)
+        if (!from || !to || from === to || !findN(from) || !findN(to)) { invalid.push({ from, to }); return }
+        valid.push({ from, to })
+      })
+      if (tool === 'connect_nodes') {
+        if (valid.length) {
+          setEdges(prev => {
+            const out = [...prev]
+            valid.forEach(v => { if (!out.some(e => e.from === v.from && e.to === v.to)) out.push({ id: 'e_' + v.from + '_' + v.to, from: v.from, to: v.to }) })
+            return out
+          })
+        }
+        return { ok: valid.length > 0, summary: valid.length ? `已连接 ${valid.length} 组节点${invalid.length ? `（${invalid.length} 条无效跳过）` : ''}` : '连线失败：节点 id 无效或为自环', result: { ok: valid.length > 0, connected: valid, invalid } }
+      } else {
+        if (valid.length) setEdges(prev => prev.filter(e => !valid.some(v => v.from === e.from && v.to === e.to)))
+        return { ok: true, summary: `已断开 ${valid.length} 组连线`, result: { ok: true, disconnected: valid } }
+      }
+    }
+
+    if (tool === 'move_nodes') {
+      const list = toArr(args.moves || args.items || (args.id ? [args] : [])).slice(0, 50)
+      const patches = {}
+      list.forEach(m => {
+        const id = resolveId(m.id); const n = findN(id)
+        if (!n) return
+        let nx = m.x !== undefined ? Number(m.x) : (m.dx !== undefined ? n.x + Number(m.dx) : NaN)
+        let ny = m.y !== undefined ? Number(m.y) : (m.dy !== undefined ? n.y + Number(m.dy) : NaN)
+        if (isFinite(nx) && isFinite(ny)) patches[id] = { x: Math.round(nx), y: Math.round(ny) }
+      })
+      const ids = Object.keys(patches)
+      if (ids.length) setNodes(prev => prev.map(n => patches[n.id] ? { ...n, ...patches[n.id] } : n))
+      return { ok: ids.length > 0, summary: ids.length ? `已移动 ${ids.length} 个节点` : '移动失败：未找到目标节点', result: { ok: ids.length > 0, movedIds: ids } }
+    }
+
+    if (tool === 'auto_layout') {
+      const ns = curNodes().filter(n => n.type !== 'folder' || true)
+      if (!ns.length) return { ok: false, summary: '画布为空，无需整理', result: { ok: false, error: '画布为空' } }
+      const mode = String(args.mode || 'flow')
+      const posMap = {}
+      const minX = Math.min(...ns.map(n => n.x)), minY = Math.min(...ns.map(n => n.y))
+      if (mode === 'grid') {
+        let cx = minX, cy = minY, rowH = 0
+        ns.forEach((n, idx) => {
+          if (idx > 0 && idx % 4 === 0) { cx = minX; cy += rowH + 70; rowH = 0 }
+          const sz = nodeSize(n)
+          posMap[n.id] = { x: Math.round(cx), y: Math.round(cy) }
+          cx += sz.w + 70; rowH = Math.max(rowH, sz.h)
+        })
+      } else {
+        const es = curEdges().filter(e => posMap === posMap)
+        const idSet = new Set(ns.map(n => n.id))
+        const level = {}
+        ns.forEach(n => { level[n.id] = 0 })
+        for (let pass = 0; pass < 12; pass++) {
+          es.forEach(e => { if (idSet.has(e.from) && idSet.has(e.to) && level[e.to] < 12) level[e.to] = Math.max(level[e.to], level[e.from] + 1) })
+        }
+        const layers = {}
+        ns.forEach(n => { const l = Math.min(12, level[n.id] || 0); (layers[l] = layers[l] || []).push(n) })
+        let colX = minX
+        Object.keys(layers).map(Number).sort((a, b) => a - b).forEach(l => {
+          const arr = layers[l].slice().sort((a, b) => a.y - b.y)
+          let curY = minY, maxW = 0
+          arr.forEach(n => {
+            const sz = nodeSize(n)
+            posMap[n.id] = { x: Math.round(colX), y: Math.round(curY) }
+            curY += sz.h + 65; maxW = Math.max(maxW, sz.w)
+          })
+          colX += maxW + 110
+        })
+      }
+      setNodes(prev => prev.map(n => posMap[n.id] ? { ...n, ...posMap[n.id] } : n))
+      return { ok: true, summary: mode === 'grid' ? `已按网格整理 ${ns.length} 个节点` : `已按流程分层整理 ${ns.length} 个节点`, result: { ok: true, count: ns.length, mode } }
+    }
+
+    if (tool === 'delete_nodes') {
+      const ids = [...new Set(toArr(args.ids || (args.id ? [args.id] : [])).map(resolveId).filter(Boolean))].slice(0, 20)
+      const deletable = [], protectedNodes = []
+      ids.forEach(id => {
+        const n = findN(id)
+        if (!n) return
+        if (n.type === 'folder' || n.type === 'projectref' || n.readonly) protectedNodes.push(n.name || id)
+        else deletable.push(n)
+      })
+      if (deletable.length) {
+        const dset = new Set(deletable.map(n => n.id))
+        setNodes(prev => prev.filter(n => !dset.has(n.id)))
+        setEdges(prev => prev.filter(e => !dset.has(e.from) && !dset.has(e.to)))
+        setSel(prev => (prev || []).filter(id => !dset.has(id)))
+      }
+      return { ok: deletable.length > 0, summary: deletable.length ? `已删除 ${deletable.length} 个节点（${deletable.map(n => n.name || n.id).slice(0, 3).join('、')}），可用 Ctrl+Z 撤销` : '没有可删除的目标节点', result: { ok: deletable.length > 0, deletedIds: deletable.map(n => n.id), protected: protectedNodes } }
+    }
+
+    if (tool === 'duplicate_nodes') {
+      const ids = [...new Set(toArr(args.ids || (args.id ? [args.id] : [])).map(resolveId).filter(Boolean))].slice(0, 20)
+      const clones = [], extraRects = []
+      ids.forEach(id => {
+        const n = findN(id)
+        if (!n) return
+        const sz = nodeSize(n)
+        const spot = placeFreeSpot(sz.w, sz.h, n.x + sz.w + 80, n.y, extraRects)
+        extraRects.push({ x: spot.x, y: spot.y, w: sz.w, h: sz.h })
+        const { id: _oldId, name: oldName, x: _x, y: _y, ...rest } = n
+        clones.push({ ...rest, id: uniqNodeId(), x: spot.x, y: spot.y, name: (oldName || '节点') + ' 副本' })
+      })
+      if (clones.length) setNodes(prev => [...prev, ...clones])
+      return { ok: clones.length > 0, summary: clones.length ? `已复制 ${clones.length} 个节点` : '未找到要复制的节点', result: { ok: clones.length > 0, created: clones.map(n => ({ id: n.id, type: n.type, name: n.name })) } }
+    }
+
+    if (tool === 'select_nodes') {
+      const ids = [...new Set(toArr(args.ids).map(resolveId))].filter(id => findN(id))
+      setSel(ids)
+      if (args.focus && ids.length && stageRef.current) {
+        const selNs = ids.map(findN).filter(Boolean)
+        const x0 = Math.min(...selNs.map(n => n.x)), y0 = Math.min(...selNs.map(n => n.y))
+        const x1 = Math.max(...selNs.map(n => n.x + nodeSize(n).w)), y1 = Math.max(...selNs.map(n => n.y + nodeSize(n).h))
+        const w = stageRef.current.clientWidth, h = stageRef.current.clientHeight
+        setPan({ x: Math.round(w / 2 - ((x0 + x1) / 2) * aiCanvasRef.current.zoom), y: Math.round(h / 2 - ((y0 + y1) / 2) * aiCanvasRef.current.zoom) })
+      }
+      return { ok: true, summary: ids.length ? `已选中 ${ids.length} 个节点` : '已取消选择', result: { ok: true, selected: ids } }
+    }
+
+    if (tool === 'run_generation') {
+      let list = []
+      if (Array.isArray(args.targets)) list = args.targets
+      else if (Array.isArray(args.ids)) list = args.ids.map(id => ({ id }))
+      else if (args.id) list = [{ id: args.id }]
+      list = list.slice(0, 6)
+      const started = [], failed = []
+      for (const t of list) {
+        const n = findN(resolveId(t.id || t.nodeId))
+        if (!n) { failed.push({ id: t.id, reason: '节点不存在' }); continue }
+        if (typeof generateNodeDirect !== 'function') { failed.push({ id: n.id, reason: '当前环境未挂载生成函数' }); continue }
+        try {
+          const r = await generateNodeDirect(n, { prompt: t.prompt, aspect: t.aspect, seconds: t.seconds, count: t.count, audioKind: t.audioKind, modelKey: t.modelKey })
+          if (r && r.ok) started.push({ id: n.id, name: n.name || n.type, message: r.message })
+          else failed.push({ id: n.id, name: n.name || n.type, reason: (r && r.error) || '提交失败' })
+        } catch (e) { failed.push({ id: n.id, reason: String((e && e.message) || e) }) }
+      }
+      return { ok: started.length > 0, summary: started.length ? `已提交 ${started.length} 个节点的生成任务（画布上可查看进度）${failed.length ? `，${failed.length} 个未提交` : ''}` : '未提交任何生成任务', result: { ok: started.length > 0, started, failed } }
+    }
+
+    if (tool === 'read_nodes') {
+      const ids = toArr(args.ids).map(String)
+      const pool = ids.length ? curNodes().filter(n => ids.includes(n.id)) : curNodes().slice(0, 20)
+      const detail = pool.map(n => ({ id: n.id, type: n.type, name: n.name || n.title || '', prompt: n.vprompt || n.prompt || '', text: n.text || '', description: n.description || '', shotSize: n.shotSize || '', aspect: n.lastAspect || n.aspect || '', hasImage: !!n.url, running: !!(jobs[n.id] && jobs[n.id].state === 'running') }))
+      return { ok: true, summary: `读取了 ${detail.length} 个节点详情`, result: { ok: true, nodes: detail } }
+    }
+
+    return { ok: false, summary: `不支持的画布工具：${tool}`, result: { ok: false, error: '不在画布工具白名单内，已拒绝执行' } }
+  }
+
   const sendAi = async () => {
     const text = aiInput.trim()
     if (!text || aiBusy) return
     setAiInput('')
     if (aiTaRef.current) aiTaRef.current.style.height = 'auto'
     setAiBusy(true)
-    setAiMsgs(m => [...m, { role: 'user', content: text }, { role: 'assistant', content: '', _stream: true }])
+    aiCancelRef.current = false
+    setAiMsgs(m => [...m, { role: 'user', content: text }])
+    aiTranscriptRef.current = [...aiTranscriptRef.current.slice(-20), { role: 'user', content: text }]
+
+    let finishedReply = ''
     try {
-      await streamChat({ project_id: pid, content: text }, (ev, d) => {
-        if (ev === 'delta') {
-          setAiMsgs(m => { const c = [...m]; const last = c[c.length - 1]; c[c.length - 1] = { ...last, content: (last.content || '') + (d.text || '') }; return c })
-        } else if (ev === 'error') {
-          setAiMsgs(m => { const c = [...m]; const last = c[c.length - 1]; c[c.length - 1] = { ...last, content: (last.content || '') + '\n' + (d.message || '调用失败') }; return c })
+      for (let round = 1; round <= 6; round++) {
+        if (aiCancelRef.current) break
+        setAiStatus(round === 1 ? '正在理解画布与规划操作…' : `正在规划第 ${round} 步画布操作…`)
+        const ctxText = buildCanvasContextText()
+        let r
+        try {
+          r = await post('/api/canvas-agent/turn', { history: aiTranscriptRef.current, context_text: ctxText })
+        } catch (e) {
+          r = { ok: false, message: (e && e.message) || '网络请求失败' }
         }
-      })
+        if (!r || !r.ok) {
+          finishedReply = '抱歉，画布 AI 调用失败：' + ((r && r.message) || '未知错误') + '\n\n你可以到「接口配置」里确认 AGENT 模式通用接口或本机写作模型是否在线。'
+          aiTranscriptRef.current.push({ role: 'assistant', content: finishedReply })
+          break
+        }
+        const calls = Array.isArray(r.calls) ? r.calls : []
+        if (!calls.length) {
+          finishedReply = (r.content || '').trim() || '好的，画布已保持原样。还需要我帮你调整什么？'
+          aiTranscriptRef.current.push({ role: 'assistant', content: finishedReply })
+          break
+        }
+        // 创建本轮工具执行轨迹卡片
+        const traceId = 'tr_' + Date.now() + '_' + round
+        const steps = calls.map((c, i) => ({ key: traceId + '_' + i, tool: c.tool, toolLabel: AI_TOOL_CN[c.tool] || c.tool, summary: '等待执行…', status: 'wait' }))
+        if (r.say && !String(r.say).includes('已拦截')) {
+          // 把模型本轮说明作为轻量助手气泡展示（若后面还有最终回复，则形成自然的过程说明）
+        }
+        setAiMsgs(m => [...m, { role: 'trace', traceId, say: r.say || '正在执行画布操作', steps }])
+        setAiStatus(r.say ? ('正在执行：' + r.say) : '正在执行画布工具…')
+
+        const toolResults = []
+        for (let idx = 0; idx < calls.length; idx++) {
+          if (aiCancelRef.current) break
+          const c = calls[idx]
+          setAiMsgs(m => m.map(mm => mm.traceId === traceId ? { ...mm, steps: mm.steps.map((s, j) => j === idx ? { ...s, status: 'running', summary: '执行中…' } : s) } : mm))
+          let out
+          try { out = await execCanvasTool(c.tool, c.args) }
+          catch (e) { out = { ok: false, summary: '执行异常：' + ((e && e.message) || e), result: { ok: false, error: String((e && e.message) || e) } } }
+          setAiMsgs(m => m.map(mm => mm.traceId === traceId ? { ...mm, steps: mm.steps.map((s, j) => j === idx ? { ...s, status: out.ok ? 'done' : 'fail', summary: out.summary } : s) } : mm))
+          toolResults.push({ tool: c.tool, ok: out.ok, summary: out.summary, result: out.result })
+          await new Promise(ok => setTimeout(ok, 120))
+        }
+        aiTranscriptRef.current.push({ role: 'assistant', content: `<canvas_plan>{"say":${JSON.stringify(r.say || '')},"calls":${JSON.stringify(calls)}}</canvas_plan>` })
+        aiTranscriptRef.current.push({ role: 'user', content: `[画布工具执行回执] 第 ${round} 轮工具已在当前画布真实执行完毕：\n${JSON.stringify(toolResults).slice(0, 10000)}\n请根据回执决定：若用户目标已全部完成（或已失败无法继续），请直接用自然中文回复用户总结结果（不要再输出 canvas_plan）；若还需要用刚返回的真实节点 id 做后续连线、修改或生成，请继续输出 <canvas_plan>。` })
+        if (round === 6) {
+          finishedReply = '已完成本轮连续的画布操作（达到单次 6 轮协作上限）。你可以看一下画布效果，需要继续调整随时告诉我。'
+        }
+      }
     } catch (e) {
-      setAiMsgs(m => { const c = [...m]; const last = c[c.length - 1]; c[c.length - 1] = { ...last, content: (last.content || '') + '\n' + (e.message || '发送失败') }; return c })
+      finishedReply = '执行过程中出现问题：' + ((e && e.message) || e)
     }
-    setAiMsgs(m => { const c = [...m]; const last = c[c.length - 1]; if (last && last._stream) c[c.length - 1] = { ...last, _stream: false }; return c })
+    if (!aiCancelRef.current) {
+      setAiMsgs(m => [...m, { role: 'assistant', content: finishedReply || '画布操作已完成。' }])
+      setAiStatus('画布就绪 · 权限仅限当前画布')
+    } else {
+      setAiStatus('已停止 · 权限仅限当前画布')
+    }
     setAiBusy(false)
   }
+
   const [hoverId, setHoverId] = useState(null)  // 悬停节点：显示左右 ⊕
   const hoverTimer = useRef(null)
   const keepHover = (id) => { if (hoverTimer.current) { clearTimeout(hoverTimer.current); hoverTimer.current = null } setHoverId(id) }
@@ -1221,7 +1606,7 @@ export default function CanvasEditor(P) {
           return <CanvasGenPanel node={gn} gen={gen} setGen={setGen} nodes={nodes} edges={edges} job={jobOf(gn.id)} onGenerate={generate} onClose={closeGen} onAddRef={() => toolAction('upload')} onCamera={() => setCinemaFor(gn)} onAssets={() => openAssetPick()} pid={pid} pos={{ left: Math.round(px), top: Math.round(py) }}
             onPrompt={(v) => { setNodes(ns => ns.map(x => x.id === gn.id ? { ...x, vprompt: v } : x)) }} />
         })()}
-        <button className={'cxe-ai-btn' + (aiOpen ? ' on' : '')} onClick={() => setAiOpen(v => !v)} title="打开画布 AI 助手，聊素材、改提示词与创作方向">
+        <button className={'cxe-ai-btn' + (aiOpen ? ' on' : '')} onClick={() => setAiOpen(v => !v)} title="打开画布专属 AI Agent：直接帮你改节点、写提示词、连线、触发画布内生成">
           <span className="cxe-ai-ic"><i>✦</i></span> <span>与 AI 对话</span>
         </button>
         {aiOpen && (
@@ -1230,12 +1615,13 @@ export default function CanvasEditor(P) {
               <div className="cxe-ai-head-l">
                 <div className="cxe-ai-avatar">✦</div>
                 <div className="cxe-ai-head-txt">
-                  <b>与 AI 对话 <em>AI 助手</em></b>
-                  <span><i className="dot" /> 在线 · 陪你聊素材、提示词与创作方向</span>
+                  <b>与 AI 对话 <em>画布 Agent</em></b>
+                  <span><i className="dot" /> {aiStatus || '画布专属 · 掌管当前画布生成与修改'}</span>
                 </div>
               </div>
               <div className="cxe-ai-head-r">
-                {aiMsgs.length > 0 && <button type="button" className="cxe-ai-clear" onClick={() => setAiMsgs([])} title="清空当前对话记录">清空</button>}
+                <span className="cxe-ai-scope" title="AI 仅可修改当前画布的节点、提示词、连线与生成任务，不能访问其他画布、项目或系统设置">🔒 仅限画布</span>
+                {aiMsgs.length > 0 && <button type="button" className="cxe-ai-clear" disabled={aiBusy} onClick={() => { aiCancelRef.current = true; setAiMsgs([]); aiTranscriptRef.current = []; setAiStatus('画布就绪 · 权限仅限当前画布') }} title="清空当前对话记录（不影响画布内容）">清空</button>}
                 <button type="button" className="cxe-ai-x" onClick={() => setAiOpen(false)} title="关闭">×</button>
               </div>
             </div>
@@ -1243,16 +1629,16 @@ export default function CanvasEditor(P) {
               {!aiMsgs.length && (
                 <div className="cxe-ai-empty">
                   <div className="cxe-ai-hello">
-                    <div className="cxe-ai-hello-t">✦ 今天想在画布上创作什么？</div>
-                    <p>和 AI 聊聊画布里的素材、提示词与创作方向。可以直接输入问题，或点下面一张灵感卡快速开始：</p>
+                    <div className="cxe-ai-hello-t">✦ 直接吩咐我，帮你改画布</div>
+                    <p>我是画布内的专属 Agent：可以直接新建/修改/删除节点、写提示词、连线、整理布局，或帮你批量触发节点生成。我的权限只在当前画布内，修改可随时按 <b>Ctrl+Z</b> 撤销。</p>
                   </div>
                   <div className="cxe-ai-sec-lbl">灵感技能卡 <small>点击填入输入框，可修改后再发送</small></div>
                   <div className="cxe-ai-skills">
                     {[
-                      { ic: '🎬', bg: 'linear-gradient(135deg,#3b82f6,#2563eb)', t: '写画面提示词', d: '雨夜天台对峙的电影级构图与光影', p: '帮我写一段雨夜天台对峙的电影级画面提示词，包含构图、景别、光影、色调与氛围细节' },
-                      { ic: '✨', bg: 'linear-gradient(135deg,#8b5cf6,#6d28d9)', t: '润色提示词', d: '把画面描述打磨得更有质感', p: '请帮我把画布里的画面提示词润色得更精致、有电影质感，给出可直接用于生成的中文版和英文版' },
-                      { ic: '🥋', bg: 'linear-gradient(135deg,#f59e0b,#d97706)', t: '设计动作分镜', d: '拆一场有节奏的动作戏镜头', p: '帮我设计一场雨夜街头动作追逐戏的分镜，拆成 4 个镜头，写清景别、运镜和每个镜头的动作节奏' },
-                      { ic: '💬', bg: 'linear-gradient(135deg,#ec4899,#be185d)', t: '打磨剧情对白', d: '写有人物张力的台词与氛围', p: '帮我打磨一场两人久别重逢的对手戏台词，要求克制有张力，并给一句对应的画面氛围提示词' },
+                      { ic: '🎬', bg: 'linear-gradient(135deg,#3b82f6,#2563eb)', t: '一键排分镜', d: '自动建分镜节点并写好提示词', p: '帮我把「雨夜霓虹街头主角追逐对手」拆成 3 个电影感分镜，在画布上创建 3 个分镜节点并写好画面提示词，完成后自动按流程整理布局' },
+                      { ic: '✨', bg: 'linear-gradient(135deg,#8b5cf6,#6d28d9)', t: '批量润色提示词', d: '直接写回当前画布的节点里', p: '帮我检查当前画布上的图片节点，把它们的提示词润色得更有电影感（光影、色调、镜头构图），直接写回节点里' },
+                      { ic: '🖼', bg: 'linear-gradient(135deg,#10b981,#059669)', t: '搭建图生视频流', d: '建节点 + 连线 + 自动触发', p: '帮我在画布上创建一个图片节点（雨夜天台对峙电影感）连到右侧一个视频节点（镜头缓慢推进），两个节点提示词都帮我写好' },
+                      { ic: '🧹', bg: 'linear-gradient(135deg,#f59e0b,#d97706)', t: '整理画布布局', d: '节点自动排列整齐不重叠', p: '把当前画布上的节点按创作流程从左到右自动整理整齐，不要互相重叠，整理好后把它们都选中' },
                     ].map((sk, idx) => (
                       <button key={idx} type="button" className="cxe-ai-sk" onClick={() => {
                         setAiInput(sk.p)
@@ -1271,7 +1657,25 @@ export default function CanvasEditor(P) {
                   </div>
                 </div>
               )}
-              {aiMsgs.map((m, i) => (
+              {aiMsgs.map((m, i) => m.role === 'trace' ? (
+                <div key={m.traceId || i} className="cxe-ai-trace">
+                  <div className="cxe-ai-trace-h">
+                    <span className="cxe-ai-trace-t" title={m.say || '' }><b className="cxe-ai-trace-ic">⚡</b><span className="cxe-ai-trace-say">{(m.say || '画布操作执行中').slice(0, 40)}</span></span>
+                    <span className="cxe-ai-trace-n">{m.steps.filter(x => x.status === 'done' || x.status === 'fail').length}/{m.steps.length}</span>
+                  </div>
+                  <div className="cxe-ai-trace-list">
+                    {m.steps.map(st => (
+                      <div key={st.key} className={'cxe-ai-trace-step ' + st.status}>
+                        <span className="cxe-ai-step-ic">{st.status === 'done' ? '✓' : st.status === 'fail' ? '!' : st.status === 'running' ? '' : '·'}</span>
+                        <div className="cxe-ai-step-body">
+                          <span className="cxe-ai-step-tag">{st.toolLabel}</span>
+                          <span className="cxe-ai-step-s">{st.summary}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
                 <div key={i} className={'cxe-ai-msg ' + m.role}>
                   {m.role !== 'user' && <div className="cxe-ai-msg-meta"><span className="cxe-ai-mini-av">✦</span><span>画布 AI</span></div>}
                   <div className="cxe-ai-tx">{m.content || (m._stream ? <span className="cxe-ai-typing"><i /><i /><i /></span> : '')}{m._stream && m.content ? <span className="cxe-ai-cursor">▍</span> : ''}</div>
@@ -1285,11 +1689,11 @@ export default function CanvasEditor(P) {
                   setAiInput(e.target.value)
                   e.target.style.height = 'auto'
                   e.target.style.height = Math.min(200, e.target.scrollHeight) + 'px'
-                }} placeholder="输入你想问的，例如：帮我写一段雨夜天台的画面提示词…" onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendAi() } }} />
+                }} placeholder="吩咐我操作画布，例如：建3个追逐分镜并连到图片节点…" onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendAi() } }} />
                 <div className="cxe-ai-input-bar">
-                  <div className="cxe-ai-kbd-hint"><kbd>Enter</kbd> 发送 <span className="sep">·</span> <kbd>Shift+Enter</kbd> 换行</div>
+                  <div className="cxe-ai-kbd-hint"><kbd>Enter</kbd> 发送 <span className="sep">·</span> 可 <kbd>Ctrl+Z</kbd> 撤销</div>
                   <button type="button" className="cxe-ai-send" disabled={aiBusy || !aiInput.trim()} onClick={sendAi}>
-                    {aiBusy ? <><span className="cxe-ai-spin" />思考中</> : <><span>发送</span><b>↑</b></>}
+                    {aiBusy ? <><span className="cxe-ai-spin" />执行中</> : <><span>发送</span><b>↑</b></>}
                   </button>
                 </div>
               </div>
