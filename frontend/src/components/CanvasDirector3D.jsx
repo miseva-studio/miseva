@@ -16,6 +16,41 @@ export const D3_ENV_PRESETS = {
   black: { label: '纯黑', bg: '#000000', ground: '#0b0b0b', key: '#ffffff', keyI: 3.0, keyAz: -30, keyEl: 50, fill: '#ffffff', fillI: 1.2, rim: '#ffffff', rimI: 0.8 },
 }
 
+export const D3_STORY_TEMPLATES = [
+  { key: 'martial', name: '武戏对打', sub: '拳脚交锋 · 推镜环绕', cat: 'fight', icon: '⚔', isNew: false },
+  { key: 'ringBoxing', name: '拳台格斗 KO', sub: '刺拳重拳组合 · 击倒制胜', cat: 'fight', icon: '🥊', isNew: true },
+  { key: 'westernDuel', name: '荒野拔枪决斗', sub: '屏息对峙 · 瞬间拔枪', cat: 'fight', icon: '🤠', isNew: true },
+  { key: 'hordeFight', name: '孤身破重围', sub: '一人战多人 · 连环震退', cat: 'fight', icon: '🔥', isNew: true },
+  { key: 'bambooFight', name: '松林剑影', sub: '轻功跃起 · 穿林交锋', cat: 'fight', icon: '🌲', isNew: false },
+  { key: 'rooftop', name: '天台决战', sub: '夜景冷暖光 · 宿命对决', cat: 'fight', icon: '🌃', isNew: false },
+  { key: 'streetChase', name: '街头追逐', sub: '夜街狂奔 · 跟拍俯拍', cat: 'chase', icon: '🏃', isNew: false },
+  { key: 'gunBattle', name: '枪战突围掩护', sub: '掩体射击 · 翻滚换位', cat: 'chase', icon: '🔫', isNew: true },
+  { key: 'cliffJump', name: '峡谷飞跃逃生', sub: '全力冲刺 · 高空腾跃', cat: 'chase', icon: '🏔', isNew: true },
+  { key: 'stealthNight', name: '暗夜潜行刺杀', sub: '猫腰潜行 · 突袭得手', cat: 'chase', icon: '🗡', isNew: true },
+  { key: 'skyFlight', name: '飞天入地 · 御空', sub: '悬浮升空 · 拉升环绕', cat: 'xianxia', icon: '🕊', isNew: false },
+  { key: 'swordFlight', name: '御剑飞行破空', sub: '云端御剑 · 剑气穿峰', cat: 'xianxia', icon: '☄', isNew: true },
+  { key: 'leapFall', name: '高台信仰之跃', sub: '天台冲刺 · 跃下缓落', cat: 'urban', icon: '🪂', isNew: true },
+  { key: 'innStory', name: '客栈江湖', sub: '中式茶桌 · 暖光夜话', cat: 'story', icon: '🏮', isNew: false },
+  { key: 'reunionRun', name: '久别重逢奔向你', sub: '奔赴相拥 · 手势诉情', cat: 'story', icon: '💞', isNew: true },
+  { key: 'danceStage', name: '霓虹舞台独舞', sub: '动捕热舞 · 节奏光环', cat: 'story', icon: '💃', isNew: true },
+  { key: 'solo', name: '单人质感人像', sub: '经典机位 · 特写/中景', cat: 'story', icon: '◎', isNew: false },
+  { key: 'duo', name: '双人对话', sub: '经典机位 · 过肩反打', cat: 'story', icon: '◎', isNew: false },
+  { key: 'confront', name: '夜戏冲突对峙', sub: '经典机位 · 冷暖低机位', cat: 'story', icon: '◎', isNew: false },
+  { key: 'chase', name: '林间追逐动作', sub: '经典机位 · 奔跑跟拍', cat: 'story', icon: '◎', isNew: false },
+  { key: 'fxSwordQi', name: '剑气纵横大片', sub: '真动捕+剑气 · 万剑齐发', cat: 'fx', icon: '☾', isNew: false },
+  { key: 'fxBlastRun', name: '爆裂突围大片', sub: '翻滚+爆破 · 冲击雷电', cat: 'fx', icon: '✸', isNew: false },
+  { key: 'fxStormGod', name: '风暴法相大片', sub: '浮空施法 · 光柱雷暴', cat: 'fx', icon: '⚡', isNew: false },
+]
+export const D3_TPL_CATS = [
+  { key: 'all', label: '全部场景' },
+  { key: 'fight', label: '🔥 打斗对决' },
+  { key: 'chase', label: '🏃 追逐潜行' },
+  { key: 'xianxia', label: '🕊 仙侠奇幻' },
+  { key: 'urban', label: '🏙 现代特技' },
+  { key: 'story', label: '🏮 剧情情感' },
+  { key: 'fx', label: '✦ 特效大片' },
+]
+
 export function defaultD3Scene() {
   const p = D3_ENV_PRESETS.studio
   return {
@@ -1140,6 +1175,12 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
         }
         if (clayState.on) { try { camRigGroup.visible = false; hideAuxCamLines() } catch (e2) {} }
       } catch (e) {}
+      if (engine && engine._sbCamPose) {
+        applyShotCam(engine._sbCamPose)
+        renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H)
+        renderer.render(scene, shotCam)
+        return
+      }
       if (tlPreviewing && tlLive.camPreview && modeRef.current !== 'dynamic') {
         const mPose = d3ComputeMovePose(s, tlD, tlLive.t, d3ComputeCameraPose, tlCharStates)
         if (mPose) {
@@ -1248,7 +1289,7 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
         const chits = ray.intersectObjects(camPickMeshes, false)
         if (chits.length) {
           const cp = chits[0].object.userData.camPick
-          const isObjHit = (() => { const oh = ray.intersectObjects(objGroup.children, true); return oh.length > 0 && oh[0].distance + 0.35 < chits[0].distance })()
+          const isObjHit = (() => { const oh = ray.intersectObjects(objGroup.children, true); return oh.length > 0 && oh[0].distance + 1.2 < chits[0].distance })()
           if (!isObjHit || cp.part === 'target') {
             const part = (selRef.current && selRef.current.kind === 'camera' && selRef.current.id === cp.id) ? (selRef.current.part || cp.part) : cp.part
             setSel({ kind: 'camera', id: cp.id, part }); setTab('prop')
@@ -1276,17 +1317,64 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
           }
         }
       }
-      const hits = ray.intersectObjects(objGroup.children, true)
-      if (hits.length) {
-        let og = hits[0].object; while (og && og.parent !== objGroup) og = og.parent
-        if (og && og.userData && og.userData.oid) {
-          const oid = og.userData.oid
-          const oData = (scRef.current.objects || []).find(x => x.id === oid)
-          setSel({ kind: 'object', id: oid }); setTab('prop')
-          if (oData && oData.locked) { setStatus('「' + (oData.name || '对象') + '」已锁定（右键或按 L 解锁后可移动）'); return }
-          // 以点中物体表面的真实交点为锚点：按当前相机像素尺度与水平右/前双轴做纯线性位移映射，零角度放大、任何视角都不跳
-          const p0 = hits[0].point.clone()
-          drag.mode = 'move'; drag.oid = oid
+      // 智能拾取：射线命中 + 屏幕热区兜底 + 重叠对象连续点击轮换选中
+      const objListAll = scRef.current.objects || []
+      const visGroup = (g) => { const o = objListAll.find(x => x.id === g.userData.oid); return o && !o.hidden && g.visible !== false }
+      const rawHits = ray.intersectObjects(objGroup.children, true).filter(h => h.object && h.object.visible && !(h.object.material && h.object.material.transparent && h.object.material.opacity < 0.12))
+      const orderedOids = []
+      for (let n = 0; n < rawHits.length; n++) {
+        let og = rawHits[n].object
+        while (og && og.parent !== objGroup) og = og.parent
+        if (og && og.userData && og.userData.oid && visGroup(og) && orderedOids.indexOf(og.userData.oid) < 0) orderedOids.push(og.userData.oid)
+      }
+      // 候选排序：若前几个命中里有角色且没被明显隔远，角色优先于大建筑道具
+      let candOids = orderedOids.slice()
+      const firstCharIdx = candOids.findIndex(id => { const o = objListAll.find(x => x.id === id); return o && o.kind === 'character' })
+      if (firstCharIdx > 0 && firstCharIdx < 5) {
+        // 找到该角色在 raycast 中的首个命中距离
+        const cid = candOids[firstCharIdx]
+        const chHit = rawHits.find(h => { let g = h.object; while (g && g.parent !== objGroup) g = g.parent; return g && g.userData.oid === cid })
+        const firstObjData = objListAll.find(x => x.id === candOids[0])
+        if (chHit && (chHit.distance - (rawHits[0] ? rawHits[0].distance : 0) < 2.5 || (firstObjData && firstObjData.kind !== 'prop'))) {
+          candOids.splice(firstCharIdx, 1); candOids.unshift(cid)
+        }
+      }
+      // 屏幕空间热区兜底：点到四肢空隙/头发边缘也能选中；近处无精确命中但 46px 内有角色中心也算选中
+      const projectPt = (wx, wy, wz) => {
+        const v = new THREE.Vector3(wx, wy, wz).project(cam)
+        if (v.z > 1 || v.z < -1) return null
+        return { x: box.left + (v.x * 0.5 + 0.5) * (box.width || 1), y: box.top + (-v.y * 0.5 + 0.5) * (box.height || 1) }
+      }
+      let bestNear = null
+      objListAll.forEach(o => {
+        if (!o || o.hidden || (o.kind !== 'character' && o.kind !== 'model' && o.kind !== 'prop')) return
+        const g = objGroup.children.find(c => c.userData.oid === o.id)
+        if (!g || g.visible === false) return
+        const hy = o.kind === 'character' || o.kind === 'model' ? 1.05 : 0.65
+        const pr = projectPt(g.position.x, g.position.y + hy, g.position.z)
+        if (!pr) return
+        const d = Math.hypot(pr.x - ev.clientX, pr.y - ev.clientY)
+        const rad = (o.kind === 'character' || o.kind === 'model') ? 48 : 28
+        if (d < rad && (!bestNear || d < bestNear.d)) bestNear = { oid: o.id, d, pt: [g.position.x, g.position.y + hy * 0.5, g.position.z] }
+      })
+      if (bestNear && candOids.indexOf(bestNear.oid) < 0) candOids.unshift(bestNear.oid)
+      if (candOids.length) {
+        // 若当前已选中的是本次候选之一且候选多于 1 个（重叠点选），轮换到下一个；否则选首选
+        const curSel = selRef.current
+        let oid = candOids[0]
+        if (curSel && curSel.kind === 'object' && candOids.length > 1) {
+          const idx = candOids.indexOf(curSel.id)
+          if (idx >= 0) oid = candOids[(idx + 1) % candOids.length]
+        }
+        const oData = objListAll.find(x => x.id === oid)
+        const og = objGroup.children.find(c => c.userData.oid === oid)
+        setSel({ kind: 'object', id: oid }); setTab('prop')
+        if (oData && oData.locked) { setStatus('「' + (oData.name || '对象') + '」已锁定（右键或按 L 解锁后可移动）'); return }
+        if (oData && og) {
+          const hitRef = rawHits.find(h => { let g = h.object; while (g && g.parent !== objGroup) g = g.parent; return g && g.userData.oid === oid })
+          const p0 = hitRef ? hitRef.point.clone() : new THREE.Vector3(og.position.x, og.position.y + 1, og.position.z)
+          // 先进入 preMove 预拖拽态：单击选中不退出时间轴预览、不移动人物、不瞬移；拖动超过 5px 才真正移动
+          drag.mode = 'preMove'; drag.oid = oid
           drag.startPos = [og.position.x, og.position.y, og.position.z]
           const camDir = cam.getWorldDirection(new THREE.Vector3())
           const rw = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0); rw.y = 0
@@ -1297,15 +1385,6 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
           const distP = Math.max(0.5, cam.position.distanceTo(p0))
           const fovRad = ((cam.fov || 45) * Math.PI) / 180
           drag.mPerPx = (2 * distP * Math.tan(fovRad / 2)) / Math.max(200, box.height || 600)
-          drag.cam = cam; drag.box = box
-          og.userData.dragging = true
-          // 若时间轴预览正在按关键帧驱动角色位置，开始拖拽即退出预览锁定，保证人物完全听鼠标
-          try {
-            if (tlLiveRef.current && tlLiveRef.current.preview) {
-              tlLiveRef.current.playing = false; tlLiveRef.current.preview = false
-              setPlaying(false)
-            }
-          } catch (e) {}
           try { el.setPointerCapture && el.setPointerCapture(ev.pointerId) } catch (e) {}
           return
         }
@@ -1316,6 +1395,19 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
       if (!drag.mode) return
       const dx = ev.clientX - drag.lastX, dy = ev.clientY - drag.lastY
       drag.lastX = ev.clientX; drag.lastY = ev.clientY
+      if (drag.mode === 'preMove') {
+        if (Math.hypot(ev.clientX - drag.downX, ev.clientY - drag.downY) < 5) return
+        // 拖动超过 5px 才正式移动；此时若时间轴正在预览锁定位置，才退出预览锁定交由鼠标控制
+        drag.mode = 'move'
+        const ogM = objGroup.children.find(c => c.userData.oid === drag.oid)
+        if (ogM) ogM.userData.dragging = true
+        try {
+          if (tlLiveRef.current && tlLiveRef.current.preview) {
+            tlLiveRef.current.playing = false; tlLiveRef.current.preview = false
+            setPlaying(false)
+          }
+        } catch (e) {}
+      }
       if (drag.mode === 'orbit') {
         orbit.az -= dx * 0.006
         orbit.el = Math.max(-0.15, Math.min(1.35, orbit.el + dy * 0.005))
@@ -1787,7 +1879,32 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
           }
         })
       },
-      renderPoseAt: (camPose, charStates, animT, W, H, fxT, asCanvas) => {
+      debugEvalAnim: (oid, t) => { const o = scRef.current.objects.find(x => x.id === oid); if (!o) return null; const tr = (d3GetTl(scRef.current).charTracks || {})[oid]; const st = d3EvalCharPose(o, tr, t); return st ? { anim: st.anim, pos: st.pos } : null },
+    debugRenderTimelineThumb: (t, W, H, camIdx) => {
+      const tl = d3GetTl(scRef.current)
+      const cs = {}
+      scRef.current.objects.forEach(o => {
+        if (o.kind === 'character' || o.kind === 'model') {
+          const st = d3EvalCharPose(o, (tl.charTracks || {})[o.id], t)
+          cs[o.id] = st || { pos: o.pos || [0,0,0], rotY: Number(o.rotY)||0, anim: o.anim || 'idle', animT: 0 }
+        }
+      })
+      let camPose = (scRef.current.cameras && scRef.current.cameras[0]) ? { pos: scRef.current.cameras[0].pos, target: scRef.current.cameras[0].target, fov: scRef.current.cameras[0].fov || 36 } : { pos: [0, 2.2, 8.5], target: [0, 1.2, 0], fov: 36 }
+      const scSnap = { ...scRef.current, objects: scRef.current.objects.map(o => cs[o.id] ? { ...o, pos: cs[o.id].pos, rotY: cs[o.id].rotY, anim: cs[o.id].anim } : o) }
+      if (camIdx !== undefined && camIdx !== null && (scRef.current.cameras || [])[camIdx]) {
+        const c0 = scRef.current.cameras[camIdx]
+        camPose = { pos: c0.pos, target: c0.target, fov: c0.fov || 35 }
+      } else if ((tl.camMoves || []).length) {
+        try {
+          const mp = d3ComputeMovePose(scSnap, tl, t, d3ComputeCameraPose, cs)
+          if (mp && mp.pos && mp.target) camPose = { pos: mp.pos, target: mp.target, fov: mp.fov || 35 }
+        } catch (e) {}
+      }
+      return engine.renderPoseAt(camPose, cs, t, W || 480, H || 270, t, true)
+    },
+    debugObjPos: (oid) => { const og = objGroup.children.find(c => c.userData.oid === oid); return og ? [og.position.x, og.position.y, og.position.z] : null },
+    debugAllObjPos: () => { const m = {}; objGroup.children.forEach(c => { if (c.userData.oid) m[c.userData.oid] = [c.position.x, c.position.y, c.position.z]; }); return m; },
+    renderPoseAt: function renderPoseAt(camPose, charStates, animT, W, H, fxT, asCanvas) {
         const prevPR = renderer.getPixelRatio()
         const prevSize = new THREE.Vector2(); renderer.getSize(prevSize)
         const _prevGridVis = grid.visible
@@ -2741,6 +2858,161 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
         [oA.id]: [{ id: uid('kf'), time: 0, pos: [-0.95, 0, 0], rotY: 90, anim: 'idle' }, { id: uid('kf'), time: 6, pos: [-0.6, 0, 0], rotY: 80, anim: 'idle' }],
       } }
     }
+    if (['ringBoxing', 'westernDuel', 'hordeFight', 'gunBattle', 'cliffJump', 'stealthNight', 'swordFlight', 'leapFall', 'reunionRun', 'danceStage'].indexOf(key) >= 0) {
+      env = 'night'
+      const kf = (time, x, y, z, rotY, anim) => ({ id: uid('kf'), time, pos: [x, y, z], rotY, anim })
+      const cm = (start, end, move, sizeKey, angleKey, subjectId, camId) => ({ id: uid('cm'), start, end, move, sizeKey, angleKey, subjectId: subjectId || '', camId: camId || 'shot0' })
+      const fx = (type, start, duration, bindCharId, pos, scale) => ({ id: uid('fx'), type, start, duration, bindCharId: bindCharId || '', pos: pos || [0, 0, 0], rotY: 0, scale: scale || 1, followRot: true })
+      extra = { bg: '#141822', ground: '#22262f', groundOpacity: 90, key: { color: '#e2ecff', intensity: 3.4, az: -35, el: 42, castShadow: true }, fill: { color: '#6c7cb0', intensity: 1.2 }, rim: { color: '#93b4ff', intensity: 3.2 }, exposure: 1.06 }
+      const K = key
+      if (K === 'ringBoxing') {
+        label = '拳台格斗 KO'; env = 'studio'; extra = { bg: '#121318', ground: '#1c1d24', groundOpacity: 95, key: { color: '#fff2dc', intensity: 4.4, az: -20, el: 55, castShadow: true }, fill: { color: '#5b6ea8', intensity: 0.9 }, rim: { color: '#ffb469', intensity: 3.0 }, exposure: 1.05 }
+        const oA = mk('character', '', -1.1, 0, { name: '蓝方拳手', humanKey: 'm_suit', rotY: 90, anim: 'mocap_sword_idle' })
+        const oB = mk('character', '', 1.1, 0, { name: '红方拳手', humanKey: 'm_jacket', rotY: -90, anim: 'mocap_sword_idle' })
+        objects = [oA, oB, mk('prop', 'barrier', -3.4, -3.2), mk('prop', 'barrier', 3.4, -3.2), mk('prop', 'lamp', -3.2, 2.8), mk('prop', 'lamp', 3.2, 2.8)]
+        shotDefs = [
+          { name: '擂台斜侧全景', pose: { pos: [0.2, 1.8, 8.2], target: [0, 1.15, 0], fov: 38 } },
+          { name: '近身交锋中景', pose: { pos: [-2.4, 1.45, 4.6], target: [0.2, 1.25, 0], fov: 34 } },
+          { name: '低机位击倒仰拍', pose: { pos: [2.8, 0.75, 4.2], target: [0.6, 0.85, 0], fov: 36 } },
+        ]
+        tlInit = { duration: 12, camMoves: [cm(0, 3.5, 'orbitR', 'fs', 'front', '', 'shot0'), cm(3.5, 7.5, 'push', 'mcu', 'quarter', oA.id, 'shot1'), cm(7.5, 12, 'pull', 'fs', 'low', '', 'shot2')], charTracks: {
+          [oA.id]: [kf(0, -1.1, 0, 0, 90, 'mocap_sword_idle'), kf(1.2, -0.9, 0, 0, 90, 'mocap_jab'), kf(2.2, -0.8, 0, 0, 90, 'mocap_cross'), kf(3.2, -0.9, 0, 0.2, 90, 'mocap_jab'), kf(4.4, -0.8, 0, 0.1, 90, 'mocap_cross'), kf(6.0, -1.1, 0, -0.1, 90, 'mocap_aim'), kf(7.5, -0.8, 0, 0, 90, 'mocap_cross'), kf(9.2, -1.2, 0, 0, 90, 'mocap_sword_idle')],
+          [oB.id]: [kf(0, 1.1, 0, 0, -90, 'mocap_sword_idle'), kf(1.2, 1.2, 0, 0, -90, 'mocap_hit'), kf(2.2, 1.4, 0, 0, -90, 'mocap_hit'), kf(3.2, 1.5, 0, -0.1, -90, 'mocap_cross'), kf(4.4, 1.7, 0, 0, -90, 'mocap_hit'), kf(6.0, 1.6, 0, 0, -90, 'mocap_jab'), kf(7.5, 2.1, 0, -0.3, -90, 'mocap_death'), kf(10.0, 2.1, 0, -0.3, -90, 'mocap_death')],
+        } }
+        fxInit = [fx('shockwave', 2.2, 1.2, '', [0, 0, 0], 0.45), fx('shockwave', 7.5, 1.6, '', [0.3, 0, 0], 0.8)]
+      } else if (K === 'westernDuel') {
+        label = '荒野拔枪决斗'; env = 'day'; extra = { bg: '#2b231c', ground: '#4b3d2e', groundOpacity: 96, key: { color: '#ffcf92', intensity: 4.2, az: 55, el: 24, castShadow: true }, fill: { color: '#8a7c96', intensity: 1.0 }, rim: { color: '#ff9c55', intensity: 2.8 }, exposure: 1.04 }
+        const oA = mk('character', '', -2.8, 0, { name: '西部枪手甲', humanKey: 'm_jacket', rotY: 90, anim: 'mocap_sword_idle' })
+        const oB = mk('character', '', 2.8, 0, { name: '西部枪手乙', humanKey: 'm_suit', rotY: -90, anim: 'mocap_sword_idle' })
+        objects = [oA, oB, mk('prop', 'rock', -5.5, -3.5, { scale: 1.5 }), mk('prop', 'rock', 5.8, -4.2, { scale: 1.8 }), mk('prop', 'barrel', -4.2, 1.8), mk('prop', 'barrel', 4.4, 2.4), mk('prop', 'lamp', -6, -1), mk('prop', 'lamp', 6, 1.5)]
+        shotDefs = [
+          { name: '荒野对峙大远景', pose: { pos: [0, 1.5, 11.5], target: [0, 1.1, 0], fov: 38 } },
+          { name: '手部蓄势近景', pose: { pos: [-1.5, 1.25, 4.0], target: [-2.2, 1.15, 0], fov: 32 } },
+          { name: '侧面拔枪全景', pose: { pos: [0, 1.35, 9.2], target: [0.2, 1.0, 0], fov: 36 } },
+        ]
+        tlInit = { duration: 12, camMoves: [cm(0, 4, 'push', 'fs', 'front', '', 'shot0'), cm(4, 7, 'push', 'ms', 'quarter', oA.id, 'shot1'), cm(7, 12, 'slideL', 'fs', 'side', '', 'shot2')], charTracks: {
+          [oA.id]: [kf(0, -2.8, 0, 0, 90, 'mocap_sword_idle'), kf(3.5, -2.8, 0, 0, 90, 'mocap_pistol'), kf(5.2, -2.8, 0, 0, 90, 'mocap_pistol'), kf(7.0, -2.8, 0, 0, 90, 'mocap_aim'), kf(9.5, -2.8, 0, 0, 90, 'mocap_sword_idle')],
+          [oB.id]: [kf(0, 2.8, 0, 0, -90, 'mocap_sword_idle'), kf(3.6, 2.8, 0, 0, -90, 'mocap_pistol'), kf(4.6, 3.0, 0, 0, -90, 'mocap_hit'), kf(5.5, 3.6, 0, -0.2, -90, 'mocap_death'), kf(10.0, 3.6, 0, -0.2, -90, 'mocap_death')],
+        } }
+        fxInit = [fx('shockwave', 3.6, 1.1, '', [0, 0, 0], 0.5), fx('lightning', 5.6, 1.4, '', [-3.5, 0, -2], 0.6)]
+      } else if (K === 'hordeFight') {
+        label = '孤身破重围'; env = 'night'
+        const oA = mk('character', '', 0, 0, { name: '突围主角', humanKey: 'm_jacket', rotY: 0, anim: 'mocap_jab' })
+        const oB = mk('character', '', -2.8, -1.6, { name: '围攻者甲', humanKey: 'm_suit', rotY: 120, anim: 'mocap_sprint' })
+        const oC = mk('character', '', 2.8, -1.2, { name: '围攻者乙', humanKey: 'm_shirt', rotY: -120, anim: 'mocap_sprint' })
+        const oD = mk('character', '', 0.5, 3.0, { name: '围攻者丙', humanKey: 'm_suit', rotY: 180, anim: 'mocap_sprint' })
+        objects = [oA, oB, oC, oD, mk('prop', 'car', -4.8, 2.8, { rotY: 15 }), mk('prop', 'barrier', -3.5, -4), mk('prop', 'barrier', 3.8, -4), mk('prop', 'lamp', -4, 0), mk('prop', 'lamp', 4, 0), mk('prop', 'building', -9, -9), mk('prop', 'building', 9, -9)]
+        shotDefs = [
+          { name: '高位俯拍包围圈', pose: { pos: [1.5, 7.5, 7.5], target: [0, 0.8, 0], fov: 40 } },
+          { name: '主角环绕激战位', pose: { pos: [3.2, 1.5, 5.2], target: [0, 1.1, 0], fov: 36 } },
+          { name: '近身格斗跟拍', pose: { pos: [-3.8, 1.4, 4.2], target: [0, 1.1, 0], fov: 35 } },
+        ]
+        tlInit = { duration: 12, camMoves: [cm(0, 4, 'orbitR', 'ws', 'over', oA.id, 'shot0'), cm(4, 8, 'orbitL', 'ms', 'quarter', oA.id, 'shot1'), cm(8, 12, 'push', 'ms', 'front', oA.id, 'shot2')], charTracks: {
+          [oA.id]: [kf(0, 0, 0, 0, 0, 'mocap_jab'), kf(1.5, 0.2, 0, 0.2, 60, 'mocap_cross'), kf(3.0, -0.5, 0, -0.4, -40, 'mocap_roll'), kf(4.5, 0, 0, 0, 0, 'mocap_push'), kf(6.5, 0.3, 0, 0.2, 90, 'mocap_sword'), kf(8.5, 0, 0, 0.5, 0, 'mocap_spell'), kf(10.5, 0, 0, 0.5, 0, 'mocap_sword_idle')],
+          [oB.id]: [kf(0, -2.8, 0, -1.6, 120, 'mocap_sprint'), kf(1.4, -1.2, 0, -0.5, 120, 'mocap_hit'), kf(4.5, -2.8, 0, -1.5, 120, 'mocap_hit'), kf(5.5, -3.4, 0, -2.0, 120, 'mocap_death'), kf(10.5, -3.4, 0, -2.0, 120, 'mocap_death')],
+          [oC.id]: [kf(0, 2.8, 0, -1.2, -120, 'mocap_sprint'), kf(1.8, 1.2, 0, -0.3, -120, 'mocap_sword'), kf(4.5, 2.8, 0, -1.2, -120, 'mocap_hit'), kf(5.8, 3.6, 0, -1.5, -120, 'mocap_death'), kf(10.5, 3.6, 0, -1.5, -120, 'mocap_death')],
+          [oD.id]: [kf(0, 0.5, 0, 3.0, 180, 'mocap_sprint'), kf(2.5, 0.2, 0, 1.2, 180, 'mocap_jab'), kf(4.6, 1.8, 0, 3.2, 180, 'mocap_hit'), kf(7.8, 2.4, 0, 4.2, 180, 'mocap_death'), kf(10.5, 2.4, 0, 4.2, 180, 'mocap_death')],
+        } }
+        fxInit = [fx('shockwave', 4.5, 1.8, oA.id, [0, 0, 0], 1.1), fx('explosion', 7.2, 2.4, '', [-4.2, 0, 2.2], 1.0)]
+      } else if (K === 'gunBattle') {
+        label = '枪战突围掩护'; env = 'night'
+        const oA = mk('character', '', -0.5, -1.8, { name: '突击队员', humanKey: 'm_jacket', rotY: 0, anim: 'mocap_aim' })
+        const oB = mk('character', '', 1.8, 6.0, { name: '敌方枪手', humanKey: 'm_suit', rotY: 180, anim: 'mocap_aim' })
+        objects = [oA, oB, mk('prop', 'car', -2.4, 0.2, { rotY: 20 }), mk('prop', 'barrier', 0.5, -0.2), mk('prop', 'barrier', 2.8, 1.8), mk('prop', 'barrel', -3.5, -2), mk('prop', 'lamp', -4, -3), mk('prop', 'lamp', 4, 4), mk('prop', 'building', -8, -8), mk('prop', 'building', 8, 10)]
+        shotDefs = [
+          { name: '掩体后低机位', pose: { pos: [-3.5, 1.1, -5.5], target: [0.5, 1.2, 1.5], fov: 38 } },
+          { name: '侧向翻滚跟拍', pose: { pos: [6.5, 1.6, 1.5], target: [0, 1.1, 1.5], fov: 38 } },
+          { name: '瞄准射击特写', pose: { pos: [1.8, 1.5, -3.8], target: [0.2, 1.35, 0], fov: 32 } },
+        ]
+        tlInit = { duration: 12, camMoves: [cm(0, 3.5, 'push', 'ms', 'quarter', oA.id, 'shot0'), cm(3.5, 8, 'follow', 'fs', 'side', oA.id, 'shot1'), cm(8, 12, 'pull', 'fs', 'quarter', '', 'shot2')], charTracks: {
+          [oA.id]: [kf(0, -0.5, 0, -1.8, 20, 'mocap_aim'), kf(2.0, -0.5, 0, -1.8, 20, 'mocap_pistol'), kf(3.2, 1.2, 0, -0.5, 60, 'mocap_roll'), kf(4.8, 1.6, 0, 0.2, 15, 'mocap_aim'), kf(5.8, 1.6, 0, 0.2, 15, 'mocap_pistol'), kf(7.5, 1.6, 0, 0.2, 15, 'mocap_pistol'), kf(9.0, 1.0, 0, 2.8, 0, 'mocap_sprint')],
+          [oB.id]: [kf(0, 1.8, 0, 6.0, 180, 'mocap_aim'), kf(2.2, 1.8, 0, 6.0, 180, 'mocap_hit'), kf(4.8, 1.8, 0, 6.0, 180, 'mocap_pistol'), kf(5.9, 2.0, 0, 6.3, 180, 'mocap_death'), kf(10.5, 2.0, 0, 6.3, 180, 'mocap_death')],
+        } }
+        fxInit = [fx('explosion', 1.4, 2.4, '', [-3.2, 0, 0.5], 1.0), fx('shockwave', 1.4, 1.8, '', [-3.2, 0, 0.5], 1), fx('lightning', 4.2, 1.5, '', [0, 0, 8], 1)]
+      } else if (K === 'cliffJump') {
+        label = '峡谷飞跃逃生'; env = 'day'; extra = { bg: '#283444', ground: '#333d47', groundOpacity: 96, key: { color: '#fff0d8', intensity: 4.0, az: -60, el: 38, castShadow: true }, fill: { color: '#7896b8', intensity: 1.1 }, rim: { color: '#b8dcff', intensity: 3.0 }, exposure: 1.05 }
+        const oA = mk('character', '', 0, -5.5, { name: '逃生者', humanKey: 'm_jacket', rotY: 0, anim: 'mocap_sprint' })
+        objects = [oA, mk('prop', 'rock', -2.8, -2.5, { scale: 1.4 }), mk('prop', 'rock', 3.0, -2.0, { scale: 1.6 }), mk('prop', 'rock', -3.2, 3.5, { scale: 1.5 }), mk('prop', 'rock', 3.4, 4.0, { scale: 1.3 }), mk('prop', 'pillar', -5.5, -5), mk('prop', 'pillar', 5.5, 5)]
+        shotDefs = [
+          { name: '峡谷纵深全景', pose: { pos: [-6.5, 3.2, -9.5], target: [0, 1.0, 0], fov: 40 } },
+          { name: '飞跃侧面跟拍', pose: { pos: [7.5, 1.8, 0.5], target: [0, 1.4, 0.5], fov: 38 } },
+          { name: '落地仰拍反击', pose: { pos: [-3.5, 0.7, 7.5], target: [0, 1.0, 3.5], fov: 36 } },
+        ]
+        tlInit = { duration: 12, camMoves: [cm(0, 3, 'push', 'fs', 'side', oA.id, 'shot0'), cm(3, 6.5, 'follow', 'fs', 'side', oA.id, 'shot1'), cm(6.5, 12, 'orbitL', 'ms', 'low', oA.id, 'shot2')], charTracks: {
+          [oA.id]: [kf(0, 0, 0, -5.5, 0, 'mocap_sprint'), kf(1.4, 0, 0, -1.5, 0, 'mocap_jump'), kf(2.6, 0, 1.6, 0.8, 0, 'mocap_jump'), kf(3.8, 0, 0, 3.2, 0, 'mocap_land'), kf(5.2, 0, 0, 4.5, 20, 'mocap_roll'), kf(6.8, 0.4, 0, 4.2, 180, 'mocap_cross'), kf(8.8, 0.4, 0, 4.2, 180, 'mocap_sword_idle')],
+        } }
+        fxInit = [fx('shockwave', 3.8, 1.6, '', [0, 0, 3.2], 0.8), fx('explosion', 0.4, 2.0, '', [1.5, 0, -6.5], 0.8)]
+      } else if (K === 'stealthNight') {
+        label = '暗夜潜行刺杀'; env = 'night'; extra = { bg: '#0c1320', ground: '#1a2230', groundOpacity: 92, key: { color: '#9ec4ff', intensity: 2.8, az: 40, el: 36, castShadow: true }, fill: { color: '#3c5888', intensity: 1.1 }, rim: { color: '#6ee7ff', intensity: 2.6 }, exposure: 1.0 }
+        const oA = mk('character', '', -3.4, -1.6, { name: '暗夜刺客', humanKey: 'm_suit', rotY: 80, anim: 'mocap_sneak' })
+        const oB = mk('character', '', 0.6, 0, { name: '巡逻目标', humanKey: 'm_jacket', rotY: 90, anim: 'mocap_sword_idle' })
+        objects = [oA, oB, mk('prop', 'lantern', -2.5, 1.6, { scale: 1.2 }), mk('prop', 'pillar', -1.2, -2.5), mk('prop', 'pillar', 2.5, 2.5), mk('prop', 'barrel', 1.5, -2.2), mk('prop', 'statue', 4.5, -3.0)]
+        shotDefs = [
+          { name: '高位俯拍潜行', pose: { pos: [-2.5, 6.8, 5.8], target: [-1.0, 0.8, 0], fov: 38 } },
+          { name: '低机位阴影跟拍', pose: { pos: [-4.5, 0.85, 3.2], target: [-0.5, 1.0, 0], fov: 36 } },
+          { name: '偷袭得手特写', pose: { pos: [0.5, 1.5, 4.2], target: [0.0, 1.15, 0], fov: 32 } },
+        ]
+        tlInit = { duration: 12, camMoves: [cm(0, 4, 'follow', 'fs', 'over', oA.id, 'shot0'), cm(4, 8, 'push', 'mcu', 'quarter', oB.id, 'shot2'), cm(8, 12, 'pull', 'fs', 'quarter', '', 'shot1')], charTracks: {
+          [oA.id]: [kf(0, -3.4, 0, -1.6, 80, 'mocap_sneak'), kf(3.6, -0.6, 0, -0.2, 80, 'mocap_sneak'), kf(4.2, -0.5, 0, -0.2, 80, 'mocap_push'), kf(6.0, -0.5, 0, -0.2, 80, 'mocap_spell'), kf(7.6, -1.8, 0, -1.0, -110, 'mocap_sneak'), kf(10.5, -3.0, 0, -1.6, -110, 'mocap_sneak')],
+          [oB.id]: [kf(0, 0.6, 0, 0, 90, 'mocap_sword_idle'), kf(4.4, 0.7, 0, 0, 90, 'mocap_hit'), kf(5.3, 1.3, 0, 0.3, 90, 'mocap_death'), kf(10.5, 1.3, 0, 0.3, 90, 'mocap_death')],
+        } }
+        fxInit = [fx('lightning', 3.8, 1.4, '', [0, 0, 4], 0.8)]
+      } else if (K === 'swordFlight') {
+        label = '御剑飞行破空'; env = 'day'; extra = { bg: '#1b3048', ground: '#2a4258', groundOpacity: 75, key: { color: '#e6f3ff', intensity: 4.2, az: -30, el: 48, castShadow: true }, fill: { color: '#6fa0d8', intensity: 1.5 }, rim: { color: '#8ef4ff', intensity: 4.0 }, exposure: 1.08 }
+        const oA = mk('character', '', -5.5, 0, { name: '御剑仙修', humanKey: 'f_white_pony', rotY: 90, anim: 'mocap_sword_idle' })
+        objects = [oA, mk('prop', 'pillar', -2.5, -3.5, { scale: 1.3 }), mk('prop', 'pillar', 0.5, 3.8, { scale: 1.4 }), mk('prop', 'pillar', 3.5, -3.2, { scale: 1.5 }), mk('prop', 'rock', -4, 4.5, { scale: 1.8 }), mk('prop', 'rock', 5.5, -5.0, { scale: 2.0 }), mk('prop', 'statue', 0, -6.5, { scale: 1.4 })]
+        shotDefs = [
+          { name: '峡谷穿云跟拍', pose: { pos: [-2.5, 4.2, 10.5], target: [-1.0, 2.4, 0], fov: 40 } },
+          { name: '正面迎剑近景', pose: { pos: [3.2, 2.8, 6.5], target: [0.5, 2.3, 0], fov: 36 } },
+          { name: '高空拉升航拍', pose: { pos: [-6.5, 9.5, 11.0], target: [2.0, 2.4, 0], fov: 42 } },
+        ]
+        tlInit = { duration: 12, camMoves: [cm(0, 4, 'follow', 'fs', 'side', oA.id, 'shot0'), cm(4, 8, 'orbitR', 'fs', 'front', oA.id, 'shot1'), cm(8, 12, 'pull', 'ws', 'over', oA.id, 'shot2')], charTracks: {
+          [oA.id]: [kf(0, -5.5, 1.4, 0, 90, 'mocap_sword_idle'), kf(2.5, -1.5, 2.1, 0.2, 90, 'mocap_sword_idle'), kf(5.0, 1.5, 2.4, -0.2, 90, 'mocap_sword'), kf(7.8, 4.2, 2.3, 0, 90, 'mocap_spell'), kf(10.5, 7.0, 2.6, 0, 90, 'mocap_sword_idle')],
+        } }
+        fxInit = [fx('swordQi', 2.2, 1.8, oA.id), fx('swordQi', 5.2, 1.8, oA.id), fx('beam', 7.8, 2.0, oA.id)]
+      } else if (K === 'leapFall') {
+        label = '高台信仰之跃'; env = 'night'; extra = { bg: '#101526', ground: '#1f2738', groundOpacity: 94, key: { color: '#cfe0ff', intensity: 3.6, az: 30, el: 38, castShadow: true }, fill: { color: '#5468a8', intensity: 1.2 }, rim: { color: '#ff9b5c', intensity: 3.4 }, exposure: 1.06 }
+        const oA = mk('character', '', 0, -2.6, { name: '天台飞人', humanKey: 'm_jacket', rotY: 0, anim: 'mocap_sprint' })
+        objects = [oA, mk('prop', 'building', -8.5, -6, { scale: 1.4 }), mk('prop', 'building', 8.5, -5, { scale: 1.6 }), mk('prop', 'pillar', -4.5, -4.2), mk('prop', 'lamp', -3.5, 2.5), mk('prop', 'lamp', 3.5, 2.5), mk('prop', 'barrier', -2.6, -4.2)]
+        shotDefs = [
+          { name: '高台边缘跟拍', pose: { pos: [-4.2, 3.8, -6.5], target: [0, 2.5, -1.5], fov: 38 } },
+          { name: '侧面垂直追拍', pose: { pos: [7.8, 2.5, 0.5], target: [0, 1.6, 0.5], fov: 40 } },
+          { name: '地面仰拍落点', pose: { pos: [-3.2, 0.6, 7.2], target: [0, 1.1, 2.5], fov: 38 } },
+        ]
+        tlInit = { duration: 12, camMoves: [cm(0, 3, 'push', 'fs', 'low', oA.id, 'shot0'), cm(3, 7, 'follow', 'fs', 'side', oA.id, 'shot1'), cm(7, 12, 'orbitR', 'fs', 'low', oA.id, 'shot2')], charTracks: {
+          [oA.id]: [kf(0, 0, 0, -3.5, 0, 'mocap_sprint'), kf(1.6, 0, 2.0, -0.6, 0, 'mocap_jump'), kf(3.2, 0, 3.2, 1.0, 0, 'mocap_jump'), kf(4.8, 0, 0, 2.4, 0, 'mocap_land'), kf(6.5, 0, 0, 3.0, 0, 'mocap_roll'), kf(8.0, 0.5, 0, 3.5, 0, 'mocap_sprint'), kf(10.5, 0.5, 0, 5.5, 0, 'mocap_sprint')],
+        } }
+        fxInit = [fx('shockwave', 4.8, 1.5, '', [0, 0, 2.4], 0.9)]
+      } else if (K === 'reunionRun') {
+        label = '久别重逢奔向你'; env = 'day'; extra = { bg: '#342b2c', ground: '#3b332f', groundOpacity: 90, key: { color: '#ffd8a8', intensity: 4.2, az: -45, el: 28, castShadow: true }, fill: { color: '#b69ab8', intensity: 1.3 }, rim: { color: '#ffc078', intensity: 3.2 }, exposure: 1.08 }
+        const oA = mk('character', '', 0, 5.5, { name: '奔赴的她', humanKey: 'f_white_pony', rotY: 180, anim: 'mocap_sprint' })
+        const oB = mk('character', '', 0, -2.0, { name: '等待的他', humanKey: 'm_suit', rotY: 0, anim: 'mocap_talk' })
+        objects = [oA, oB, mk('prop', 'tree', -3.5, -2.5), mk('prop', 'tree', 3.5, -1.5), mk('prop', 'tree', -4.2, 3.5), mk('prop', 'bench', 2.8, -2.8), mk('prop', 'lamp', -2.8, 1.5), mk('prop', 'lamp', 2.8, 3.5)]
+        shotDefs = [
+          { name: '暖光纵深缓推', pose: { pos: [1.2, 1.7, 11.5], target: [0, 1.2, 1.5], fov: 36 } },
+          { name: '奔跑侧面跟拍', pose: { pos: [6.5, 1.5, 2.5], target: [0, 1.1, 1.5], fov: 38 } },
+          { name: '双人近景交流', pose: { pos: [-2.8, 1.55, 2.8], target: [0, 1.25, -0.6], fov: 32 } },
+        ]
+        tlInit = { duration: 12, camMoves: [cm(0, 4, 'push', 'fs', 'front', oB.id, 'shot0'), cm(4, 8, 'slideR', 'ms', 'side', oA.id, 'shot1'), cm(8, 12, 'pull', 'ms', 'quarter', '', 'shot2')], charTracks: {
+          [oA.id]: [kf(0, 0, 0, 5.5, 180, 'mocap_sprint'), kf(3.6, 0, 0, -0.8, 180, 'mocap_talk'), kf(5.6, 0, 0, -0.8, 180, 'mocap_push'), kf(7.5, 0, 0, -0.8, 180, 'mocap_dance'), kf(10.5, 0, 0, -0.8, 180, 'mocap_talk')],
+          [oB.id]: [kf(0, 0, 0, -2.0, 0, 'mocap_talk'), kf(3.8, 0, 0, -1.4, 0, 'mocap_push'), kf(6.0, 0, 0, -1.6, 0, 'mocap_talk'), kf(8.5, 0, 0, -1.6, 0, 'mocap_sword_idle')],
+        } }
+      } else if (K === 'danceStage') {
+        label = '霓虹舞台独舞'; env = 'night'; extra = { bg: '#170d2c', ground: '#24163d', groundOpacity: 94, key: { color: '#e8d8ff', intensity: 4.0, az: 0, el: 50, castShadow: true }, fill: { color: '#ff6ad5', intensity: 1.6 }, rim: { color: '#5ce1ff', intensity: 4.5 }, exposure: 1.1 }
+        const oA = mk('character', '', 0, 0, { name: '舞台领舞', humanKey: 'f_white_pony', rotY: 0, anim: 'mocap_dance' })
+        objects = [oA, mk('prop', 'pillar', -4.2, -3.5), mk('prop', 'pillar', 4.2, -3.5), mk('prop', 'lamp', -3.5, 2.5), mk('prop', 'lamp', 3.5, 2.5), mk('prop', 'statue', -5.5, 1)]
+        shotDefs = [
+          { name: '舞台正面中景', pose: { pos: [0, 1.5, 6.8], target: [0, 1.1, 0], fov: 38 } },
+          { name: '霓虹环绕机位', pose: { pos: [4.8, 1.8, 5.2], target: [0, 1.1, 0], fov: 36 } },
+          { name: '全景拉远机位', pose: { pos: [0, 3.2, 11.5], target: [0, 1.2, 0], fov: 40 } },
+        ]
+        tlInit = { duration: 12, camMoves: [cm(0, 4, 'orbitL', 'ms', 'front', oA.id, 'shot0'), cm(4, 8, 'orbitR', 'fs', 'quarter', oA.id, 'shot1'), cm(8, 12, 'pull', 'ws', 'front', '', 'shot2')], charTracks: {
+          [oA.id]: [kf(0, 0, 0, 0, 0, 'mocap_dance'), kf(2.5, -0.6, 0, 0.2, -30, 'mocap_dance'), kf(4.2, 0.4, 0, 0, 20, 'mocap_push'), kf(6.2, 0, 0, -0.3, 0, 'mocap_dance'), kf(8.2, 0, 0, 0, 0, 'mocap_spell'), kf(9.8, 0, 0, 0, 0, 'mocap_dance')],
+        } }
+        fxInit = [fx('shockwave', 1.2, 1.4, '', [0, 0, 0], 0.8), fx('shockwave', 4.2, 1.5, '', [0, 0, 0], 1.0), fx('shockwave', 8.2, 1.6, '', [0, 0, 0], 1.2), fx('beam', 5.0, 2.4, oA.id)]
+      }
+      wantStyle = '电影级动作大片质感，真实物理光影与人物运动，紧张紧凑的戏剧节奏，高细节场景'
+    }
     if (key === 'fxSwordQi' || key === 'fxBlastRun' || key === 'fxStormGod') {
       fxInit = []
       const kf = (time, x, y, z, rotY, anim) => ({ id: uid('kf'), time, pos: [x, y, z], rotY, anim })
@@ -2831,6 +3103,17 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
   const [fxAddSec, setFxAddSec] = useState(0)
   const [fxBindId, setFxBindId] = useState('')
   const [mp4Modal, setMp4Modal] = useState(false)
+  const [noviceMode, setNoviceMode] = useState(true)
+  const [guideStep, setGuideStep] = useState(1)
+  const [tplCat, setTplCat] = useState('all')
+  const [guideAnimSec, setGuideAnimSec] = useState(0)
+  const [guideAnimDur, setGuideAnimDur] = useState(3)
+  const [sbOpen, setSbOpen] = useState(false)
+  const [sbList, setSbList] = useState([])
+  const [sbBusy, setSbBusy] = useState(false)
+  const [sbMinimize, setSbMinimize] = useState(false)
+  const [sbOnlyImage, setSbOnlyImage] = useState(false)
+  const [sbProg, setSbProg] = useState('')
   const [mp4Dur, setMp4Dur] = useState(6)
   const [mp4Mode, setMp4Mode] = useState('white')
   const [exportProg, setExportProg] = useState(null)
@@ -2851,6 +3134,7 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
   const exitTlToFreeCam = (nextView) => {
     tlLiveRef.current = { ...tlLiveRef.current, playing: false, preview: false, camPreview: false }
     setPlaying(false)
+    setTlCamView(false)
     setView(nextView)
     if (nextView === 'director') setSel(null)
   }
@@ -3359,6 +3643,418 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
     )
   }
 
+  /* ---------------- 新手四步向导：排动作 / 预览 / 出片 辅助函数 ---------------- */
+  const assignAnimToTimeline = (oid, animKey, startSec, durSec) => {
+    const o = curObjs.find(x => x.id === oid)
+    if (!o || !animKey) { setStatus('请先选择一个角色再点动作'); return }
+    if (!tlOpen) openTimeline(); else setTlOpen(true)
+    setMode('static')
+    const tlCur = d3GetTl(scRef.current)
+    const start = Math.max(0, Math.min(Math.max(0, tlCur.duration - 0.6), Number(startSec) || 0))
+    const end = Math.min(tlCur.duration, start + Math.max(0.8, Number(durSec) || 2.5))
+    const track = (tlCur.charTracks || {})[oid] || []
+    const sA = d3EvalCharPose(o, track, start) || { pos: o.pos || [0, 0, 0], rotY: Number(o.rotY) || 0 }
+    const sB = d3EvalCharPose(o, track, end) || sA
+    const kept = track.filter(k => Number(k.time) < start - 0.06 || Number(k.time) > end + 0.06)
+    const nextArr = [...kept, { id: uid('kf'), time: +start.toFixed(2), pos: [sA.pos[0], sA.pos[1], sA.pos[2]], rotY: sA.rotY, anim: animKey }]
+    if (end < tlCur.duration - 0.06) nextArr.push({ id: uid('kf'), time: +end.toFixed(2), pos: [sB.pos[0], sB.pos[1], sB.pos[2]], rotY: sB.rotY, anim: 'idle' })
+    nextArr.sort((a, b) => a.time - b.time)
+    saveTl({ ...tlCur, charTracks: { ...tlCur.charTracks, [oid]: nextArr } })
+    setSel({ kind: 'object', id: oid }); setTab('prop'); setTlCharId(oid)
+    if (engineRef.current) engineRef.current._sbCamPose = null
+    setPlayT(start)
+    tlLiveRef.current = { ...tlLiveRef.current, t: start, playing: true, preview: true, camPreview: true }
+    setPlaying(true)
+    const zhName = (D3_MOCAP_MAP[animKey] && D3_MOCAP_MAP[animKey].zh) || (D3_CHAR_ANIM_MAP[animKey] && D3_CHAR_ANIM_MAP[animKey].zh) || animKey
+    setStatus('已让「' + (o.name || '角色') + '」从第 ' + start.toFixed(1) + ' 秒开始做「' + zhName + '」，正在为你播放预览（不想自动播点底部暂停即可）')
+  }
+
+  const playMoveFrom = (startSec) => {
+    seekTo(startSec)
+    tlLiveRef.current = { ...tlLiveRef.current, t: startSec, playing: true, preview: true, camPreview: true }
+    setPlaying(true); setMode('static')
+  }
+
+  /* ---------------- 分镜编排（类似专业导演分镜台：自动拆分 + 可视化卡片编辑 + 一键出到画布） ---------------- */
+  const SB_SIZE_OPTS = [['ws', '远景'], ['fs', '全景'], ['ms', '中景'], ['mcu', '近景'], ['cu', '特写']]
+  const SB_ANGLE_OPTS = [['front', '正面机位'], ['quarter', '斜侧 3/4'], ['side', '侧面机位'], ['ots', '过肩视角'], ['low', '低角度仰拍'], ['over', '高位俯拍'], ['back34', '背面斜侧']]
+  const SB_PLAN = [
+    { sizeKey: 'fs', angleKey: 'front', tag: '全景交代' },
+    { sizeKey: 'ms', angleKey: 'quarter', tag: '斜侧中景' },
+    { sizeKey: 'mcu', angleKey: 'ots', tag: '过肩交锋' },
+    { sizeKey: 'ms', angleKey: 'side', tag: '侧面动作' },
+    { sizeKey: 'mcu', angleKey: 'low', tag: '仰拍张力' },
+    { sizeKey: 'cu', angleKey: 'front', tag: '情绪特写' },
+    { sizeKey: 'ms', angleKey: 'over', tag: '俯拍调度' },
+    { sizeKey: 'ws', angleKey: 'quarter', tag: '远景收势' },
+  ]
+  const sbFovFor = (sk) => sk === 'cu' ? 25 : (sk === 'mcu' ? 31 : (sk === 'ms' ? 35 : (sk === 'ws' ? 42 : 38)))
+
+  const calcSbCharStates = (tSec) => {
+    const tlCur = d3GetTl(scRef.current)
+    const cs = {}
+    curObjs.forEach(o => {
+      if (o.kind === 'character' || o.kind === 'model') {
+        const st = d3EvalCharPose(o, (tlCur.charTracks || {})[o.id], tSec)
+        cs[o.id] = st || { pos: o.pos || [0, 0, 0], rotY: Number(o.rotY) || 0, anim: o.anim || 'idle', animT: 0 }
+      }
+    })
+    return cs
+  }
+  const calcSbCamPose = (item, tSec, charStates) => {
+    const scEff = { ...scRef.current, objects: scRef.current.objects.map(o => charStates[o.id] ? { ...o, pos: charStates[o.id].pos, rotY: charStates[o.id].rotY } : o) }
+    const subj = item.subjectId || ((curObjs.find(o => o.kind === 'character') || {}).id || '')
+    const p = d3ComputeCameraPose(scEff, { fov: sbFovFor(item.sizeKey) }, { sizeKey: item.sizeKey || 'ms', angleKey: item.angleKey || 'front', subjectId: subj })
+    return { pos: p.pos, target: p.target, fov: sbFovFor(item.sizeKey) }
+  }
+  const renderSbThumb = (item) => {
+    const E = engineRef.current
+    if (!E || !E.renderPoseAt) return ''
+    try {
+      const cs = calcSbCharStates(item.s0)
+      const cp = calcSbCamPose(item, item.s0, cs)
+      const cv = E.renderPoseAt(cp, cs, item.s0, 320, 180, item.s0, true)
+      return cv && cv.toDataURL ? cv.toDataURL('image/jpeg', 0.86) : ''
+    } catch (e) { try { window.__d3SbErr = (window.__d3SbErr || '') + String((e && e.stack) || e) + '\n' } catch (_) {} return '' }
+  }
+
+  const generateStoryboard = async () => {
+    const E = engineRef.current
+    if (!E || sbBusy) return
+    setSbBusy(true)
+    const prevSbCam = E._sbCamPose
+    E._sbCamPose = null
+    const tlCur = d3GetTl(scRef.current)
+    const segs = []
+    if (tlCur.camMoves.length) {
+      tlCur.camMoves.forEach(m => {
+        const span = m.end - m.start
+        const n = span > 6.5 ? 3 : (span > 3.6 ? 2 : 1)
+        for (let k = 0; k < n; k++) segs.push({ s0: +(m.start + span * k / n).toFixed(2), s1: +(m.start + span * (k + 1) / n).toFixed(2), moveKey: m.move || 'fixed' })
+      })
+      // 若段数仍少于 6，把最长的段继续对半拆到 6 段（更紧凑的电影分镜节奏）
+      let guard = 0
+      while (segs.length < 6 && segs.length < 8 && guard++ < 20) {
+        let bi = 0
+        segs.forEach((sg, idx) => { if ((sg.s1 - sg.s0) > (segs[bi].s1 - segs[bi].s0)) bi = idx })
+        const b = segs[bi]
+        const mid = +((b.s0 + b.s1) / 2).toFixed(2)
+        segs.splice(bi, 1, { s0: b.s0, s1: mid, moveKey: b.moveKey }, { s0: mid, s1: b.s1, moveKey: b.moveKey })
+      }
+    } else {
+      const n = Math.max(6, Math.min(8, Math.round(tlCur.duration / 1.8)))
+      for (let k = 0; k < n; k++) segs.push({ s0: +(tlCur.duration * k / n).toFixed(2), s1: +(tlCur.duration * (k + 1) / n).toFixed(2), moveKey: k % 2 ? 'push' : 'fixed' })
+    }
+    const cut = segs.slice(0, 8)
+    const firstChar = curObjs.find(o => o.kind === 'character') || curObjs[0] || {}
+    const items = cut.map((sg, i) => {
+      const plan = SB_PLAN[i % SB_PLAN.length]
+      return { id: uid('sb'), name: `镜头 ${i + 1} · ${plan.tag}`, s0: sg.s0, s1: sg.s1, sizeKey: plan.sizeKey, angleKey: plan.angleKey, moveKey: sg.moveKey || 'fixed', subjectId: firstChar.id || '', thumb: '' }
+    })
+    for (let i = 0; i < items.length; i++) {
+      items[i].thumb = renderSbThumb(items[i])
+      setSbProg(`正在生成分镜预览 ${i + 1}/${items.length}`)
+      setSbList(items.slice())
+      await new Promise(r => setTimeout(r, 20))
+    }
+    E._sbCamPose = prevSbCam
+    setSbProg('')
+    setSbList(items)
+    setSbMinimize(false); setSbOpen(true)
+    setSbBusy(false)
+    setStatus(`已智能编排 ${items.length} 个分镜卡片！每张卡片都能换景别/角度/运镜、改时间、调顺序，满意后点底部「一键出全部分镜到画布」`)
+  }
+
+  const patchSbItem = (id, patch, regen) => {
+    const base = sbList.map(it => it.id === id ? { ...it, ...patch } : it)
+    if (regen) {
+      const found = base.find(it => it.id === id)
+      if (found) { const th = renderSbThumb(found); base.forEach(it => { if (it.id === id) it.thumb = th }) }
+    }
+    setSbList(base)
+  }
+  const moveSbItem = (id, dir) => {
+    setSbList(prev => {
+      const i = prev.findIndex(x => x.id === id)
+      const j = i + dir
+      if (i < 0 || j < 0 || j >= prev.length) return prev
+      const arr = prev.slice(); const tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp
+      return arr
+    })
+  }
+  const duplicateSbItem = (id) => {
+    setSbList(prev => {
+      const i = prev.findIndex(x => x.id === id)
+      if (i < 0) return prev
+      const copy = { ...prev[i], id: uid('sb'), name: (prev[i].name || '镜头') + ' 副本' }
+      const arr = prev.slice(); arr.splice(i + 1, 0, copy); return arr
+    })
+  }
+  const addManualSbItem = () => {
+    const last = sbList[sbList.length - 1]
+    const s0 = last ? Math.min(Math.max(0, tlData.duration - 2), last.s1) : 0
+    const plan = SB_PLAN[sbList.length % SB_PLAN.length]
+    const it = { id: uid('sb'), name: `镜头 ${sbList.length + 1} · ${plan.tag}`, s0: +s0.toFixed(1), s1: +(s0 + 3).toFixed(1), sizeKey: plan.sizeKey, angleKey: plan.angleKey, moveKey: 'push', subjectId: (curObjs.find(o => o.kind === 'character') || {}).id || '', thumb: '' }
+    it.thumb = renderSbThumb(it)
+    setSbList(prev => [...prev, it])
+  }
+  const previewSbOnCanvas = (item) => {
+    const E = engineRef.current
+    if (!E) return
+    seekTo(item.s0)
+    const cs = calcSbCharStates(item.s0)
+    E._sbCamPose = calcSbCamPose(item, item.s0, cs)
+    setSbMinimize(true)
+  }
+  const closeSbPanel = () => {
+    setSbOpen(false); setSbMinimize(false)
+    if (engineRef.current) engineRef.current._sbCamPose = null
+  }
+
+  const exportStoryboard = async () => {
+    const E = engineRef.current
+    if (!E || sbBusy || !sbList.length) return
+    setSbBusy(true)
+    setBusy(true)
+    const prevSbCam = E._sbCamPose
+    E._sbCamPose = null
+    try {
+      const [W, H] = outSize()
+      const tlCur = d3GetTl(scRef.current)
+      const scNow = scRef.current
+      let ok = 0
+      for (let i = 0; i < sbList.length; i++) {
+        const item = sbList[i]
+        setSbProg(`正在输出分镜 ${i + 1}/${sbList.length} 到画布…`)
+        const s0 = Math.max(0, Number(item.s0) || 0), s1 = Math.max(s0 + 0.5, Number(item.s1) || s0 + 3)
+        const durSec = Math.max(2, Math.min(15, Math.round(s1 - s0)))
+        const tRef = s0 + Math.min(0.25, (s1 - s0) * 0.12)
+        const charStates = calcSbCharStates(tRef)
+        const scSnap = { ...scNow, objects: scNow.objects.map(o => charStates[o.id] ? { ...o, pos: charStates[o.id].pos, rotY: charStates[o.id].rotY, anim: charStates[o.id].anim } : o) }
+        const camPose = calcSbCamPose(item, tRef, charStates)
+        const info = d3AnalyzeShot(scSnap, camPose, aspect, scNow.stylePrompt || '')
+        const moveInfo = D3_MOVE_INFO[item.moveKey] || D3_MOVE_INFO.fixed
+        const actDesc = d3DescribeSegmentActions(scNow, tlCur, s0, s1)
+        const actionEn = actDesc.enText || 'characters perform subtle natural motion consistent with the reference pose'
+        let enPrompt = info.en.replace('Keep the exact framing, camera perspective and character placement matching the reference layout.', 'Start from the reference first-frame composition, then smoothly perform the specified camera movement and timed character actions. Keep character faces, outfits and scene layout consistent throughout.')
+        enPrompt += `. Camera movement: ${moveInfo.en}. Timed character actions: ${actionEn}. Smooth natural motion, 24fps cinematic motion blur.`
+        const zhPrompt = [
+          `分镜 ${i + 1}/${sbList.length}（${item.name || '镜头'} · 对应预演第 ${s0.toFixed(1)}~${s1.toFixed(1)} 秒 · 建议时长 ${durSec}s）`,
+          `运镜方式：${moveInfo.zh}`,
+          actDesc.zhLines.length ? `人物动作时间表：\n${actDesc.zhLines.join('\n')}` : '人物动作：按参考图姿态做自然微动',
+          '—— 以下为画面构图与光影分析 ——',
+          info.zh,
+        ].join('\n')
+        const dataUrl = E.renderPoseAt(camPose, charStates, tRef, W, H, tRef, false)
+        ok++
+        if (onOutput) await onOutput(dataUrl, {
+          name: item.name || `分镜镜头 ${i + 1}`, aspect,
+          prompt: enPrompt, promptZh: zhPrompt,
+          createShotNode: !sbOnlyImage, batchIndex: i, duration: durSec,
+        })
+        await new Promise(r => setTimeout(r, 150))
+      }
+      setStatus(`已把 ${ok} 个编排好的分镜${sbOnlyImage ? '参考图' : '「参考图 + 提示词 + 运镜 + 分秒动作 + 时长」视频镜头节点'}输出到画布！关闭导演台即可在画布逐个生成`)
+      setSbProg('')
+    } catch (e) { setSbProg(''); setStatus('分镜导出失败：' + (e.message || e)) }
+    E._sbCamPose = prevSbCam
+    setBusy(false); setSbBusy(false)
+  }
+
+  /* 新手向导四步主渲染 */
+  const renderNoviceGuide = () => {
+    const chars = curObjs.filter(o => o.kind === 'character')
+    const curCharId = (selObj && chars.find(c => c.id === selObj.id) ? selObj.id : '') || (chars[0] && chars[0].id) || ''
+    const mocapList = D3_MOCAP_CLIPS.slice(0, 12)
+    const fxTips = { swordQi: '刀光剑影向外飞出', swordRain: '漫天飞剑一齐落下', shockwave: '脚下一圈气浪震开', explosion: '炸开一团火球碎石', tornado: '狂风卷着碎石转圈', lightning: '天上掉下一道闪电', shield: '角色周围撑起保护罩', beam: '从手掌向前轰出光柱' }
+    return (
+      <div className="d3x-guide-wrap">
+        <div className="d3x-guide-steps">
+          {[['1', '选场景'], ['2', '做动作'], ['3', '特效镜头'], ['4', '出片分镜']].map(([num, label], idx) => {
+            const st = idx + 1
+            return (
+              <React.Fragment key={st}>
+                {st > 1 && <span className="g-line" />}
+                <button type="button" className={'g-step' + (guideStep === st ? ' on' : '') + (guideStep > st ? ' done' : '')} onClick={() => setGuideStep(st)}>
+                  <i>{guideStep > st ? '✓' : num}</i><span>{label}</span>
+                </button>
+              </React.Fragment>
+            )
+          })}
+        </div>
+
+        {guideStep === 1 && (
+          <div className="d3x-guide-pane">
+            <div className="g-lead"><b>第 1 步 · 选一个喜欢的剧情场景，一键开拍</b><p>不用自己摆人、不用调灯！点下面任意卡片，场景、人物、动作时间表、运镜会自动全部排好。</p></div>
+            <div className="g-cat-row">
+              {D3_TPL_CATS.map(c => <button key={c.key} type="button" className={'g-cat' + (tplCat === c.key ? ' on' : '')} onClick={() => setTplCat(c.key)}>{c.label}</button>)}
+            </div>
+            <div className="g-tpl-grid">
+              {D3_STORY_TEMPLATES.filter(t => tplCat === 'all' || t.cat === tplCat).map(t => (
+                <button key={t.key} type="button" className="g-tpl-card" onClick={() => applyQuickTemplate(t.key)} title={'点击一键开拍：' + t.name}>
+                  <div className="g-tpl-im"><img src={`/models/tpl_thumbs/${t.key}.jpg`} alt={t.name} loading="lazy" onError={e => { e.currentTarget.style.display = 'none' }} /><span className="g-tpl-ic">{t.icon}</span>{t.isNew && <em className="g-new">新</em>}</div>
+                  <b>{t.name}</b><span>{t.sub}</span>
+                </button>
+              ))}
+            </div>
+            <div className="g-tip">模板都带底部「时间轴」和「运镜」，套用后直接点底部「▶ 播放」就能看整段戏；想自己改动作点下一步。</div>
+            <button type="button" className="g-next-btn" onClick={() => setGuideStep(2)}>下一步：让人物做指定动作 →</button>
+          </div>
+        )}
+
+        {guideStep === 2 && (
+          <div className="d3x-guide-pane">
+            <div className="g-lead"><b>第 2 步 · 第几秒，谁做什么动作？</b><p>先点选角色名字，再选「从第几秒开始」，最后点一个动作图片，人物就会在那个时间自动做动作。</p></div>
+            {chars.length ? (
+              <>
+                <div className="g-sub-t">① 选要动的角色：</div>
+                <div className="g-chip-wrap">
+                  {chars.map(c => <button key={c.id} type="button" className={'g-char-chip' + (curCharId === c.id ? ' on' : '')} onClick={() => { setSel({ kind: 'object', id: c.id }); setTab('prop') }}>👤 {c.name}</button>)}
+                </div>
+              </>
+            ) : (
+              <div className="g-card-mini">当前场景还没有真人角色 <button type="button" className="d3x-btn sm on" onClick={addHumanPair}>＋ 一键加一男一女</button></div>
+            )}
+            <div className="g-sub-t">② 从第几秒开始？持续几秒？</div>
+            <div className="g-chip-wrap">
+              {[0, 2, 4, 6, 8].map(t => <button key={t} type="button" className={'g-mini-chip' + (guideAnimSec === t ? ' on' : '')} onClick={() => setGuideAnimSec(t)}>第 {t} 秒</button>)}
+              <label className="g-inline-num">自定义 <input type="number" min="0" max="58" step="0.5" value={guideAnimSec} onChange={e => setGuideAnimSec(Math.max(0, Number(e.target.value) || 0))} /> s</label>
+            </div>
+            <div className="g-chip-wrap" style={{ marginTop: 6 }}>
+              <span className="g-muted">时长：</span>
+              {[1.5, 2.5, 4, 6].map(d => <button key={d} type="button" className={'g-mini-chip' + (guideAnimDur === d ? ' on' : '')} onClick={() => setGuideAnimDur(d)}>{d} 秒</button>)}
+            </div>
+            <div className="g-sub-t" style={{ marginTop: 12 }}>③ 点一下动作，立即排进时间表并播放：</div>
+            <div className="g-act-grid">
+              {mocapList.map(m => (
+                <button key={m.key} type="button" className="g-act-card" disabled={!curCharId} onClick={() => assignAnimToTimeline(curCharId, m.key, guideAnimSec, guideAnimDur)} title={m.sub}>
+                  <img src={`/models/anim_thumbs/${m.key}.jpg`} alt={m.label} /><span>{m.label}</span>
+                </button>
+              ))}
+            </div>
+            <div className="g-sub-t" style={{ marginTop: 10 }}>常用基础动作：</div>
+            <div className="g-chip-wrap">
+              {[['walk', '走路'], ['run', '奔跑'], ['wave', '挥手'], ['punch', '出拳'], ['kick', '踢腿'], ['jump', '跳跃'], ['fly', '飞行悬浮']].map(([k, nm]) => (
+                <button key={k} type="button" className="g-mini-chip" disabled={!curCharId} onClick={() => assignAnimToTimeline(curCharId, k, guideAnimSec, guideAnimDur)}>{nm}</button>
+              ))}
+            </div>
+            <div className="g-tip">小技巧：在 3D 画面里直接用鼠标拖人物也能改站位；点右键还有更多操作。想看全部 18 个动捕动作可切右上角「全部专业面板」。</div>
+            <div className="g-nav-row"><button type="button" className="d3x-btn" onClick={() => setGuideStep(1)}>← 上一步</button><button type="button" className="g-next-btn" style={{ margin: 0, flex: 1 }} onClick={() => setGuideStep(3)}>下一步：加特效和镜头 →</button></div>
+          </div>
+        )}
+
+        {guideStep === 3 && (
+          <div className="d3x-guide-pane">
+            <div className="g-lead"><b>第 3 步 · 加特效，再加镜头运动</b><p>特效会出现在底部「✦ 特效」轨道，在哪个秒开始都能改；镜头运动在「运镜」轨道。</p></div>
+            <div className="g-chip-wrap" style={{ marginBottom: 8 }}>
+              <span className="g-muted">触发时间：第 </span>
+              <input type="number" min="0" max="58" step="0.5" value={guideAnimSec} onChange={e => setGuideAnimSec(Math.max(0, Number(e.target.value) || 0))} style={{ width: 56 }} />
+              <span className="g-muted"> 秒开始</span>
+            </div>
+            <div className="g-sub-t">① 点一个特效加到画面：</div>
+            <div className="g-fx-grid">
+              {D3_FX_TYPES.map(f => (
+                <button key={f.key} type="button" className="g-fx-card" onClick={() => { addFxEvent(f.key, guideAnimSec); playMoveFrom(guideAnimSec) }}>
+                  <b><i style={{ color: f.color }}>{f.icon}</i> {f.label}</b><span>{fxTips[f.key] || f.sub}</span>
+                </button>
+              ))}
+            </div>
+            <div className="g-sub-t" style={{ marginTop: 12 }}>② 点一个镜头运动（在第 {guideAnimSec} 秒起加 3 秒）：</div>
+            <div className="g-mv-grid">
+              {[['push', '🔍 镜头拉近', '靠近人物看细节'], ['pull', '↔ 镜头拉远', '展示更大场景'], ['orbitL', '🔄 环绕人物', '围着主角转一圈'], ['follow', '🎥 跟着人跑', '人物到哪镜头到哪'], ['rise', '⬆ 镜头升高', '航拍上升视角'], ['slideL', '⬅ 横移扫过', '平移展示环境']].map(([mk2, nm, sub]) => (
+                <button key={mk2} type="button" className="g-fx-card" onClick={() => { addMoveAt(guideAnimSec, mk2, 3); playMoveFrom(guideAnimSec) }}><b>{nm}</b><span>{sub}</span></button>
+              ))}
+            </div>
+            <div className="g-nav-row"><button type="button" className="d3x-btn" onClick={() => setGuideStep(2)}>← 上一步</button><button type="button" className="g-next-btn" style={{ margin: 0, flex: 1 }} onClick={() => setGuideStep(4)}>下一步：分镜与导出 →</button></div>
+          </div>
+        )}
+
+        {guideStep === 4 && (
+          <div className="d3x-guide-pane">
+            <div className="g-lead"><b>第 4 步 · 分镜编排 & 导出到画布</b><p>可以把整场戏拆成一张张分镜卡片慢慢挑镜头，也可以直接导出白模动作视频当 AI 参考。</p></div>
+            <button type="button" className="g-out-big primary" onClick={() => { setSbOpen(true); setSbMinimize(false); if (!sbList.length) generateStoryboard() }}>
+              <b>🎬 分镜编排（拆成多个镜头卡片）</b><span>自动拆好全景/中景/特写分镜，可换机位改顺序，一键出到画布生成</span>
+            </button>
+            <button type="button" className="g-out-big" onClick={() => { setMp4Mode('white'); setClayMode(true); setMp4Modal(true) }}>
+              <b>◐ 导出纯白模动作视频 MP4</b><span>人物特效统一白模、24fps 不丢帧，最适合当 AI 动作与运镜参考</span>
+            </button>
+            <button type="button" className="g-out-big" onClick={() => doOutput()}>
+              <b>🖼 把当前画面出图到画布</b><span>输出当前视角构图参考图{onlyImage ? '' : '并自动配好提示词镜头节点'}，关掉导演台即可点生成</span>
+            </button>
+            <div className="g-nav-row"><button type="button" className="d3x-btn" onClick={() => setGuideStep(3)}>← 返回上一步</button></div>
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  /* 分镜编排弹窗渲染 */
+  const renderStoryboardModal = () => {
+    if (!sbOpen) return null
+    if (sbMinimize) {
+      return (
+        <div className="d3x-sb-mini">
+          <span>🎬 正在预览分镜视角（共 {sbList.length} 镜）</span>
+          <button type="button" onClick={() => { setSbMinimize(false); if (engineRef.current) engineRef.current._sbCamPose = null }}>返回分镜编排</button>
+          <button type="button" onClick={() => { closeSbPanel() }}>×</button>
+        </div>
+      )
+    }
+    return (
+      <div className="d3x-sb-mask" onClick={closeSbPanel}>
+        <div className="d3x-sb-box" onClick={e => e.stopPropagation()}>
+          <div className="d3x-sb-head">
+            <div><b>🎬 分镜编排</b><span>把整场戏拆成镜头卡片：可换景别/机位/运镜、改起止秒、调顺序，满意后一键输出到画布</span></div>
+            <div className="d3x-sb-head-ops">
+              <button type="button" className="d3x-btn sm" disabled={sbBusy} onClick={generateStoryboard}>✦ 重新自动分镜</button>
+              <button type="button" className="d3x-btn sm" onClick={addManualSbItem}>＋ 加分镜</button>
+              <button type="button" className="d3x-btn sm" onClick={closeSbPanel}>关闭 ×</button>
+            </div>
+          </div>
+          <div className="d3x-sb-tipbar">提示：分镜参考图按当前色彩模式渲染（要纯白模分镜图先开顶部「◐ 白模预览」再重新分镜）；每张卡片点「预览」可在 3D 画面里直接看效果。</div>
+          <div className="d3x-sb-body">
+            {!sbList.length && !sbBusy && <div className="d3x-sb-empty">还没有分镜卡片，点右上角「✦ 重新自动分镜」一键按当前动作和运镜智能拆分！</div>}
+            <div className="d3x-sb-grid">
+              {sbList.map((it, idx) => (
+                <div key={it.id} className="d3x-sb-card">
+                  <div className="d3x-sb-imwrap">
+                    {it.thumb ? <img src={it.thumb} alt={it.name} /> : <div className="d3x-sb-noimg">渲染中…</div>}
+                    <span className="d3x-sb-no">#{idx + 1}</span>
+                    <span className="d3x-sb-time">{Number(it.s0).toFixed(1)}s ~ {Number(it.s1).toFixed(1)}s</span>
+                  </div>
+                  <input className="d3x-sb-name" value={it.name} onChange={e => patchSbItem(it.id, { name: e.target.value })} placeholder="分镜名称" />
+                  <div className="d3x-sb-srow">
+                    <label>第<input type="number" step="0.5" min="0" value={it.s0} onChange={e => patchSbItem(it.id, { s0: Math.max(0, Number(e.target.value) || 0) }, true)} />s</label>
+                    <span>~</span>
+                    <label>第<input type="number" step="0.5" min="0" value={it.s1} onChange={e => patchSbItem(it.id, { s1: Math.max(0.5, Number(e.target.value) || 0) })} />s</label>
+                  </div>
+                  <div className="d3x-sb-sels">
+                    <select value={it.sizeKey} onChange={e => patchSbItem(it.id, { sizeKey: e.target.value }, true)} title="景别">{SB_SIZE_OPTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+                    <select value={it.angleKey} onChange={e => patchSbItem(it.id, { angleKey: e.target.value }, true)} title="机位角度">{SB_ANGLE_OPTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+                    <select value={it.moveKey} onChange={e => patchSbItem(it.id, { moveKey: e.target.value })} title="运镜方式">{Object.keys(D3_MOVE_INFO).map(k => <option key={k} value={k}>{D3_MOVE_INFO[k].zh}</option>)}</select>
+                  </div>
+                  <div className="d3x-sb-ops">
+                    <button type="button" onClick={() => previewSbOnCanvas(it)} title="在导演台主画面看这一镜">🎯 预览</button>
+                    <button type="button" onClick={() => moveSbItem(it.id, -1)} disabled={idx === 0} title="上移">↑</button>
+                    <button type="button" onClick={() => moveSbItem(it.id, 1)} disabled={idx === sbList.length - 1} title="下移">↓</button>
+                    <button type="button" onClick={() => duplicateSbItem(it.id)} title="复制一张">⧉</button>
+                    <button type="button" className="del" onClick={() => setSbList(prev => prev.filter(x => x.id !== it.id))} title="删除此分镜">🗑</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="d3x-sb-foot">
+            {sbProg && <span className="d3x-sb-prog">{sbProg}</span>}
+            <label className="d3x-sb-chk"><input type="checkbox" checked={sbOnlyImage} onChange={e => setSbOnlyImage(e.target.checked)} /> 只出参考图（不出视频节点）</label>
+            <button type="button" className="d3x-btn" disabled={sbBusy || !sbList.length} onClick={() => { setSbMinimize(false); if (engineRef.current) engineRef.current._sbCamPose = null }}>还原导演视角</button>
+            <button type="button" className="d3x-btn pri" disabled={sbBusy || !sbList.length} onClick={exportStoryboard}>{sbBusy ? '导出中…' : `⇪ 一键出全部分镜到画布（${sbList.length} 镜）`}</button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="cxe-d3wrap" onMouseDown={e => e.stopPropagation()}>
       {/* 顶栏：大白话功能，一键直达 */}
@@ -3371,6 +4067,7 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
           <button className={mode === 'dynamic' ? 'on' : ''} onClick={() => { resetPlay(); setMode('dynamic'); setView('director') }} title="自动在所有机位之间平滑切换预览">▶ 多机位连播</button>
         </div>
         <button className={'cxe-d3-btn' + (tlOpen ? ' on' : '')} onClick={() => (tlOpen ? closeTimeline() : openTimeline())} title="按第几秒安排角色动作走位与镜头运镜，实时预演整场戏并拆成视频分镜段">⏱ 时间轴排戏</button>
+        <button className={'cxe-d3-btn' + (sbOpen ? ' on' : '')} onClick={() => { if (!sbOpen) { setSbOpen(true); setSbMinimize(false); if (!sbList.length) generateStoryboard() } else setSbOpen(false) }} title="把整场戏智能拆成可编辑的分镜卡片（景别/机位/运镜/时间可调），一键批量出到画布">🎬 分镜编排</button>
         <button className={'cxe-d3-btn' + (split ? ' on' : '')} title="左边看导演视角，右边看当前机位取景" onClick={() => { resetPlay(); setSplit(v => !v); setView(v => v === 'director' ? (curCams[0]?.id || 'director') : v) }}>双机位对比</button>
         <span className="cxe-gp-spacer" />
         <button className="cxe-d3-btn" disabled={!histRef.current.length} onClick={undo} title="撤销上一步（Ctrl+Z）">↩ 撤销</button>
@@ -3398,6 +4095,11 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
             </div>
             {renderMiniMap()}
           </div>
+          <div className="d3x-mode-switch">
+            <button type="button" className={noviceMode ? 'on' : ''} onClick={() => setNoviceMode(true)}>🧭 新手四步开拍</button>
+            <button type="button" className={!noviceMode ? 'on' : ''} onClick={() => setNoviceMode(false)}>🛠 全部专业面板</button>
+          </div>
+          {noviceMode ? renderNoviceGuide() : (<React.Fragment>
           <div className="d3x-steps">
             <button className={lTab === 'scene' ? 'on' : ''} onClick={() => setLTab('scene')}>① 摆角色道具</button>
             <button className={lTab === 'camera' ? 'on' : ''} onClick={() => setLTab('camera')}>② 选镜头构图</button>
@@ -3707,10 +4409,11 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
               )}
             </div>
           )}
+          </React.Fragment>)}
         </div>
 
         {/* 中间：3D 视口 + 取景框遮幅 + 底部视角切换胶囊 */}
-        <div className="cxe-d3-view" ref={viewWrapRef} style={{ '--d3-tl-h': tlOpen ? '202px' : '0px' }} onContextMenu={handleViewContextMenu}>
+        <div className="cxe-d3-view" ref={viewWrapRef} style={{ '--d3-tl-h': tlOpen ? '252px' : '0px' }} onContextMenu={handleViewContextMenu}>
           <div className="cxe-d3-mount" ref={mountRef} />
 
           {/* 人物头顶名称标签 + 选中时周围圆形快捷按钮（图三/图五参考） */}
@@ -3747,7 +4450,17 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
                 <small>▾</small>
               </button>
               {tfMenuOpen && (
-                <div className="d3x-tf-menu">
+                <div className="d3x-tf-menu" ref={(node) => {
+                  if (!node) return
+                  const btn = node.parentElement && node.parentElement.querySelector('.d3x-lt-btn')
+                  if (!btn) return
+                  const br = btn.getBoundingClientRect(), mr = node.getBoundingClientRect()
+                  const vh = window.innerHeight, vw = window.innerWidth
+                  const belowOk = br.bottom + mr.height + 8 <= vh
+                  const top = belowOk ? br.bottom + 6 : Math.max(56, br.top - mr.height - 6)
+                  const left = Math.max(8, Math.min(br.left, vw - mr.width - 8))
+                  node.style.position = 'fixed'; node.style.left = left + 'px'; node.style.top = top + 'px'; node.style.right = 'auto'; node.style.bottom = 'auto'; node.style.margin = 0; node.style.zIndex = 9990
+                }}>
                   {[['rotate', '旋转', '↻'], ['scale', '缩放', '⤢'], ['translate', '移动', '➤']].map(([mk, ml, mi]) => (
                     <button key={mk} type="button" className={'d3x-tf-item' + (transformMode === mk ? ' on' : '')} onClick={() => { setTransformMode(mk); transformModeRef.current = mk; setTfMenuOpen(false); if (view !== 'director') setView('director') }}>
                       <span>{mk === transformMode ? '✓' : ''}</span><span className="mi">{mi}</span><span>{ml}</span>
@@ -3788,7 +4501,19 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
 
           {/* 右键菜单（图一/图二参考，自适应上下显示） */}
           {ctxMenu && (
-            <div className="d3x-ctx-menu" style={{ left: ctxMenu.x, top: ctxMenu.y }} onMouseDown={e => e.stopPropagation()} onContextMenu={e => e.preventDefault()}>
+            <div ref={(node) => {
+              if (node) {
+                const wrap = viewWrapRef.current
+                if (wrap) {
+                  const r = node.getBoundingClientRect(), wr = wrap.getBoundingClientRect()
+                  let ny = ctxMenu.y, nx = ctxMenu.x
+                  if (r.bottom > wr.bottom - 8) ny = Math.max(8, Math.min(ctxMenu.y, wr.bottom - 8 - r.height - wr.top))
+                  if (ny < 4) ny = Math.max(8, wr.height - r.height - 8)
+                  if (r.right > wr.right - 6) nx = Math.max(8, wr.width - r.width - 8)
+                  if (Math.abs(ny - ctxMenu.y) > 1 || Math.abs(nx - ctxMenu.x) > 1) setCtxMenu(prev => prev ? { ...prev, x: nx, y: ny } : null)
+                }
+              }
+            }} className="d3x-ctx-menu" style={{ left: ctxMenu.x, top: ctxMenu.y }} onMouseDown={e => e.stopPropagation()} onContextMenu={e => e.preventDefault()}>
               {(() => {
                 const canPaste = !!getClipData()
                 const o = ctxMenu.oid ? curObjs.find(x => x.id === ctxMenu.oid) : null
@@ -3955,7 +4680,7 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
                       <button key={k.id} type="button" className={'d3x-tl-kf' + (selKf && selKf.id === k.id ? ' on' : '')}
                         style={{ left: (2 + k.time / tlData.duration * 96) + '%' }}
                         onPointerDown={e => { e.stopPropagation(); setSelKf({ oid: tlTrackCharId, id: k.id }); setSelMoveId(''); setSelFxId(''); setTlCharId(tlTrackCharId); seekTo(k.time) }}
-                        title={`第 ${k.time}s · ${(CHAR_ANIMS.find(a => a[0] === k.anim) || [])[1] || k.anim}（点击定位编辑）`} />
+                        title={`第 ${k.time}s · ${(D3_MOCAP_MAP[k.anim] && D3_MOCAP_MAP[k.anim].label) || (CHAR_ANIMS.find(a => a[0] === k.anim) || [])[1] || k.anim}（点击定位编辑）`} />
                     ))}
                     {!((tlData.charTracks || {})[tlTrackCharId] || []).length && <div className="d3x-tl-empty-tip">双击此处任意秒位置，即可给「{tlTrackChar ? tlTrackChar.name : '角色'}」记一个动作关键帧</div>}
                   </div>
@@ -4270,6 +4995,7 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
           正在逐帧精确渲染导出… <b style={{ color: '#a8dcff' }}>{exportProg}%</b>（请勿关闭导演台）
         </div>
       )}
+      {renderStoryboardModal()}
     </div>
   )
 }
