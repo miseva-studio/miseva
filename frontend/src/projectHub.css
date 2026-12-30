@@ -208,3 +208,10 @@ body.light .phub-ai-step { color: #333a52; }
 body.light .phub-ai-box { background: #fff; border-color: rgba(124,92,255,.35); }
 body.light .phub-ai-ta { color: #171b2e; }
 body.light .phub-ai-ft { border-color: rgba(20,25,45,.08); }
+body.light .phub-ai-confirm { background: #fffbeb; border-color: rgba(245,158,11,.55); }
+body.light .phub-ai-confirm-t { color: #92400e; }
+body.light .phub-ai-confirm-list { color: #3b2f10; }
+body.light .phub-ai-trace { background: rgba(124,92,255,.06); border-color: rgba(124,92,255,.22); }
+body.light .phub-ai-trace-hd { color: #5b3fd6; background: rgba(124,92,255,.08); }
+body.light .phub-ai-msg.sys { background: #fef3c7; color: #92400e; }
+body.light .phub-card div[style*="color: rgba(232"] { color: #555d75 !important; }
