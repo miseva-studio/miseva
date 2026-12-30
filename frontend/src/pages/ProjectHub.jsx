@@ -856,34 +856,26 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
     <div className="phub-root">
       {toastMsg && <div className="phub-toast">{toastMsg}</div>}
 
-      {/* 顶部横幅 */}
-      <div className="phub-hero">
-        <div className="phub-hero-l">
-          <div className="phub-hero-kicker">PROJECT COMMAND · 项目总控台</div>
-          <h2 className="phub-hero-t">
-            {project.name}
-            <select className="phub-select" style={{ fontSize: 12.5, padding: '5px 10px' }} value={pid} onChange={e => setProject(e.target.value)} title="切换项目">
-              {(projects || []).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
-          </h2>
-          <div className="phub-hero-sub">这里统一管理本项目的剧本档案、分镜镜头、素材与画布，内置仅限当前项目权限的专属 AGENT；短剧工作室继续专注单集精细制作，两者互不影响。</div>
-        </div>
-        <div className="phub-hero-r">
-          <button className="phub-btn primary" onClick={() => setSendOpen(true)}>📤 发送到画布</button>
-          <button className="phub-btn" onClick={() => { setAiOpen(true); if (!aiSteps.length) pushStep({ kind: 'msg', role: 'ai', text: '你好，我是当前项目的专属 Agent。我的权限只在「' + project.name + '」项目系统内，可以帮你写剧集、拆分镜、改提示词、整理素材和发送画布。涉及删除或扣费出图时，我会先请你确认。' }) }}>✦ 项目 AGENT</button>
-          <button className="phub-btn" onClick={goScripts}>去短剧工作室 →</button>
-        </div>
+      {/* 紧凑顶栏（单行，替代原大横幅） */}
+      <div className="phub-topbar">
+        <span className="phub-topbar-brand">◈ 项目总控台</span>
+        <select className="phub-select phub-topbar-select" value={pid} onChange={e => setProject(e.target.value)} title="切换项目">
+          {(projects || []).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+        <div className="phub-spacer" />
+        <button className="phub-btn primary sm" onClick={() => setSendOpen(true)}>📤 发送到画布</button>
+        <button className="phub-btn sm" onClick={() => { setAiOpen(true); if (!aiSteps.length) pushStep({ kind: 'msg', role: 'ai', text: '你好，我是当前项目的专属 Agent。权限只在「' + project.name + '」项目系统内，可帮你写剧集、拆分镜、改提示词和发送画布；敏感操作会先请你确认。' }) }}>✦ 项目 AGENT</button>
+        <button className="phub-btn sm" onClick={goScripts}>短剧工作室 →</button>
       </div>
 
-      {/* 中文一级菜单 */}
+      {/* 紧凑一级菜单 */}
       <div className="phub-tabs">
         {TABS.map(t => (
-          <button key={t.key} className={'phub-tab' + (tab === t.key ? ' active' : '')} onClick={() => switchTab(t.key)}>
+          <button key={t.key} title={t.sub} className={'phub-tab' + (tab === t.key ? ' active' : '')} onClick={() => switchTab(t.key)}>
             <span>{t.icon}</span>{t.label}
           </button>
         ))}
       </div>
-      <p className="phub-tab-sub">{activeTabMeta.sub}</p>
 
       {/* 1. 项目总览 */}
       {tab === 'overview' && (
@@ -997,36 +989,32 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
 
       {/* 3. 分镜镜头工作台（图一参考并升级） */}
       {tab === 'shots' && (
-        <>
-          <div className="phub-card" style={{ marginBottom: 12 }}>
-            <div className="phub-toolbar" style={{ marginBottom: 0 }}>
-              <span style={{ fontWeight: 700, color: '#fff', fontSize: 14 }}>片段 {curShot ? String(filteredShots.findIndex(s => s.id === curShot.id) + 1).padStart(2, '0') : '01'}</span>
-              <span className="phub-pill mut">分段镜头 {filteredShots.length}</span>
-              <select className="phub-select" value={shotEpFilter} onChange={e => { setShotEpFilter(e.target.value); setPlaying(false) }}>
-                <option value="all">全部剧集（{shots.length} 个镜头）</option>
-                {scripts.map(s => <option key={s.id} value={s.id}>{s.title}</option>)}
-              </select>
-              <input className="phub-input" placeholder="搜索镜头标题 / 提示词…" value={shotSearch} onChange={e => setShotSearch(e.target.value)} />
-              <div className="phub-spacer" />
-              <button className="phub-btn primary sm" onClick={() => setSendOpen(true)}>📤 发送到画布</button>
-              <button className="phub-btn sm" onClick={open3DPreview}>◈ 3D 预演</button>
-              <button className="phub-btn sm" onClick={() => setShotCreateOpen(true)}>＋ 新增镜头</button>
-            </div>
+        <div className="phub-studio">
+          {/* 单行紧凑工具条 */}
+          <div className="phub-studio-bar">
+            <span className="phub-pill">片段 {curShot ? String(filteredShots.findIndex(s => s.id === curShot.id) + 1).padStart(2, '0') : '01'} / {filteredShots.length}</span>
+            <select className="phub-select" style={{ width: 168, flexShrink: 0 }} value={shotEpFilter} onChange={e => { setShotEpFilter(e.target.value); setPlaying(false) }}>
+              <option value="all">全部剧集（{shots.length} 镜）</option>
+              {scripts.map(s => <option key={s.id} value={s.id}>{s.title}</option>)}
+            </select>
+            <input className="phub-input" style={{ flex: 1, minWidth: 100 }} placeholder="搜索镜头标题 / 提示词…" value={shotSearch} onChange={e => setShotSearch(e.target.value)} />
+            <button className="phub-btn primary sm" onClick={startBatchGenerate}>▦ 批量生成画面</button>
+            <button className="phub-btn sm" onClick={open3DPreview}>◈ 3D 预演</button>
+            <button className="phub-btn sm" onClick={() => setShotCreateOpen(true)}>＋ 新增镜头</button>
           </div>
 
           {!filteredShots.length ? (
-            <div className="phub-card" style={{ textAlign: 'center', padding: 44 }}>
-              <p className="phub-card-p" style={{ fontSize: 14 }}>{scripts.length ? '当前筛选条件下没有分镜镜头。你可以手动新增镜头，或让项目 AGENT 帮你按剧集拆分分镜。' : '还没有剧集和分镜。可以先去剧集页写剧本，或让项目 AGENT 帮你写并拆分镜。'}</p>
-              <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
-                <button className="phub-btn primary" onClick={() => setShotCreateOpen(true)} disabled={!scripts.length}>＋ 新增一个镜头</button>
-                <button className="phub-btn" onClick={() => { setAiOpen(true); sendAi('帮我查看当前项目剧集，选第一集按剧情节奏追加 6 个分镜镜头（每个 3-5 秒，写好电影感画面提示词）') }}>✦ 让 AGENT 帮我拆分镜</button>
-                <button className="phub-btn" onClick={goScripts}>去短剧工作室拆分镜</button>
+            <div className="phub-card" style={{ textAlign: 'center', padding: 30, flex: 1 }}>
+              <p className="phub-card-p" style={{ fontSize: 13 }}>{scripts.length ? '当前筛选条件下没有分镜镜头，可手动新增或让项目 AGENT 帮你拆分。' : '还没有剧集和分镜，先让项目 AGENT 帮你写并拆镜头吧。'}</p>
+              <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
+                <button className="phub-btn primary sm" onClick={() => setShotCreateOpen(true)} disabled={!scripts.length}>＋ 新增一个镜头</button>
+                <button className="phub-btn sm" onClick={() => { setAiOpen(true); sendAi('帮我查看当前项目剧集，选第一集按剧情节奏追加 6 个分镜镜头（每个 3-5 秒，写好电影感画面提示词）') }}>✦ 让 AGENT 帮我拆分镜</button>
               </div>
             </div>
           ) : (
             <>
-              <div className="phub-shot-main">
-                {/* 左侧片段卡片列表 */}
+              <div className="phub-studio-body">
+                {/* 左侧片段卡片列表（内部滚动） */}
                 <div className="phub-shot-list">
                   {filteredShots.map((s, i) => {
                     const st = shotStatus(s, assetsMap)
@@ -1034,75 +1022,72 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
                     const isOn = curShot?.id === s.id
                     return (
                       <div key={s.id} className={'phub-shot-item' + (isOn ? ' on' : '')} onClick={() => { if (!isOn) { setPlaying(false); setPlayProgress(0) } setSelShotId(s.id) }}>
-                        <div className="phub-shot-head">
+                        <div className="phub-shot-head" style={{ marginBottom: 5 }}>
                           <input type="checkbox" checked={!!checked[s.id]} onClick={e => e.stopPropagation()} onChange={e => setChecked(p => ({ ...p, [s.id]: e.target.checked }))} title="勾选用于批量生成" />
                           <span className="phub-shot-title">{s.title || `镜头 ${i + 1}`}</span>
-                          <span className={'phub-pill ' + st.cls}>{st.label}</span>
+                          <span className={'phub-pill ' + st.cls} style={{ fontSize: 10.5, padding: '2px 7px' }}>{st.label}</span>
                         </div>
-                        <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 7, flexWrap: 'wrap' }}>
-                          {s.shot_size && <span className="phub-pill mut">{s.shot_size}</span>}
-                          {shotEpFilter === 'all' && scriptsMap[s.script_id] && <span className="phub-pill mut">{scriptsMap[s.script_id].title}</span>}
-                          <label style={{ fontSize: 11.5, color: 'rgba(232,234,242,.6)', marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                            ⏱ <input className="phub-input" style={{ width: 50, padding: '3px 6px', fontSize: 12 }} value={d.duration !== undefined ? d.duration : (s.duration || '')} onClick={e => e.stopPropagation()} onChange={e => setShotDraft(p => ({ ...p, [s.id]: { ...p[s.id], duration: e.target.value } }))} onBlur={() => saveShotDraft(s)} /> s
+                        <div style={{ display: 'flex', gap: 5, alignItems: 'center', marginBottom: 5 }}>
+                          {s.shot_size && <span className="phub-pill mut" style={{ fontSize: 10.5, padding: '1px 7px' }}>{s.shot_size}</span>}
+                          {shotEpFilter === 'all' && scriptsMap[s.script_id] && <span className="phub-pill mut" style={{ fontSize: 10.5, padding: '1px 7px' }}>{scriptsMap[s.script_id].title}</span>}
+                          <label style={{ fontSize: 11, color: 'rgba(160,168,195,.8)', marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                            ⏱ <input className="phub-input" style={{ width: 42, padding: '2px 5px', fontSize: 11.5 }} value={d.duration !== undefined ? d.duration : (s.duration || '')} onClick={e => e.stopPropagation()} onChange={e => setShotDraft(p => ({ ...p, [s.id]: { ...p[s.id], duration: e.target.value } }))} onBlur={() => saveShotDraft(s)} /> s
                           </label>
                         </div>
-                        <textarea className="phub-textarea" style={{ fontSize: 12.5, minHeight: 68, background: 'rgba(0,0,0,.2)' }} rows={3}
+                        <textarea className="phub-textarea" style={{ fontSize: 12, minHeight: 46, padding: '6px 8px', background: 'rgba(0,0,0,.2)' }} rows={2}
                           placeholder="画面提示词…"
                           value={d.prompt !== undefined ? d.prompt : (s.prompt || '')}
                           onClick={e => e.stopPropagation()}
                           onChange={e => setShotDraft(p => ({ ...p, [s.id]: { ...p[s.id], prompt: e.target.value } }))}
                           onBlur={() => saveShotDraft(s)} />
-                        {s.dialogue && <div style={{ fontSize: 12, color: 'rgba(232,234,242,.65)', marginTop: 6 }}>台词：{s.dialogue}</div>}
-                        <div style={{ display: 'flex', gap: 6, marginTop: 8 }} onClick={e => e.stopPropagation()}>
-                          <button className="phub-btn sm" style={{ padding: '4px 9px', fontSize: 11.5 }} disabled={!!genBusy[s.id] || st.key === 'generating'} onClick={() => genOneShot(s)}>{st.key === 'generating' ? '生成中…' : '生成画面'}</button>
+                        <div style={{ display: 'flex', gap: 6, marginTop: 6, alignItems: 'center' }} onClick={e => e.stopPropagation()}>
+                          <button className="phub-btn sm" style={{ padding: '3px 8px', fontSize: 11 }} disabled={!!genBusy[s.id] || st.key === 'generating'} onClick={() => genOneShot(s)}>{st.key === 'generating' ? '生成中…' : '生成画面'}</button>
+                          {s.dialogue && <span title={s.dialogue} style={{ fontSize: 11, color: 'rgba(160,168,195,.75)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>台词：{s.dialogue}</span>}
                           <div className="phub-spacer" />
-                          <button className="phub-btn sm" style={{ padding: '4px 8px' }} onClick={() => moveShot(s, -1)} title="镜头前移">↑</button>
-                          <button className="phub-btn sm" style={{ padding: '4px 8px' }} onClick={() => moveShot(s, 1)} title="镜头后移">↓</button>
+                          <button className="phub-btn sm" style={{ padding: '3px 7px' }} onClick={() => moveShot(s, -1)} title="镜头前移">↑</button>
+                          <button className="phub-btn sm" style={{ padding: '3px 7px' }} onClick={() => moveShot(s, 1)} title="镜头后移">↓</button>
                         </div>
                       </div>
                     )
                   })}
                 </div>
 
-                {/* 右侧大预览播放器 */}
-                <div className="phub-card">
-                  <div className="phub-toolbar" style={{ marginBottom: 10 }}>
+                {/* 右侧大预览播放器（弹性舞台撑满剩余空间） */}
+                <div className="phub-preview-panel">
+                  <div className="phub-preview-bar">
                     <span className={'phub-pill ' + curInfo.cls}>{curInfo.label}</span>
-                    <span style={{ fontSize: 13, fontWeight: 700, color: '#fff' }}>{curShot.title || '当前镜头'}</span>
+                    <span className="phub-preview-title">{curShot.title || '当前镜头'}</span>
                     <div className="phub-spacer" />
                     <button className="phub-btn sm" onClick={() => setStageFull(true)}>⛶ 放大预览</button>
                     <button className="phub-btn primary sm" disabled={!!genBusy[curShot.id] || curInfo.key === 'generating'} onClick={() => genOneShot(curShot)}>
                       {curInfo.key === 'generating' ? '生成中…' : (curInfo.key === 'done' ? '重新生成画面' : '生成画面')}
                     </button>
                   </div>
-                  <div className="phub-stage">
+                  <div className="phub-stage phub-stage-flex">
                     {curInfo.url ? (
                       curInfo.isVideo ? (
-                        <video ref={videoRef} src={curInfo.url} controls={!playing} autoPlay={playing} onEnded={advanceShot} style={{ width: '100%', height: '100%' }} />
+                        <video ref={videoRef} src={curInfo.url} controls={!playing} autoPlay={playing} onEnded={advanceShot} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
                       ) : (
                         <img src={curInfo.url} className={playing ? 'phub-stage-ken' : ''} alt={curShot.title || ''} />
                       )
                     ) : curInfo.key === 'generating' ? (
                       <div className="phub-stage-ctr" style={{ color: '#fff' }}>
-                        <div style={{ fontSize: 26, marginBottom: 10 }}>◌</div>
+                        <div style={{ fontSize: 24, marginBottom: 8 }}>◌</div>
                         <div>画面生成中，完成后自动显示…</div>
                       </div>
                     ) : (
                       <div className="phub-stage-ctr">
-                        <div style={{ color: curInfo.key === 'failed' ? '#ff8d9d' : 'rgba(255,255,255,.5)', marginBottom: 16, fontSize: 13 }}>
-                          {curInfo.key === 'failed' ? '上次生成失败' : (curShot.description || '当前镜头还没有画面，可先预览提示词或直接出图')}
+                        <div style={{ color: curInfo.key === 'failed' ? '#ff8d9d' : 'rgba(255,255,255,.6)', marginBottom: 12, fontSize: 12.5 }}>
+                          {curInfo.key === 'failed' ? '上次生成失败' : '当前镜头还没有画面，可直接出图'}
                         </div>
                         <button className="wbtn" onClick={() => genOneShot(curShot)}>生成画面</button>
-                        <div style={{ fontSize: 12, color: 'rgba(255,255,255,.42)', marginTop: 14, maxWidth: 520, lineHeight: 1.6 }}>{(curShot.prompt || '').slice(0, 140)}</div>
                       </div>
                     )}
-                    {showCap && curShot.dialogue && (
-                      <div className="phub-stage-cap">{curShot.dialogue}</div>
-                    )}
+                    {showCap && curShot.dialogue && <div className="phub-stage-cap">{curShot.dialogue}</div>}
                     <div className="phub-stage-badge">{curShot.shot_size || '分镜镜头'} · {curDur}s</div>
                   </div>
                   <div className="phub-playbar">
-                    <button className="phub-btn sm" onClick={() => { if (!playing && curInfo.isVideo && videoRef.current) { videoRef.current.play().catch(() => {}) } setPlaying(p => !p) }}>{playing ? '⏸ 暂停' : '▶ 播放'}</button>
+                    <button className="phub-btn sm" title="按每个镜头秒数自动顺序预排连播" onClick={() => { if (!playing && curInfo.isVideo && videoRef.current) { videoRef.current.play().catch(() => {}) } setPlaying(p => !p) }}>{playing ? '⏸ 暂停' : '▶ 播放'}</button>
                     <button className="phub-btn sm" onClick={() => { setPlaying(false); setPlayProgress(0); advanceShot() }} title="下一镜头">⏭</button>
                     <input type="range" min="0" max="1000" value={Math.round(playProgress * 1000)} onChange={e => {
                       const v = Number(e.target.value) / 1000
@@ -1112,21 +1097,17 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
                     <span>{fmtClock(playProgress * curDur)} / {fmtClock(curDur)}</span>
                     <button className={'phub-btn sm' + (showCap ? ' primary' : '')} onClick={() => setShowCap(v => !v)}>字幕 {showCap ? '开' : '关'}</button>
                   </div>
-                  <div style={{ fontSize: 12, color: 'rgba(232,234,242,.55)', marginTop: 10, lineHeight: 1.6 }}>
-                    💡 小提示：点「▶ 播放」即可按每个镜头的秒数自动顺序预排播放（有视频播视频、有图片带运镜展示、底部叠加台词字幕），还没出成片也能先把整部剧的节奏看一遍。
-                  </div>
                 </div>
               </div>
 
-              {/* 底部胶片片段条 */}
+              {/* 底部胶片片段条（固定在首屏内） */}
               <div className="phub-filmstrip">
                 <div className="phub-film-tools">
-                  <span>✓ {checkedIdsCount(checked)} 已选</span>
-                  <button className="phub-btn sm" onClick={() => setChecked({})}>取消选择</button>
+                  <span>已选 {checkedIdsCount(checked)} 项</span>
+                  {checkedIdsCount(checked) > 0 && <button className="phub-btn sm" style={{ padding: '2px 8px', fontSize: 11 }} onClick={() => setChecked({})}>取消勾选</button>}
                   <div className="phub-spacer" />
-                  <button className="phub-btn primary sm" onClick={startBatchGenerate}>▦ 批量生成画面</button>
-                  <button className="phub-btn sm" onClick={() => { if (filteredShots[0]) setSelShotId(filteredShots[0].id); setPlayProgress(0); setPlaying(true) }}>✦ 从头预排连播</button>
-                  <button className="phub-btn sm" onClick={() => switchTab('canvas')}>画布与发送</button>
+                  <button className="phub-btn sm" style={{ padding: '3px 9px', fontSize: 11.5 }} onClick={() => { if (filteredShots[0]) setSelShotId(filteredShots[0].id); setPlayProgress(0); setPlaying(true) }}>✦ 从头预排连播</button>
+                  <button className="phub-btn sm" style={{ padding: '3px 9px', fontSize: 11.5 }} onClick={() => switchTab('canvas')}>画布与发送 →</button>
                 </div>
                 <div className="phub-film-strip">
                   {filteredShots.map((s, i) => {
@@ -1135,8 +1116,8 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
                       <div key={s.id} className={'phub-film-card' + (curShot?.id === s.id ? ' on' : '')} onClick={() => { setPlaying(false); setPlayProgress(0); setSelShotId(s.id) }}>
                         <div className="phub-film-thumb" style={st.url && !st.isVideo ? { backgroundImage: `url(${st.url})` } : {}}>{st.isVideo ? '▶' : (!st.url ? '▷' : '')}</div>
                         <div className="phub-film-meta">
-                          <div style={{ fontWeight: 600, marginBottom: 2 }}>片段 {String(i + 1).padStart(2, '0')} · {s.duration || curDur}s</div>
-                          <div className={'phub-pill ' + st.cls} style={{ fontSize: 10.5, padding: '1px 7px' }}>{st.label}</div>
+                          <span style={{ fontWeight: 600 }}>片段 {String(i + 1).padStart(2, '0')} · {s.duration || 3}s</span>
+                          <span className={st.cls === 'ok' ? 'phub-fm-ok' : st.cls === 'bad' ? 'phub-fm-bad' : st.cls === 'warn' ? 'phub-fm-warn' : 'phub-fm-mut'} style={{ float: 'right' }}>{st.label.replace('上次生成', '')}</span>
                         </div>
                       </div>
                     )
@@ -1146,7 +1127,7 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
               </div>
             </>
           )}
-        </>
+        </div>
       )}
 
       {/* 4. 素材总库 */}
