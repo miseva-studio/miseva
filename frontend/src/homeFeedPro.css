@@ -68,13 +68,14 @@
 .fx-classic-btns button:hover { background: rgba(108, 124, 255, 0.22); }
 
 /* 非项目 Tab：作品展示网格（三套方案通用） */
-.fx-media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; margin-top: 16px; }
-.fx-media-card { border-radius: 14px; overflow: hidden; background: #131928; border: 1px solid rgba(139, 149, 180, 0.16); cursor: pointer; transition: all .2s ease; }
-.fx-media-card:hover { transform: translateY(-3px); border-color: rgba(108, 124, 255, 0.55); box-shadow: 0 14px 30px rgba(0, 0, 0, 0.28); }
-.fx-media-art { height: 150px; background: #0d1220; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.fx-media-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 0; }
+.fx-media-card { height: 244px; display: flex; flex-direction: column; border-radius: 18px; overflow: hidden; background: #151c30; border: 1px solid rgba(139, 149, 180, 0.2); cursor: pointer; transition: border-color .25s ease, box-shadow .25s ease; }
+.fx-media-card:hover { border-color: rgba(108, 124, 255, 0.55); box-shadow: 0 14px 30px rgba(0, 0, 0, 0.28); }
+.fx-media-art { flex: 1 1 auto; min-height: 0; background: #0d1220; overflow: hidden; display: flex; align-items: center; justify-content: center; }
 .fx-media-art img, .fx-media-art video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .fx-media-audio { font-size: 40px; color: #a99eff; }
-.fx-media-cap { padding: 9px 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: #cfd8ef; }
+.fx-media-cap { flex: 0 0 42px; height: 42px; box-sizing: border-box; padding: 0 14px; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: #cfd8ef; }
+.fx-media-grid > .fx-empty { height: 244px; min-height: 244px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; margin: 0; border-radius: 18px; border: 1.5px dashed rgba(139, 122, 255, 0.28); background: rgba(108, 124, 255, 0.03); }
 .fx-media-cap span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fx-media-cap i { font-style: normal; color: #8b7aff; }
 
@@ -317,7 +318,7 @@ body.light .fx-gal-card-tools { opacity: 1; }
   .fx-bhero-nums b { font-size: 22px; }
 }
 @media (max-width: 1200px) {
-  .fx-cinema-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fx-cinema-grid, .fx-media-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fx-bcard.hero { grid-column: span 3; }
   .fx-bcard-new.tall { grid-row: span 1; }
 }
