@@ -853,10 +853,10 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
   const activeTabMeta = TABS.find(t => t.key === tab) || TABS[0]
 
   return (
-    <div className="phub-root">
+    <div className={'phub-root' + (aiOpen ? ' phub-ai-isopen' : '')}>
       {toastMsg && <div className="phub-toast">{toastMsg}</div>}
 
-      {/* 紧凑顶栏（单行，替代原大横幅） */}
+      {/* 紧凑顶栏（单行，不再放 AGENT 悬浮按钮） */}
       <div className="phub-topbar">
         <span className="phub-topbar-brand">◈ 项目总控台</span>
         <select className="phub-select phub-topbar-select" value={pid} onChange={e => setProject(e.target.value)} title="切换项目">
@@ -864,22 +864,36 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
         </select>
         <div className="phub-spacer" />
         <button className="phub-btn primary sm" onClick={() => setSendOpen(true)}>📤 发送到画布</button>
-        <button className="phub-btn sm" onClick={() => { setAiOpen(true); if (!aiSteps.length) pushStep({ kind: 'msg', role: 'ai', text: '你好，我是当前项目的专属 Agent。权限只在「' + project.name + '」项目系统内，可帮你写剧集、拆分镜、改提示词和发送画布；敏感操作会先请你确认。' }) }}>✦ 项目 AGENT</button>
         <button className="phub-btn sm" onClick={goScripts}>短剧工作室 →</button>
       </div>
 
-      {/* 紧凑一级菜单 */}
-      <div className="phub-tabs">
-        {TABS.map(t => (
-          <button key={t.key} title={t.sub} className={'phub-tab' + (tab === t.key ? ' active' : '')} onClick={() => switchTab(t.key)}>
-            <span>{t.icon}</span>{t.label}
-          </button>
-        ))}
-      </div>
+      <div className="phub-shell">
+        {/* 左侧竖向一级菜单 + 底部常驻项目 AGENT 入口 */}
+        <aside className="phub-sidenav">
+          <div className="phub-sidenav-list">
+            {TABS.map(t => (
+              <button key={t.key} title={t.sub} className={'phub-nav-item' + (tab === t.key ? ' active' : '')} onClick={() => switchTab(t.key)}>
+                <span className="phub-nav-ic">{t.icon}</span><span>{t.label}</span>
+              </button>
+            ))}
+          </div>
+          <div className="phub-sidenav-foot">
+            <button className={'phub-nav-item phub-agent-entry' + (aiOpen ? ' active' : '')} onClick={() => {
+              const next = !aiOpen
+              setAiOpen(next)
+              if (next && !aiSteps.length) pushStep({ kind: 'msg', role: 'ai', text: '你好，我是当前项目的专属 Agent。权限严格限定在「' + project.name + '」项目系统内，可帮你写剧集、拆分镜、改提示词和发送画布；敏感操作会先请你确认。' })
+            }}>
+              <span className="phub-nav-ic">✦</span><span>{aiOpen ? '收起 AGENT' : '项目 AGENT'}</span>
+            </button>
+            <div className="phub-agent-cap">🔒 仅限当前项目权限</div>
+          </div>
+        </aside>
 
+        {/* 右侧主内容区（AGENT 打开时自动让位，不被遮挡） */}
+        <div className="phub-main">
       {/* 1. 项目总览 */}
       {tab === 'overview' && (
-        <>
+        <div className="phub-tab-page">
           <div className="phub-stats">
             <div className="phub-stat" onClick={() => switchTab('episodes')}>
               <div className="phub-stat-v">{scripts.length}</div>
@@ -931,7 +945,7 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
               <button className="phub-btn sm" onClick={goScripts}>去短剧工作室编辑方案 →</button>
             </div>
           </div>
-          <div className="phub-card">
+          <div className="phub-card phub-grow-card">
             <div className="phub-card-t">剧集进度速览 <button className="phub-btn sm" onClick={() => switchTab('episodes')}>全部剧集 →</button></div>
             {scripts.length ? (
               <div className="phub-list">
@@ -952,37 +966,51 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
               </div>
             ) : <p className="phub-card-p">{loading ? '加载中…' : '暂无剧集'}</p>}
           </div>
-        </>
+        </div>
       )}
-
       {/* 2. 剧集与剧本 */}
       {tab === 'episodes' && (
-        <div className="phub-ep-layout">
-          <div className="phub-card">
+        <div className="phub-ep-layout phub-fill-h">
+          <div className="phub-card phub-flex-col">
             <div className="phub-card-t">剧集列表 <button className="phub-btn sm primary" onClick={() => setEpCreateOpen(true)}>＋ 新建剧集</button></div>
-            {scripts.map(s => (
-              <div key={s.id} className={'phub-ep-item' + (s.id === epId ? ' on' : '')} onClick={() => setEpId(s.id)}>
-                <div className="phub-ep-item-t">{s.title || '未命名剧集'}</div>
-                <div className="phub-ep-item-m"><span>{s.chars || 0} 字</span><span>分镜 {shots.filter(x => x.script_id === s.id).length}</span></div>
-              </div>
-            ))}
-            {!scripts.length && <p className="phub-card-p">还没有剧集，点右上角「新建剧集」创建第一集。</p>}
+            <div className="phub-ep-items">
+              {scripts.map(s => (
+                <div key={s.id} className={'phub-ep-item' + (s.id === epId ? ' on' : '')} onClick={() => setEpId(s.id)}>
+                  <div className="phub-ep-item-t">{s.title || '未命名剧集'}</div>
+                  <div className="phub-ep-item-m"><span>{s.chars || 0} 字</span><span>分镜 {shots.filter(x => x.script_id === s.id).length}</span></div>
+                </div>
+              ))}
+              {!scripts.length && (
+                <div className="phub-empty-fill">
+                  <div style={{ fontSize: 30, marginBottom: 8 }}>✎</div>
+                  <div style={{ fontWeight: 600, marginBottom: 4 }}>还没有剧集</div>
+                  <p className="phub-card-p">新建第一集剧本，开始你的项目创作</p>
+                  <button className="phub-btn primary sm" onClick={() => setEpCreateOpen(true)}>＋ 新建第一集</button>
+                </div>
+              )}
+            </div>
           </div>
-          <div className="phub-card">
+          <div className="phub-card phub-flex-col">
             {epFull ? (
               <>
-                <div className="phub-toolbar">
-                  <input className="phub-input" style={{ fontWeight: 700, fontSize: 14, minWidth: 240 }} value={epTitle} onChange={e => { setEpTitle(e.target.value); setEpDirty(true) }} />
+                <div className="phub-toolbar" style={{ marginBottom: 10, flexWrap: 'wrap' }}>
+                  <input className="phub-input" style={{ fontWeight: 700, fontSize: 14, flex: 1, minWidth: 140 }} value={epTitle} onChange={e => { setEpTitle(e.target.value); setEpDirty(true) }} />
                   <span className="phub-pill mut">{epBody.length} 字</span>
                   {epDirty && <span className="phub-pill warn">未保存</span>}
-                  <div className="phub-spacer" />
                   <button className="phub-btn primary sm" disabled={epSaving || !epDirty} onClick={saveEpisode}>{epSaving ? '保存中…' : '保存修改'}</button>
                   <button className="phub-btn danger sm" onClick={() => deleteEpisodeUI({ id: epId, title: epTitle })}>删除</button>
-                  <button className="phub-btn sm" onClick={goScripts}>去短剧工作室精修 →</button>
+                  <button className="phub-btn sm" onClick={goScripts}>去短剧工作室 →</button>
                 </div>
-                <textarea className="phub-textarea" style={{ minHeight: 460, fontSize: 14, lineHeight: 1.85 }} value={epBody} onChange={e => { setEpBody(e.target.value); setEpDirty(true) }} />
+                <textarea className="phub-textarea phub-ep-body-input" value={epBody} onChange={e => { setEpBody(e.target.value); setEpDirty(true) }} />
               </>
-            ) : <p className="phub-card-p">从左侧选择一集查看与编辑正文，修改保存后会自动写入历史版本。</p>}
+            ) : (
+              <div className="phub-empty-fill">
+                <div style={{ fontSize: 30, marginBottom: 8 }}>✎</div>
+                <div style={{ fontWeight: 600, marginBottom: 4 }}>选择左侧剧集查看与编辑</div>
+                <p className="phub-card-p">修改保存后会自动写入历史版本，随时可以恢复</p>
+                {!scripts.length && <button className="phub-btn primary" onClick={() => setEpCreateOpen(true)}>＋ 新建第一集剧集</button>}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -1132,7 +1160,7 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
 
       {/* 4. 素材总库 */}
       {tab === 'assets' && (
-        <div className="phub-card">
+        <div className="phub-card phub-fill-card">
           <div className="phub-toolbar">
             {[['all', '全部'], ['character', '角色'], ['scene', '场景'], ['prop', '道具'], ['other', '其他']].map(([k, l]) => (
               <button key={k} className={'phub-btn sm' + (assetKind === k ? ' primary' : '')} onClick={() => setAssetKind(k)}>{l}</button>
@@ -1164,13 +1192,24 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
                 )
               })}
             </div>
-          ) : <p className="phub-card-p">当前项目还没有匹配的素材。去短剧工作室或全局素材库生成/上传后，这里会自动汇总。</p>}
+          ) : (
+            <div className="phub-empty-fill">
+              <div style={{ fontSize: 34, marginBottom: 10 }}>▧</div>
+              <div style={{ fontSize: 14, fontWeight: 700, color: '#fff', marginBottom: 6 }}>{assets.length ? '没有符合筛选条件的素材' : '当前项目还没有素材'}</div>
+              <p className="phub-card-p" style={{ maxWidth: 420, textAlign: 'center' }}>去短剧工作室生成角色/场景/分镜画面，或去全局素材库上传图片视频，素材会自动汇总到这里。</p>
+              <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
+                <button className="phub-btn sm primary" onClick={() => switchTab('shots')}>去分镜镜头出图</button>
+                <button className="phub-btn sm" onClick={() => location.hash = '#/assets'}>去全局素材库上传</button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
+
       {/* 5. 画布与发送 */}
       {tab === 'canvas' && (
-        <>
+        <div className="phub-tab-page">
           <div className="phub-grid2">
             <div className="phub-card">
               <div className="phub-card-t">📤 发送到画布 <span className="phub-pill ok">项目系统专属</span></div>
@@ -1208,7 +1247,7 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
               </div>
             </div>
           </div>
-          <div className="phub-card">
+          <div className="phub-card phub-grow-card" style={{ marginBottom: 0 }}>
             <div className="phub-card-t">当前项目关联的画布（{canvases.length}） <button className="phub-btn sm" onClick={() => loadAll(true)}>刷新</button></div>
             {canvases.length ? (
               <div className="phub-list">
@@ -1229,19 +1268,27 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
                   )
                 })}
               </div>
-            ) : <p className="phub-card-p">还没有关联画布。点击上方「发送并打开」或「创建并打开」即可使用画布；画布页里的「我的画布」不会被动删除。</p>}
+            ) : (
+              <div className="phub-empty-fill">
+                <div style={{ fontSize: 32, marginBottom: 8 }}>❖</div>
+                <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 6, color: '#fff' }}>还没有关联画布</div>
+                <p className="phub-card-p">点上方「发送并打开」把项目同步到画布，或「创建并打开」一张自由草稿画布；画布页里的已有画布不会被动删除。</p>
+                <button className="phub-btn primary sm" disabled={sendingCv} onClick={() => doSendToCanvas('project', '', true)}>一键发送并打开项目画布</button>
+              </div>
+            )}
           </div>
-        </>
+        </div>
       )}
+
 
       {/* 6. 历史与交付 */}
       {tab === 'history' && (
-        <div className="phub-grid2">
-          <div className="phub-card">
+        <div className="phub-grid2 phub-fill-h" style={{ marginBottom: 0 }}>
+          <div className="phub-card phub-flex-col">
             <div className="phub-card-t">历史时间轴</div>
             <p className="phub-card-p">包含剧本每次保存的历史版本和创作方案版本。恢复剧本时当前正文也会先自动备份。</p>
             {historyRows.length ? (
-              <div className="phub-list" style={{ maxHeight: 460, overflowY: 'auto' }}>
+              <div className="phub-list" style={{ flex: 1, overflowY: 'auto' }}>
                 {historyRows.map(h => (
                   <div key={h.id} className="phub-row">
                     <div>
@@ -1252,7 +1299,7 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
                   </div>
                 ))}
               </div>
-            ) : <p className="phub-card-p">暂无剧本历史记录（修改并保存剧集后会自动产生历史）。</p>}
+            ) : <div className="phub-empty-fill"><div style={{ fontSize: 28, marginBottom: 8 }}>↺</div><div style={{ fontWeight: 600, marginBottom: 4 }}>暂无剧本历史记录</div><p className="phub-card-p">在「剧集与剧本」或短剧工作室里保存剧集修改后，历史版本会自动出现在这里。</p><button className="phub-btn sm" onClick={() => switchTab('episodes')}>去剧集页编辑保存</button></div>}
             {!!planVers.length && (
               <div style={{ marginTop: 14 }}>
                 <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8, color: '#fff' }}>方案版本记录</div>
@@ -1262,10 +1309,21 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
               </div>
             )}
           </div>
-          <div className="phub-card">
-            <div className="phub-card-t">交付中心与导出</div>
-            <p className="phub-card-p">沿用系统现成的专业交付中心，直接读取当前项目真实数据：交付体检、开工门禁（G1–G7）、时间线预览，以及 EDL / FCPXML / 剪辑草稿导出。</p>
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <div className="phub-card phub-flex-col">
+            <div className="phub-card-t">交付中心与导出 <span className="phub-pill ok">真实联动</span></div>
+            <p className="phub-card-p">直接读取当前项目数据做交付前体检与剪辑工程导出。</p>
+            <div className="phub-dc-stats">
+              <div className="phub-dc-stat"><b>{scripts.length}</b><span>剧集数</span></div>
+              <div className="phub-dc-stat"><b>{doneShots}/{shots.length}</b><span>已出画面镜头</span></div>
+              <div className="phub-dc-stat"><b>{assets.length}</b><span>素材数</span></div>
+              <div className="phub-dc-stat"><b>{canvases.length}</b><span>关联画布</span></div>
+            </div>
+            <div className="phub-dc-feats">
+              <div className="phub-dc-feat"><span className="phub-pill">体检</span><div><b>交付体检与开工门禁</b><div className="phub-dc-sub">G1–G7 门禁逐项检查，标出未完成的素材、镜头与配音缺口</div></div></div>
+              <div className="phub-dc-feat"><span className="phub-pill">时间线</span><div><b>时间线预览</b><div className="phub-dc-sub">按分段与镜头顺序查看成片时长与画面衔接</div></div></div>
+              <div className="phub-dc-feat"><span className="phub-pill">导出</span><div><b>剪辑工程导出</b><div className="phub-dc-sub">支持 EDL / FCPXML / 剪辑草稿，交给专业剪辑软件继续精剪</div></div></div>
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 'auto', paddingTop: 14 }}>
               <button className="phub-btn primary" onClick={() => setDcOpen(true)}>打开交付中心</button>
               <button className="phub-btn" onClick={() => switchTab('shots')}>去分镜镜头批量出图</button>
             </div>
@@ -1382,11 +1440,11 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
         </div>
       )}
 
-      {/* 项目专属 Agent 悬浮入口与面板 */}
-      {!aiOpen ? (
-        <button className="phub-ai-fab" onClick={() => { setAiOpen(true); if (!aiSteps.length) pushStep({ kind: 'msg', role: 'ai', text: '你好，我是当前项目的专属 Agent。权限严格限定在「' + project.name + '」的项目系统内，可以帮你写剧集、拆分镜、改提示词、整理素材和发送画布。涉及删除或扣费出图会先请你确认。' }) }}>✦ 项目 AGENT</button>
-      ) : (
-        <div className="phub-ai-panel">
+        </div>
+
+      {/* 右侧内嵌停靠 AGENT 面板（与主内容并排，绝不遮挡页面与底部状态栏） */}
+      {aiOpen && (
+        <aside className="phub-ai-dock">
           <div className="phub-ai-hd">
             <div className="phub-ai-hd-top">
               <div className="phub-ai-title"><span className="phub-ai-ava">✦</span> 项目专属 AGENT</div>
@@ -1471,8 +1529,9 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
               </div>
             </div>
           </div>
-        </div>
+        </aside>
       )}
+      </div>
 
       {dcOpen && <DeliveryCenter pid={pid} scriptId="" open={dcOpen} onClose={() => setDcOpen(false)} />}
     </div>

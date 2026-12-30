@@ -137,7 +137,7 @@ export default function HomePromptCard(P) {
                 }}>
                   <span className="ct-item-ic">{t.ic}</span>
                   <span>{t.label}</span>
-                  {t.studio ? <span className="ct-go-tag">{t.goTag || '工作室 ↗'}</span> : t.soon ? <span className="ct-soon">待接入</span> : (t.key === type && <span className="ct-tic">✓</span>)}
+                  {t.studio ? <span className="ct-go-tag">{t.goTag || '进入 ↗'}</span> : t.soon ? <span className="ct-soon">待接入</span> : (t.key === type && <span className="ct-tic">✓</span>)}
                 </div>
               ))}
             </div>

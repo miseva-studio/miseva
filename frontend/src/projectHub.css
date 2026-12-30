@@ -260,3 +260,77 @@ body.light .phub-pill.mut { color: #555d75; background: #eef0f6; }
 body.light .phub-studio textarea.phub-textarea { background: #f7f8fc !important; }
 body.light .phub-playbar { background: #f3f4f8; color: #3c435a; }
 body.light .phub-preview-panel .phub-playbar { background: #f3f4f8; }
+
+/* ---- 左侧竖向导航 + 右侧内嵌停靠 AGENT + 全页高度填满 ---- */
+.phub-root { display: flex; flex-direction: column; }
+.phub-shell { display: flex; align-items: stretch; gap: 12px; flex: 1; min-height: 0; }
+.phub-sidenav { width: 156px; flex-shrink: 0; background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.08); border-radius: 14px; padding: 10px 8px; display: flex; flex-direction: column; justify-content: space-between; align-self: flex-start; position: sticky; top: 12px; height: calc(100vh - 128px); min-height: 470px; box-sizing: border-box; }
+.phub-sidenav-list { display: flex; flex-direction: column; gap: 4px; }
+.phub-nav-item { width: 100%; text-align: left; border: none; background: transparent; color: rgba(232,234,242,.78); font-size: 13px; font-weight: 600; padding: 10px 11px; border-radius: 10px; cursor: pointer; display: flex; align-items: center; gap: 9px; transition: all .14s ease; box-sizing: border-box; }
+.phub-nav-item:hover { background: rgba(255,255,255,.07); color: #fff; }
+.phub-nav-item.active { background: linear-gradient(135deg, rgba(124,92,255,.95), rgba(79,124,255,.95)); color: #fff; box-shadow: 0 4px 12px rgba(108,92,255,.25); }
+.phub-nav-ic { width: 18px; text-align: center; font-size: 14px; flex-shrink: 0; }
+.phub-sidenav-foot { padding-top: 10px; border-top: 1px solid rgba(255,255,255,.09); }
+.phub-agent-entry { background: rgba(124,92,255,.12); border: 1px solid rgba(124,92,255,.3); color: #d6ccff; }
+.phub-agent-entry:hover { background: rgba(124,92,255,.22); color: #fff; }
+.phub-agent-entry.active { background: linear-gradient(135deg, #7c5cff, #4f7cff); color: #fff; }
+.phub-agent-cap { font-size: 10.5px; color: rgba(180,188,220,.55); margin-top: 7px; text-align: center; }
+
+.phub-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.phub-tab-page { flex: 1; display: flex; flex-direction: column; min-height: calc(100vh - 128px); }
+.phub-fill-h { flex: 1; min-height: calc(100vh - 128px) !important; }
+.phub-flex-col { display: flex; flex-direction: column; min-height: 0; margin-bottom: 0 !important; }
+.phub-ep-items { flex: 1; overflow-y: auto; min-height: 120px; }
+.phub-ep-body-input { flex: 1; min-height: 240px; font-size: 14px; line-height: 1.85; }
+.phub-fill-card { flex: 1; display: flex; flex-direction: column; min-height: calc(100vh - 128px); }
+.phub-grow-card { flex: 1; display: flex; flex-direction: column; margin-bottom: 0 !important; }
+.phub-grow-card .phub-list { flex: 1; overflow-y: auto; max-height: none; }
+.phub-empty-fill { flex: 1; min-height: 220px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px 16px; color: rgba(232,234,242,.75); border: 1px dashed rgba(255,255,255,.1); border-radius: 12px; margin-top: 6px; box-sizing: border-box; }
+
+/* 分镜工作台高度跟随新顶栏 */
+.phub-studio { height: calc(100vh - 128px); min-height: 480px; }
+.phub-ai-isopen .phub-studio-body { grid-template-columns: minmax(215px, 270px) minmax(0, 1fr); }
+.phub-ai-isopen .phub-ep-layout { grid-template-columns: 240px minmax(0, 1fr); }
+
+/* 右侧内嵌停靠 AGENT 列（不 fixed、不遮挡） */
+.phub-ai-dock { width: 360px; flex-shrink: 0; height: calc(100vh - 128px); min-height: 480px; align-self: flex-start; position: sticky; top: 12px; display: flex; flex-direction: column; border-radius: 16px; overflow: hidden;
+  background: linear-gradient(180deg, rgba(28,29,39,.98), rgba(19,20,28,.99)); border: 1px solid rgba(124,92,255,.28); box-shadow: 0 12px 34px rgba(0,0,0,.28); box-sizing: border-box; }
+.phub-ai-dock .phub-ai-lock { font-size: 10px; padding: 2px 6px; }
+
+.phub-dc-stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 14px; }
+.phub-dc-stat { background: rgba(0,0,0,.2); border: 1px solid rgba(255,255,255,.08); border-radius: 11px; padding: 12px; text-align: center; }
+.phub-dc-stat b { display: block; font-size: 21px; color: #fff; margin-bottom: 4px; }
+.phub-dc-stat span { font-size: 11.5px; color: rgba(232,234,242,.62); }
+.phub-dc-feats { display: flex; flex-direction: column; gap: 12px; }
+.phub-dc-feat { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; }
+.phub-dc-feat b { color: #eef0fa; font-weight: 600; }
+.phub-dc-sub { font-size: 11.5px; color: rgba(232,234,242,.58); margin-top: 3px; line-height: 1.5; }
+
+@media (max-width: 1100px) {
+  .phub-sidenav { width: 128px; }
+  .phub-ai-dock { width: 310px; }
+}
+@media (max-width: 900px) {
+  .phub-shell { flex-wrap: wrap; }
+  .phub-sidenav { width: 100%; position: static; height: auto; min-height: 0; }
+  .phub-sidenav-list { flex-direction: row; flex-wrap: wrap; }
+  .phub-sidenav-list .phub-nav-item { width: auto; }
+  .phub-sidenav-foot { display: flex; align-items: center; gap: 10px; }
+  .phub-sidenav-foot .phub-nav-item { width: auto; }
+  .phub-ai-dock { width: 100%; position: static; height: 560px; }
+}
+body.light .phub-sidenav { background: #fff; border-color: rgba(20,25,45,.1); }
+body.light .phub-nav-item { color: #3c435a; }
+body.light .phub-nav-item:hover { background: #f2f4fa; color: #171b2e; }
+body.light .phub-nav-item.active { color: #fff; background: linear-gradient(135deg, #7c5cff, #4f7cff); }
+body.light .phub-sidenav-foot { border-color: rgba(20,25,45,.08); }
+body.light .phub-agent-entry { background: #f3f0ff; color: #5b3fd6; border-color: rgba(124,92,255,.25); }
+body.light .phub-agent-entry.active { color: #fff; }
+body.light .phub-agent-cap { color: #7a8299; }
+body.light .phub-ai-dock { background: #fff; border-color: rgba(124,92,255,.25); box-shadow: 0 12px 34px rgba(30,35,60,.1); }
+body.light .phub-empty-fill { background: #fafbfe; border-color: rgba(20,25,45,.12); color: #3c435a; }
+body.light .phub-dc-stat { background: #f7f8fc; border-color: rgba(20,25,45,.08); }
+body.light .phub-dc-stat b { color: #171b2e; }
+body.light .phub-dc-stat span { color: #687089; }
+body.light .phub-dc-feat b { color: #1d2233; }
+body.light .phub-dc-sub { color: #687089; }
