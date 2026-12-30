@@ -622,7 +622,7 @@ function ModeHelpModal({ onClose }) {
   )
 }
 
-function NovelSystem(props) {
+export default function NovelSystem(props) {
   const [books, setBooks] = useState([])
   const [loaded, setLoaded] = useState(false)
   const [book, setBook] = useState(null) // 当前书籍详情
