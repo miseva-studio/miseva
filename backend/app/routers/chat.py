@@ -892,8 +892,6 @@ async def chat(req: Request):
                     raise HTTPException(400, "该会话不属于当前项目库，请重新发送消息")
                 # 普通发送遇到跨项目库/跨项目旧 cid：强制丢弃旧 cid 新建干净会话，绝不写入旧会话也不读旧历史
                 cid = None
-        if _cv0 is not None and not cid and regenerate:
-            raise HTTPException(400, "会话状态异常，请重新发送")
     if regenerate:
         if not cid:
             raise HTTPException(400, "缺少会话")
