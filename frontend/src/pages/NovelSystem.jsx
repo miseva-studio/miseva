@@ -609,34 +609,20 @@ function LinkProjectModal({ book, onClose, onDone }) {
 
 function ModeHelpModal({ onClose }) {
   return (
-    <Modal title="两种模式有什么区别？" sub="一本小说可以随时在两种模式间切换，正文和设定永远不会丢" onClose={onClose} wide
-      footer={<div className="nvs-btns-r"><button type="button" className="nvs-btn primary" onClick={onClose}>明白了</button></div>}>
-      <div className="nvs-help-grid">
-        <div className="nvs-help-card">
-          <div className="nvs-help-h">✒️ 纯小说模式</div>
-          <ul>
-            <li>只写小说、看小说，右侧 AGENT 陪你对话续写、润色、扩写。</li>
-            <li>新建或导入时自动在<b>项目库</b>建同名项目库和「小说」文件夹。</li>
-            <li>按你设置的「每 N 集一个 MD」自动合并存进项目库；改 N 立刻自动重新整理。</li>
-            <li><b>完全隔离</b>：短剧工作室、分镜、项目列表等外部功能看不到也引用不到这本小说的内容。</li>
-          </ul>
-        </div>
-        <div className="nvs-help-card drama">
-          <div className="nvs-help-h">🎬 剧本模式</div>
-          <ul>
-            <li>小说照常写，同时多出「改编剧本」工具栏与剧本对照编辑。</li>
-            <li>支持<b>一键生成剧本</b>（AI 改编）、<b>导入剧本文件</b>、<b>粘贴剧本</b>，全部自动按集号对齐。</li>
-            <li>自动在工作台建立承载项目并发布剧本，<b>短剧工作室、分镜、导演台都能直接使用</b>。</li>
-            <li>再切回纯小说模式时，已发布的剧本与分镜会完整备份收回并<b>立即对外隐藏</b>，下次切回自动恢复。</li>
-          </ul>
-        </div>
+    <Modal title="两种模式说明" sub="小说系统始终只展示小说本身，剧本在外部生成与查看" onClose={onClose} footer={<button type="button" className="nvs-btn primary" onClick={onClose}>知道了</button>}>
+      <div className="nvs-help-block">
+        <h4>✒️ 纯小说模式（默认）</h4>
+        <p>完全私密的小说创作状态。小说正文只归档到项目库同名专属库的「小说」文件夹，按你设定的「每几集一个 MD」自动合并打包；外部项目库引用列表、短剧功能都看不到也引用不到这本小说。</p>
+        <h4>🎬 剧本模式</h4>
+        <p>开放外部引用权限：小说名字与正文可被项目库等外部功能引用。小说系统界面里<strong>仍然看不到剧本</strong>；外部引用后如果还没有剧本，会自动弹出「一键将小说转换成剧本」，在后台一集一集把小说转换成剧本，并把剧本与分镜分别写入项目库的「剧本」「分镜」文件夹。</p>
+        <h4>🛡 防误删与删除范围</h4>
+        <p>全系统删除都需要输入完整名称。当小说已有剧本时，删除会提供「单方面删除」（只删当前对象）与「整个删除」（连带小说/剧本/分镜/素材一起清）的勾选，彻底防误删。</p>
       </div>
     </Modal>
   )
 }
 
-/* ================= 主页面 ================= */
-export default function NovelSystem(props) {
+function NovelSystem(props) {
   const [books, setBooks] = useState([])
   const [loaded, setLoaded] = useState(false)
   const [book, setBook] = useState(null) // 当前书籍详情
@@ -1076,9 +1062,14 @@ export default function NovelSystem(props) {
               <p>只想安安静静写小说？选它。小说医生陪你写大纲、编正文、润色对白，正文只归档进项目库专属库的「小说」文件夹，其他功能看不到也引用不到。</p>
             </div>
             <div className="nvs-w-mcard">
-              <div className="nvs-w-mtop">🎬 剧本模式 <span>小说改编 · 全站联动</span></div>
+              <div className="nvs-w-mtop">🎬 剧本模式 <span>开放引用 · 外部转剧本</span></div>
               <p>小说准备影视化时切过来。它只开放本小说的名字与正文供外部引用；在项目库里引用后若还没有剧本，可一键在后台把小说逐集转换成剧本。剧本在项目库「剧本」文件夹查看，小说系统里始终只看小说。</p>
             </div>
+          </div>
+          <div className="nvs-flow-strip">
+            <div className="nvs-fs-card"><span className="nvs-fs-n">1</span><div><b>与小说医生对话或直接写作</b><p>在右侧「小说医生」里聊想法让它直接生成一本小说并自动归档，也可以手动新建或导入小说。</p></div></div>
+            <div className="nvs-fs-card"><span className="nvs-fs-n">2</span><div><b>自动归档到专属项目库</b><p>自动创建同名项目库，含「小说 / 剧本 / 分镜 / 设定与大纲」文件夹，按你设定的集数合并 MD。</p></div></div>
+            <div className="nvs-fs-card"><span className="nvs-fs-n">3</span><div><b>剧本模式开放外部转剧本</b><p>切到剧本模式后外部才可引用；无剧本时项目库弹出提示，后台逐集自动转换成剧本。</p></div></div>
           </div>
           {!!books.length && (
             <div className="nvs-w-shelf">

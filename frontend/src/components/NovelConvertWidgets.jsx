@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { get, post } from '../api.js'
 import { toast } from '../ui.js'
+import '../novelConvert.css'
 
 function ModalBox({ title, sub, onClose, children, footer, wide }) {
   return (
