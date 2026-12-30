@@ -535,3 +535,6 @@ body.light .nvs-doctor {
   .nvs-c-bar { flex-wrap: wrap; }
   .nvs-top-r { flex-wrap: wrap; }
 }
+
+/* 仅在小说系统页面存在时锁定外层 main 不滚动、清除其 28px 底内边距，切到其他页面自动恢复不影响 */
+body:has(.nvs-page) main.main { overflow: hidden !important; padding-bottom: 0 !important; }
