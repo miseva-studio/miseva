@@ -917,6 +917,14 @@ export default function NovelSystem(props) {
         setMsgs(m => { const c = [...m]; const last = c[c.length - 1]; if (last && last.role === 'assistant' && !last.content) c[c.length - 1] = { ...last, content: '⚠ ' + (e.message || '请求失败') }; return c })
       }
     }
+    setMsgs(m => {
+      const c = [...m]
+      const last = c[c.length - 1]
+      if (last && last.role === 'assistant' && last._stream) {
+        const clean = Object.assign({}, last); delete clean._stream; c[c.length - 1] = clean
+      }
+      return c
+    })
     setSending(false)
     chatAbortRef.current = null
   }
