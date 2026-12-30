@@ -27,6 +27,7 @@ const Assets = lazy(() => import('./pages/Assets.jsx'))
 const Tasks = lazy(() => import('./pages/Tasks.jsx'))
 const Dispatch = lazy(() => import('./pages/Dispatch.jsx'))
 const ProjectSystem = lazy(() => import('./pages/ProjectSystem.jsx'))
+const ProjectHub = lazy(() => import('./pages/ProjectHub.jsx'))
 const ApiConfig = lazy(() => import('./pages/ApiConfig.jsx'))
 const Knowledge = lazy(() => import('./pages/Knowledge.jsx'))
 const Skills = lazy(() => import('./pages/Skills.jsx'))
@@ -515,6 +516,9 @@ export default function App() {
                 </a>
                 {projOpen && !projFly && mobileNav && (
                   <div className="snav-sub">
+                    <div className={'snav-sub-item' + (view === 'project' ? ' on' : '')} onClick={() => { setProjOpen(false); location.hash = '#/project' }} style={{ fontWeight: 600, color: view === 'project' ? 'var(--accent)' : undefined }}>
+                      <span className="snav-sub-dot" />🗂 项目总控台
+                    </div>
                     {projects.length ? projects.map(p => (
                       <div key={p.id} className={'snav-sub-item' + (p.pinned ? ' pinned' : '')} onClick={() => openProject(p.id)} title={p.name}>
                         <span className="snav-sub-dot" />{p.name}
@@ -573,6 +577,9 @@ export default function App() {
           onMouseEnter={() => { if (flyTimer.current) { clearTimeout(flyTimer.current); flyTimer.current = null } }}
           onMouseLeave={() => { setProjFly(null); setProjOpen(false); setShowNew(false) }}>
           <div className="snav-fly-t">项目</div>
+          <div className={'snav-sub-item' + (view === 'project' ? ' on' : '')} onClick={() => { setProjFly(null); setProjOpen(false); location.hash = '#/project' }} style={{ fontWeight: 600, color: view === 'project' ? 'var(--accent)' : undefined }}>
+            <span className="snav-sub-dot" />🗂 项目总控台
+          </div>
           {projects.length ? projects.map(p => (
             <div key={p.id} className={'snav-sub-item' + (p.pinned ? ' pinned' : '')} onClick={() => openProject(p.id)} title={p.name}>
               <span className="snav-sub-dot" />{p.name}
@@ -692,7 +699,7 @@ export default function App() {
                 {view === 'skillpack' && <Skills />}
                 {view === 'tasks' && <Tasks {...ctx} sys={sys} />}
                 {view === 'dispatch' && <Dispatch {...ctx} sys={sys} />}
-                {view === 'project' && <ProjectSystem {...ctx} />}
+                {view === 'project' && <ProjectHub {...ctx} />}
                 {view === 'settings' && <ApiConfig {...ctx} />}
               </>
             )}

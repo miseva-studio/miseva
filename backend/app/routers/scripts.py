@@ -577,7 +577,7 @@ async def resplit_scripts(pid: str, req: Request):
 async def update_shot(sid: str, req: Request):
     b = await req.json()
     old = db.one("SELECT * FROM shots WHERE id=?", (sid,)) or {}
-    allowed = ("title", "scene", "shot_size", "duration", "description", "dialogue", "camera", "prompt", "params", "slots", "prompt_cn", "prompt_locked")
+    allowed = ("title", "scene", "shot_size", "duration", "description", "dialogue", "camera", "prompt", "params", "slots", "prompt_cn", "prompt_locked", "idx")
     if "prompt" in b and str(b.get("prompt") or "") != str(old.get("prompt") or ""):
         save_shot_prompt_version(sid, old.get("prompt") or "", "edit")
     vals = []
@@ -585,6 +585,11 @@ async def update_shot(sid: str, req: Request):
     for k in allowed:
         if k in b:
             v = b[k]
+            if k == "idx":
+                try:
+                    v = int(v)
+                except Exception:
+                    continue
             if k in ("params", "slots") and isinstance(v, (dict, list)):
                 v = json.dumps(v, ensure_ascii=False)
             cols.append(k)
