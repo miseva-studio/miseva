@@ -87,7 +87,7 @@ export default function CanvasEditor(P) {
   const aiEndRef = useRef(null)
   const aiTaRef = useRef(null)
   useEffect(() => { if (aiEndRef.current) aiEndRef.current.scrollIntoView({ block: 'end' }) }, [aiMsgs])
-  /* ==================== 画布专属 AI Agent（权限仅限当前画布） ==================== */
+  /* ==================== 画布专属 AI Agent ==================== */
   const [aiStatus, setAiStatus] = useState('')
   const aiTranscriptRef = useRef([])
   const aiCancelRef = useRef(false)
@@ -486,9 +486,9 @@ export default function CanvasEditor(P) {
     }
     if (!aiCancelRef.current) {
       setAiMsgs(m => [...m, { role: 'assistant', content: finishedReply || '画布操作已完成。' }])
-      setAiStatus('画布就绪 · 权限仅限当前画布')
+      setAiStatus('画布就绪')
     } else {
-      setAiStatus('已停止 · 权限仅限当前画布')
+      setAiStatus('已停止')
     }
     setAiBusy(false)
   }
@@ -1616,12 +1616,11 @@ export default function CanvasEditor(P) {
                 <div className="cxe-ai-avatar">✦</div>
                 <div className="cxe-ai-head-txt">
                   <b>与 AI 对话 <em>画布 Agent</em></b>
-                  <span><i className="dot" /> {aiStatus || '画布专属 · 掌管当前画布生成与修改'}</span>
+                  <span><i className="dot" /> {aiStatus || '画布专属助手'}</span>
                 </div>
               </div>
               <div className="cxe-ai-head-r">
-                <span className="cxe-ai-scope" title="AI 仅可修改当前画布的节点、提示词、连线与生成任务，不能访问其他画布、项目或系统设置">🔒 仅限画布</span>
-                {aiMsgs.length > 0 && <button type="button" className="cxe-ai-clear" disabled={aiBusy} onClick={() => { aiCancelRef.current = true; setAiMsgs([]); aiTranscriptRef.current = []; setAiStatus('画布就绪 · 权限仅限当前画布') }} title="清空当前对话记录（不影响画布内容）">清空</button>}
+                {aiMsgs.length > 0 && <button type="button" className="cxe-ai-clear" disabled={aiBusy} onClick={() => { aiCancelRef.current = true; setAiMsgs([]); aiTranscriptRef.current = []; setAiStatus('画布就绪') }} title="清空当前对话记录（不影响画布内容）">清空</button>}
                 <button type="button" className="cxe-ai-x" onClick={() => setAiOpen(false)} title="关闭">×</button>
               </div>
             </div>
@@ -1630,7 +1629,7 @@ export default function CanvasEditor(P) {
                 <div className="cxe-ai-empty">
                   <div className="cxe-ai-hello">
                     <div className="cxe-ai-hello-t">✦ 直接吩咐我，帮你改画布</div>
-                    <p>我是画布内的专属 Agent：可以直接新建/修改/删除节点、写提示词、连线、整理布局，或帮你批量触发节点生成。我的权限只在当前画布内，修改可随时按 <b>Ctrl+Z</b> 撤销。</p>
+                    <p>可以直接新建/修改/删除节点、写提示词、连线、整理布局，或帮你批量触发节点生成。修改可随时按 <b>Ctrl+Z</b> 撤销。</p>
                   </div>
                   <div className="cxe-ai-sec-lbl">灵感技能卡 <small>点击填入输入框，可修改后再发送</small></div>
                   <div className="cxe-ai-skills">

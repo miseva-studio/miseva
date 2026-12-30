@@ -713,7 +713,7 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
       const rId = 'it_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5)
       if (!traceId) {
         traceId = rId
-        setAiSteps(prev => [...prev, { kind: 'trace', _id: traceId, title: '项目权限内执行', running: true, items: [{ name, status: 'run', detail: TOOL_LABELS[name] || name }] }])
+        setAiSteps(prev => [...prev, { kind: 'trace', _id: traceId, title: '执行详情', running: true, items: [{ name, status: 'run', detail: TOOL_LABELS[name] || name }] }])
       } else {
         setAiSteps(prev => prev.map(it => it._id === traceId ? { ...it, items: [...it.items, { name, status: 'run', detail: TOOL_LABELS[name] || name }] } : it))
       }
@@ -868,7 +868,7 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
         <button className={'phub-btn sm' + (aiOpen ? ' primary' : '')} onClick={() => {
           const next = !aiOpen
           setAiOpen(next)
-          if (next && !aiSteps.length) pushStep({ kind: 'msg', role: 'ai', text: '你好，我是当前项目的专属 Agent。权限严格限定在「' + project.name + '」项目系统内，可帮你写剧集、拆分镜、改提示词和发送画布；敏感操作会先请你确认。' })
+          if (next && !aiSteps.length) pushStep({ kind: 'msg', role: 'ai', text: '你好，我是项目专属 Agent。可以帮你写剧集、拆分镜、润色提示词、整理素材和发送画布。' })
         }}>✦ 项目 AGENT</button>
       </div>
 
@@ -1448,18 +1448,13 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
                 <button className="phub-ai-x" title="收起" onClick={() => setAiOpen(false)}>×</button>
               </div>
             </div>
-            <div className="phub-ai-locks">
-              <span className="phub-ai-lock on">🔒 仅限当前项目</span>
-              <span className="phub-ai-lock" title={project.name}>📁 {project.name.slice(0, 14)}</span>
-              <span className="phub-ai-lock">敏感操作需你确认</span>
-            </div>
           </div>
 
           <div className="phub-ai-body" ref={aiScrollRef}>
             {aiSteps.length <= 1 && (
               <div className="phub-ai-hero">
                 <div className="phub-ai-hero-t">掌管当前项目的档案与分镜</div>
-                <div className="phub-ai-hero-p">我可以查看、编写和修改当前项目内的剧集、分镜提示词与素材名称，也能发送画布。改不到其他项目，也不会去碰系统设置。</div>
+                <div className="phub-ai-hero-p">写剧集、拆分镜、润色画面提示词、整理素材、同步画布，一句话交给我。</div>
                 <div className="phub-ai-skills">
                   {AI_SKILLS.map((s, i) => (
                     <button key={i} className="phub-ai-skill" disabled={aiBusy} onClick={() => { setAiInput(s.prompt) }}>
@@ -1496,7 +1491,7 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
               }
               if (it.kind === 'confirm') return (
                 <div key={it._id} className="phub-ai-confirm" style={it.state !== 'pending' ? { opacity: .65, borderColor: 'rgba(255,255,255,.15)' } : {}}>
-                  <div className="phub-ai-confirm-t">{it.state === 'pending' ? '⚠ 敏感操作确认（待你批准才执行）' : it.state === 'confirmed' ? '✓ 已确认并执行' : '已取消'}</div>
+                  <div className="phub-ai-confirm-t">{it.state === 'pending' ? '⚠ 操作确认' : it.state === 'confirmed' ? '✓ 已确认并执行' : '已取消'}</div>
                   <ul className="phub-ai-confirm-list">
                     {it.calls.map((c, i) => <li key={i}>{describeConfirm(c)}</li>)}
                   </ul>
@@ -1515,7 +1510,7 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
 
           <div className="phub-ai-ft">
             <div className="phub-ai-box">
-              <textarea className="phub-ai-ta" placeholder="只指挥当前项目，例如：帮我写一集雨夜重逢的剧本并拆 5 个镜头…" value={aiInput}
+              <textarea className="phub-ai-ta" placeholder="例如：帮我写一集雨夜重逢的剧本并拆 5 个镜头…" value={aiInput}
                 onChange={e => setAiInput(e.target.value)}
                 onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendAi() } }} />
               <div className="phub-ai-ft-bar">
