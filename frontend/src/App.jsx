@@ -42,6 +42,7 @@ import './onlineStudioPro.css'
 import './creatorStudio.css'
 import './chatStudioPro.css'
 import './settingsPro.css'
+import NovelReaderHost from './components/NovelReaderHost.jsx'
 
 function useRoute() {
   const parse = () => {
@@ -776,6 +777,7 @@ export default function App() {
         <UpdateModal open={showUpdate} onClose={() => setShowUpdate(false)} upd={upd} setUpd={setUpd} settings={settings} reloadSettings={loadSettings} />
         <AcademicDialog open={acOpen} sys={sys} onClose={() => setAcOpen(false)} onDone={loadSys} />
         <TaskDrawer filter={taskDrawer} tasks={tasks} projects={projects} onClose={() => setTaskDrawer(null)} onRefresh={loadTasks} />
+        <NovelReaderHost />
         <NewProjectWizard open={wizardOpen} onClose={() => setWizardOpen(false)} onCreated={wizardCreated} />
         {delProj && (
           <div className="delproj-mask" onClick={() => setDelProj(null)}>

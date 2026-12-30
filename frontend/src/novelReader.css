@@ -1,0 +1,63 @@
+.nr-mask { position: fixed; inset: 0; z-index: 99990; background: rgba(4, 8, 20, .66); backdrop-filter: blur(5px); display: flex; align-items: center; justify-content: center; padding: 28px; }
+.nr-shell { width: min(960px, 96vw); height: min(860px, 92vh); border-radius: 18px; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 28px 80px rgba(0,0,0,.5); border: 1px solid rgba(148,163,255,.22); }
+.nr-shell.paper-paper { background: #f4ecdc; color: #3a2e22; }
+.nr-shell.paper-dark { background: #121a2b; color: #d9e2f5; }
+.nr-shell.paper-light { background: #ffffff; color: #22272e; }
+.nr-top { display: flex; align-items: center; justify-content: space-between; padding: 14px 22px; border-bottom: 1px solid rgba(130,130,160,.16); flex-shrink: 0; }
+.nr-top-l { display: flex; align-items: center; gap: 12px; }
+.nr-logo { font-size: 26px; }
+.nr-book-t { font-size: 17px; font-weight: 800; letter-spacing: .5px; }
+.nr-sub-t { font-size: 12px; opacity: .65; margin-top: 2px; }
+.nr-top-r { display: flex; align-items: center; gap: 8px; }
+.nr-status-pill { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: rgba(110, 95, 255, .14); color: #6c5ce7; font-weight: 700; }
+.paper-dark .nr-status-pill { color: #a99bff; }
+.nr-status-pill.muted { background: rgba(120,120,140,.14); color: inherit; opacity: .7; }
+.nr-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 10px 20px; border-bottom: 1px solid rgba(130,130,160,.14); background: rgba(120,110,255,.05); flex-shrink: 0; }
+.nr-tb-group { display: flex; align-items: center; gap: 8px; }
+.nr-right-tools { margin-left: auto; }
+.nr-lb { font-size: 12px; opacity: .75; }
+.nr-val { font-size: 12px; min-width: 42px; font-variant-numeric: tabular-nums; opacity: .85; }
+.nr-tbtn { border: 1px solid rgba(130,130,160,.25); background: transparent; color: inherit; padding: 6px 12px; border-radius: 8px; font-size: 13px; cursor: pointer; font-weight: 600; }
+.nr-tbtn:hover { background: rgba(110,95,255,.12); }
+.nr-tbtn.active { background: linear-gradient(135deg, #6d5dfc, #9a5cff); border-color: transparent; color: #fff; box-shadow: 0 4px 14px rgba(109,93,252,.28); }
+.nr-tbtn.xs { padding: 4px 9px; font-size: 12px; }
+.nr-btn { border: 1px solid rgba(130,130,160,.25); background: rgba(120,120,160,.07); color: inherit; padding: 5px 11px; border-radius: 8px; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.nr-btn:hover:not(:disabled) { background: rgba(110,95,255,.16); }
+.nr-btn:disabled { opacity: .35; cursor: not-allowed; }
+.nr-btn.danger-h:hover { background: rgba(239,68,68,.18); color: #ef4444; }
+.nr-btn-main { border: none; background: linear-gradient(135deg, #6d5dfc, #9a5cff); color: #fff; padding: 7px 14px; border-radius: 9px; font-size: 13px; font-weight: 700; cursor: pointer; min-width: 78px; }
+.nr-btn-main.active { background: linear-gradient(135deg, #e09f3e, #f0726a); }
+.nr-btn-main, .nr-btn, .nr-tbtn { font-weight: 600; }
+.nr-btn-main.active { font-weight: 700; }
+.nr-select { background: rgba(120,120,160,.1); color: inherit; border: 1px solid rgba(130,130,160,.25); border-radius: 7px; padding: 5px 8px; font-size: 12px; max-width: 170px; }
+.nr-select option { background: #1b2238; color: #e5e9f5; }
+.nr-papers { display: flex; gap: 6px; margin-right: 6px; }
+.nr-paper-dot { width: 20px; height: 20px; border-radius: 50%; border: 2px solid rgba(120,120,140,.35); cursor: pointer; padding: 0; }
+.nr-paper-dot.p-paper { background: #f4ecdc; }
+.nr-paper-dot.p-dark { background: #121a2b; }
+.nr-paper-dot.p-light { background: #ffffff; }
+.nr-paper-dot.on { border-color: #7c6cff; box-shadow: 0 0 0 2px rgba(124,108,255,.28); }
+.nr-book-wrap { flex: 1; min-height: 0; overflow-y: auto; padding: 28px 20px; scroll-behavior: auto; }
+.nr-page { max-width: 760px; margin: 0 auto; padding: 38px 48px 30px; border-radius: 12px; box-shadow: 0 6px 30px rgba(80,60,20,.08); background: rgba(255,255,255,.34); }
+.paper-dark .nr-page { background: rgba(255,255,255,.03); box-shadow: none; }
+.paper-light .nr-page { background: #fafbfc; }
+.nr-ch-title { text-align: center; font-size: 23px; font-weight: 800; margin: 4px 0 28px; letter-spacing: 1px; line-height: 1.5; }
+.nr-p { line-height: 2.1; text-indent: 2em; margin: 0 0 16px; transition: background .25s; padding: 3px 8px; border-radius: 6px; letter-spacing: .3px; }
+.nr-p.speaking { background: rgba(124, 108, 255, .17); box-shadow: -3px 0 0 #7c6cff; font-weight: 600; }
+.paper-paper .nr-p.speaking { background: rgba(124, 92, 40, .12); box-shadow: -3px 0 0 #b0792c; }
+.nr-loading, .nr-empty-ch { text-align: center; opacity: .6; padding: 30px 0; }
+.nr-page-foot { margin-top: 38px; padding-top: 18px; border-top: 1px dashed rgba(130,130,150,.25); display: flex; align-items: center; justify-content: space-between; font-size: 12px; opacity: .85; }
+.nr-end-tag { opacity: .6; }
+.nr-bottom-bar { display: flex; align-items: center; justify-content: space-between; padding: 10px 22px; border-top: 1px solid rgba(130,130,160,.15); font-size: 12px; opacity: .85; flex-shrink: 0; }
+.nr-ctrl-btns { display: flex; gap: 8px; align-items: center; }
+
+/* 全局后台悬浮控制条（切任何页面都显示） */
+.nr-mini-bar { position: fixed; right: 22px; bottom: 58px; z-index: 99985; display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 16px; background: rgba(20, 26, 44, .94); backdrop-filter: blur(14px); border: 1px solid rgba(124, 108, 255, .45); box-shadow: 0 14px 40px rgba(0,0,0,.45); color: #e8ecfa; }
+.nr-mini-bar .nr-btn { background: rgba(255,255,255,.08); color: #e8ecfa; border-color: rgba(255,255,255,.16); }
+.nr-mini-info { display: flex; align-items: center; gap: 10px; cursor: pointer; padding-right: 6px; border-right: 1px solid rgba(255,255,255,.12); }
+.nr-mini-ic { font-size: 22px; }
+.nr-mini-ic.pulse { animation: nrPulse 1.5s ease-in-out infinite; }
+@keyframes nrPulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.2); } }
+.nr-mini-t { font-size: 13px; font-weight: 700; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nr-mini-s { font-size: 11px; color: #a5b0d6; margin-top: 2px; }
+.nr-mini-btns { display: flex; gap: 6px; align-items: center; }

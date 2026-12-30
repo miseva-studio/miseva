@@ -3,6 +3,7 @@ import { get, post, patch, del } from '../api.js'
 import { toast, uiConfirm } from '../ui.js'
 import { cvFindBySource, cvCreate, cvNodes, cvEdges, cvSave, cvOpen, cvScriptNode, cvShotNode, cvMergeNodes } from '../canvasStore.js'
 import { refreshProjectCanvases } from '../projectCanvas.js'
+import { promptMergeToExistingNovel } from '../utils/novelMerge.js'
 
 /* 项目内视图：默认按创作流程排序（概览 → 剧本 → 创作方案 → 故事档案 → 镜头衔接 → 素材 → 导演台 → 项目分工 → 后期工作台 → 交付）；
    页签顺序可在页面「⇅ 排序」里调整（存本机） */
@@ -215,6 +216,7 @@ export default function useScriptsStudio({ pid, now, query, settings }) {
     if (!cur) {
       try {
         const created = await post(`/api/projects/${pid}/scripts`, body)
+        promptMergeToExistingNovel(rawTitle || body.title, { scriptIds: [created.id] }).catch(() => {})
         setList(prev => [...(prev || []), created])
         curRef.current = created
         setCur(created); setTitle(created.title || ''); setContent(created.content || '')
@@ -232,6 +234,7 @@ export default function useScriptsStudio({ pid, now, query, settings }) {
     if (cur.__draft) {
       // 草稿首次保存 → 这时才真正创建剧本
       const created = await post(`/api/projects/${pid}/scripts`, body)
+      promptMergeToExistingNovel(rawTitle || body.title, { scriptIds: [created.id] }).catch(() => {})
       setList(prev => (prev || []).map(x => x.id === cur.id ? created : x))
       curRef.current = created
       setCur(created); setTitle(created.title || ''); setContent(created.content || '')

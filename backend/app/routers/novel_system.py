@@ -129,9 +129,243 @@ def _ensure_schema():
         db.conn().executescript(NOVEL_SCHEMA)
     except Exception:
         pass
+    for sql_m in (
+        "ALTER TABLE novel_books ADD COLUMN link_spid TEXT DEFAULT ''",
+        "ALTER TABLE novel_books ADD COLUMN link_sids TEXT DEFAULT '[]'",
+        "ALTER TABLE projects ADD COLUMN shared_kb_id TEXT DEFAULT ''",
+    ):
+        try:
+            db.execute(sql_m)
+        except Exception:
+            pass
 
 
 _ensure_schema()
+
+
+# ---------------- 剧本关联引擎（只读关联源剧本，不污染剧本系统） ----------------
+def _is_script_linked(b):
+    sids = (b.get("link_sids") or "").strip()
+    return bool((b.get("link_spid") or "").strip() or (sids and sids != "[]"))
+
+
+def _norm_cmp_name(t):
+    s = (t or "").strip().strip('《》「」 ')
+    s = re.sub(r"^第\s*[0-9零一二三四五六七八九十百]+\s*[集章话回]\s*[:：\-—·]?\s*", "", s)
+    return s.strip()
+
+
+def _linked_script_rows(b):
+    spid = (b.get("link_spid") or "").strip()
+    raw_sids = b.get("link_sids") or "[]"
+    try:
+        sids = json.loads(raw_sids) if isinstance(raw_sids, str) else (raw_sids or [])
+    except Exception:
+        sids = []
+    rows = []
+    if spid:
+        rows = db.query("SELECT * FROM scripts WHERE project_id=? ORDER BY created_at, rowid", (spid,)) or []
+        if sids:
+            keep = set(sids)
+            rows = [r for r in rows if r["id"] in keep]
+    elif sids:
+        marks = ",".join("?" for _ in sids)
+        rows = db.query(f"SELECT * FROM scripts WHERE id IN ({marks})", list(sids)) or []
+        order = {sid: i for i, sid in enumerate(sids)}
+        rows.sort(key=lambda r: order.get(r["id"], 99999))
+    out, used = [], set()
+    for i, r in enumerate(rows, 1):
+        ep = _ep_of_title(r.get("title")) or i
+        if ep in used:
+            ep = i
+        used.add(ep)
+        out.append(dict(r, ep_num=ep))
+    out.sort(key=lambda x: x["ep_num"])
+    return out
+
+
+def _linked_script_info(b):
+    if not _is_script_linked(b):
+        return {"linked": False, "spid": "", "project_name": "", "script_count": 0, "shared_kb_id": ""}
+    lrows = _linked_script_rows(b)
+    spid = (b.get("link_spid") or "").strip() or (lrows[0].get("project_id") if lrows else "") or ""
+    pname = ""
+    if spid:
+        pr = db.one("SELECT name FROM projects WHERE id=?", (spid,))
+        pname = (pr or {}).get("name") or ""
+    if not pname and lrows:
+        pname = lrows[0].get("title") or "外部剧本"
+    return {
+        "linked": True, "spid": spid, "project_name": pname,
+        "script_count": len(lrows), "shared_kb_id": b.get("kb_id") or "",
+    }
+
+
+def _find_script_conflicts(title):
+    """查找与书名同名（规范化后相等）的外部剧本项目/剧本，排除小说自身的承载项目。"""
+    t_raw = (title or "").strip().strip("《》")
+    t_norm = _norm_cmp_name(title)
+    cands = {x for x in (t_raw, t_norm) if x}
+    own_dpids = {r["drama_pid"] for r in (db.query("SELECT drama_pid FROM novel_books WHERE COALESCE(drama_pid,'')<>''") or [])}
+    matched = {}
+    for p in (db.query("SELECT id, name FROM projects") or []):
+        if p["id"] in own_dpids:
+            continue
+        if (p.get("name") or "").strip() in cands or _norm_cmp_name(p.get("name")) in cands:
+            matched[p["id"]] = "project_name"
+    for sc in (db.query("SELECT project_id, title FROM scripts") or []):
+        pid = sc.get("project_id")
+        if not pid or pid in own_dpids or pid in matched:
+            continue
+        ttl = (sc.get("title") or "").strip()
+        if ttl in cands or _norm_cmp_name(ttl) in cands:
+            matched[pid] = "script_title"
+    out = []
+    for pid, kind in matched.items():
+        pr = db.one("SELECT name FROM projects WHERE id=?", (pid,))
+        if not pr:
+            continue
+        cnt = (db.one("SELECT COUNT(*) AS c FROM scripts WHERE project_id=?", (pid,)) or {}).get("c") or 0
+        linked_bs = db.query("SELECT id, title FROM novel_books WHERE link_spid=? AND COALESCE(trashed,0)=0", (pid,)) or []
+        out.append({"project_id": pid, "project_name": pr.get("name") or "未命名项目",
+                    "script_count": cnt, "match_kind": kind,
+                    "already_linked_titles": [x["title"] for x in linked_bs]})
+    return out
+
+
+def _parse_script_setting_md(txt):
+    """从源项目已有设定 MD 中解析 简介/文风/大纲/人物 小节。"""
+    res = {"synopsis": "", "style": "", "outline": "", "characters": ""}
+    if not txt:
+        return res
+    parts = re.split(r"\n(?=#{1,3}\s+[^\n]+)", txt)
+    for part in parts:
+        m = re.match(r"^#{1,3}\s*([^\n]+)\n([\s\S]*)$", part.strip())
+        if not m:
+            continue
+        head, body = m.group(1).strip(), m.group(2).strip()
+        body = re.sub(r"【/?剧本自动对齐[^】]*】", "", body).strip()
+        if not body:
+            continue
+        if ("简介" in head or "背景" in head or "世界观" in head) and not res["synopsis"]:
+            res["synopsis"] = body[:3000]
+        if ("文风" in head or "风格" in head) and not res["style"]:
+            res["style"] = body[:1500]
+        if ("大纲" in head or "分集梗概" in head) and not res["outline"]:
+            res["outline"] = body[:6000]
+        if ("人物" in head or "角色" in head) and not res["characters"]:
+            res["characters"] = body[:6000]
+    return res
+
+
+def _sync_linked_settings(bid):
+    """关联状态下以剧本内设定为主，直接覆盖刷新简介/文风/大纲/人物（内部特权调用）。"""
+    b = _get_book(bid)
+    lrows = _linked_script_rows(b)
+    spid = (b.get("link_spid") or "").strip() or (lrows[0].get("project_id") if lrows else "") or ""
+    src_set = {}
+    # 优先读取源项目设定文档（含剧本内世界观/人物设定）
+    src_kb = db.one("SELECT id FROM kb_bases WHERE project_id=?", (spid,)) if spid else None
+    if src_kb:
+        for kd in (db.query("SELECT name, content FROM kb_docs WHERE kb_id=? ORDER BY updated_at DESC LIMIT 12", (src_kb["id"],)) or []):
+            if (kd.get("name") or "").endswith(".md") and ("设定" in kd["name"] or "世界观" in kd["name"] or "大纲" in kd["name"]):
+                parsed = _parse_script_setting_md(kd.get("content") or "")
+                for k, v in parsed.items():
+                    if v and not src_set.get(k):
+                        src_set[k] = v
+    meta_items = [{"ep_num": x["ep_num"], "title": x.get("title") or "", "content": x.get("content") or ""} for x in lrows]
+    m = _extract_script_meta(meta_items)
+    # 文风描述依据剧本特征提炼
+    pnames = (db.one("SELECT name FROM projects WHERE id=?", (spid,)) or {}).get("name") if spid else ""
+    pnames = pnames or b.get("title") or "关联剧本"
+    all_txt = "\n".join(x.get("content") or "" for x in lrows[:10])
+    total_lines = max(1, len([l for l in all_txt.splitlines() if l.strip()]))
+    dialog_lines = len([l for l in all_txt.splitlines() if re.match(r"^[^\s：:]{1,8}(?:（[^）]*）)?[：:]", l.strip())])
+    ratio = int(round(dialog_lines * 100 / total_lines))
+    auto_style = f"以关联剧本《{pnames}》内剧本风格为准：影视化剧本叙事，场次调度与对白推进并重（抽样台词占比约 {ratio}%），短句快节奏，画面动作感强。"
+
+    synopsis = src_set.get("synopsis") or ("根据关联剧本内容自动提取的世界观与故事背景：\n" + m["bg"])
+    style = src_set.get("style") or auto_style
+    outline = src_set.get("outline") or ("关联剧本分集大纲：\n" + m["outlines"])
+    characters = src_set.get("characters") or ("关联剧本出场人物：\n" + m["chars"])
+    db.execute("UPDATE novel_books SET synopsis=?, style=?, outline=?, characters=?, updated_at=? WHERE id=?",
+               (synopsis[:20000], style[:6000], outline[:20000], characters[:20000], int(db.now()), bid))
+
+
+def _apply_external_link(bid, spid="", script_ids=None, fill_prose=False):
+    """为小说建立外部剧本关联：只读源剧本、共用项目库、设定以剧本为准，绝不污染源剧本数据。"""
+    b = _get_book(bid)
+    spid = (spid or "").strip()
+    sids = list(script_ids or [])
+    # 若之前关联的是其它源项目，清掉旧的 shared_kb_id 指针
+    old_spid = (b.get("link_spid") or "").strip()
+    if old_spid and old_spid != spid:
+        try:
+            db.execute("UPDATE projects SET shared_kb_id='' WHERE id=? AND shared_kb_id=?", (old_spid, b.get("kb_id") or "__none__"))
+        except Exception:
+            pass
+    db.execute("UPDATE novel_books SET link_spid=?, link_sids=?, updated_at=? WHERE id=?",
+               (spid, json.dumps(sids, ensure_ascii=False), int(db.now()), bid))
+    b = _get_book(bid)
+    kb_id, _, _ = _ensure_kb(b)
+    # 源项目指针指向小说专属项目库，实现共用项目库（纯元数据指针，不影响原剧本系统功能）
+    eff_spid = spid or ((_linked_script_rows(b)[0].get("project_id")) if _linked_script_rows(b) else "")
+    if eff_spid:
+        try:
+            db.execute("UPDATE projects SET shared_kb_id=? WHERE id=?", (kb_id, eff_spid))
+        except Exception:
+            pass
+    b = _get_book(bid)
+    lrows = _linked_script_rows(b)
+    if not lrows:
+        raise HTTPException(400, "要关联的剧本项目中没有可用的剧本内容")
+
+    t = int(db.now())
+    # 若关联的小说目录还没有足够集位，自动补齐目录（第N集占位）
+    existing_chs = db.query("SELECT * FROM novel_chapters WHERE book_id=? ORDER BY num", (bid,)) or []
+    max_ep = max(int(x["ep_num"]) for x in lrows)
+    if len(existing_chs) < max_ep:
+        for n in range(len(existing_chs) + 1, max_ep + 1):
+            db.execute("INSERT INTO novel_chapters(id,book_id,num,title,content,created_at,updated_at) VALUES(?,?,?,?,?,?,?)",
+                       (db.uid(), bid, n, f"第{n}集", "", t, t))
+    # 为内容初稿填充（只填空白正文，绝不覆盖已有小说文字）
+    filled = 0
+    if fill_prose:
+        ch_by_num = {c["num"]: c for c in (db.query("SELECT * FROM novel_chapters WHERE book_id=?", (bid,)) or [])}
+        for lr in lrows:
+            ep = int(lr["ep_num"])
+            ch = ch_by_num.get(ep)
+            if ch and not (ch.get("content") or "").strip():
+                prose_init = f"（由关联剧本《{lr.get('title') or ''}》整理初稿）\n\n" + (lr.get("content") or "")
+                db.execute("UPDATE novel_chapters SET content=?, updated_at=? WHERE id=?", (prose_init, t, ch["id"]))
+                filled += 1
+    _sync_linked_settings(bid)
+    sync_novel_mds(bid)
+    return _book_brief(_get_book(bid))
+
+
+def _unlink_external_script(bid):
+    b = _get_book(bid)
+    kb_id = b.get("kb_id") or ""
+    spid = (b.get("link_spid") or "").strip()
+    db.execute("UPDATE novel_books SET link_spid='', link_sids='[]', updated_at=? WHERE id=?", (int(db.now()), bid))
+    if kb_id:
+        for sql_q, args in (
+            ("DELETE FROM kb_doc_versions WHERE doc_id IN (SELECT id FROM kb_docs WHERE kb_id=? AND source IN ('script_link_mirror','script_link_shot'))", (kb_id,)),
+            ("DELETE FROM kb_docs WHERE kb_id=? AND source IN ('script_link_mirror','script_link_shot')", (kb_id,)),
+        ):
+            try:
+                db.execute(sql_q, args)
+            except Exception:
+                pass
+        sync_novel_mds(bid)
+    if spid and kb_id:
+        try:
+            db.execute("UPDATE projects SET shared_kb_id='' WHERE id=? AND shared_kb_id=?", (spid, kb_id))
+        except Exception:
+            pass
+    # 设定文本保留原样，由用户继续自行编辑（不再覆盖、不再锁死）
+    return _book_brief(_get_book(bid))
 
 
 # ---------------- 基础查询 ----------------
@@ -169,6 +403,7 @@ def _book_brief(b):
         "pinned": int(b.get("pinned") or 0), "trashed": int(b.get("trashed") or 0), "trash_at": int(b.get("trash_at") or 0),
         "chapter_count": cnt, "word_count": words, "script_count": int(sc.get("c") or 0),
         "created_at": b.get("created_at") or 0, "updated_at": b.get("updated_at") or 0,
+        "linked_script": _linked_script_info(b),
     }
 
 
@@ -288,53 +523,89 @@ def sync_novel_mds(book_id):
         db.execute("DELETE FROM kb_doc_versions WHERE doc_id=?", (d["id"],))
         db.execute("DELETE FROM kb_docs WHERE id=?", (d["id"],))
 
-    # 同步「剧本」文件夹 MD（仅当已生成过剧本时写入；小说系统界面内不显示剧本，剧本通过项目库与外部引用使用）
+    # 同步「剧本」「分镜」文件夹：若关联了外部剧本，只读镜像外部源剧本与分镜（不改动源数据）
     f_script = _ensure_folder(kb_id, "剧本")
     f_shot = _ensure_folder(kb_id, "分镜")
-    sc_rows = db.query("SELECT * FROM novel_scripts WHERE book_id=? AND LENGTH(TRIM(content))>0 ORDER BY ep_num", (book_id,)) or []
-    sc_targets = {}
-    for sr in sc_rows:
-        ep = int(sr.get("ep_num") or 0)
-        nm = f"第{ep:02d}集_剧本.md" if ep < 100 else f"第{ep}集_剧本.md"
-        sc_targets[nm] = (sr.get("content") or "").strip() + "\n"
-    sc_kept = set()
-    for nm, txt_c in sc_targets.items():
-        did, _ = _upsert_kb_doc(kb_id, f_script, nm, txt_c, "novel_script")
-        sc_kept.add(did)
-    for d in (db.query("SELECT id, source FROM kb_docs WHERE kb_id=? AND COALESCE(folder_id,'')=?", (kb_id, f_script)) or []):
-        if d["id"] not in sc_kept and (d.get("source") or "") in ("novel_script", "novel_script_md"):
-            db.execute("DELETE FROM kb_doc_versions WHERE doc_id=?", (d["id"],))
-            db.execute("DELETE FROM kb_docs WHERE id=?", (d["id"],))
+    if _is_script_linked(book):
+        lrows = _linked_script_rows(book)
+        sc_targets = {}
+        for sr in lrows:
+            ep = int(sr.get("ep_num") or 0)
+            nm = f"第{ep:02d}集_剧本.md" if ep < 100 else f"第{ep}集_剧本.md"
+            sc_targets[nm] = f"<!-- 关联外部剧本自动同步（只读镜像，源项目未改动） -->\n\n" + (sr.get("content") or "").strip() + "\n"
+        sc_kept = set()
+        for nm, txt_c in sc_targets.items():
+            did, _ = _upsert_kb_doc(kb_id, f_script, nm, txt_c, "novel_script", source="script_link_mirror")
+            sc_kept.add(did)
+        for d in (db.query("SELECT id, source FROM kb_docs WHERE kb_id=? AND COALESCE(folder_id,'')=?", (kb_id, f_script)) or []):
+            if d["id"] not in sc_kept and (d.get("source") or "") in ("script_link_mirror", "novel_script", "novel_script_md"):
+                db.execute("DELETE FROM kb_doc_versions WHERE doc_id=?", (d["id"],))
+                db.execute("DELETE FROM kb_docs WHERE id=?", (d["id"],))
 
-    # 同步「分镜」文件夹 MD（按剧本所属集汇总分镜表）
-    sh_targets = {}
-    dpid_m = (book.get("drama_pid") or "").strip()
-    if dpid_m and db.one("SELECT id FROM projects WHERE id=?", (dpid_m,)):
-        srows = db.query("SELECT * FROM scripts WHERE project_id=?", (dpid_m,)) or []
-        sid_ep = {}
-        for srow in srows:
-            ep_s = _ep_of_title(srow.get("title")) or 0
-            sid_ep[srow["id"]] = ep_s
-        sh_rows = db.query("SELECT * FROM shots WHERE project_id=? ORDER BY script_id, idx, created_at", (dpid_m,)) or []
+        sh_targets = {}
+        sids_set = [x["id"] for x in lrows]
         by_ep = {}
-        for sh in sh_rows:
-            ep_s = sid_ep.get(sh.get("script_id") or "") or _ep_of_title(sh.get("title")) or 1
-            by_ep.setdefault(ep_s, []).append(sh)
+        if sids_set:
+            marks = ",".join("?" for _ in sids_set)
+            ep_of_sid = {x["id"]: int(x["ep_num"]) for x in lrows}
+            for sh in (db.query(f"SELECT * FROM shots WHERE script_id IN ({marks}) ORDER BY script_id, idx, created_at", sids_set) or []):
+                by_ep.setdefault(ep_of_sid.get(sh.get("script_id"), 1), []).append(sh)
         for ep_s, lst in sorted(by_ep.items()):
-            lines = [f"# 《{book.get('title')}》第{ep_s}集 分镜脚本", ""]
+            lines = [f"# 《{book.get('title')}》第{ep_s}集 分镜脚本（关联同步）", ""]
             for j, sh in enumerate(lst, 1):
                 desc = (sh.get("title") or sh.get("prompt") or "").replace("\n", " ")
                 prm = (sh.get("prompt") or "").replace("\n", " ")
                 lines.append(f"{j}. {desc}" + (f" —— 画面提示词：{prm}" if prm and prm != desc else ""))
             sh_targets[f"第{ep_s:02d}集_分镜脚本.md"] = "\n".join(lines) + "\n"
-    sh_kept = set()
-    for nm, txt_c in sh_targets.items():
-        did, _ = _upsert_kb_doc(kb_id, f_shot, nm, txt_c, "novel_shot")
-        sh_kept.add(did)
-    for d in (db.query("SELECT id, source FROM kb_docs WHERE kb_id=? AND COALESCE(folder_id,'')=?", (kb_id, f_shot)) or []):
-        if d["id"] not in sh_kept and (d.get("source") or "") in ("novel_shot", "novel_shot_md"):
-            db.execute("DELETE FROM kb_doc_versions WHERE doc_id=?", (d["id"],))
-            db.execute("DELETE FROM kb_docs WHERE id=?", (d["id"],))
+        sh_kept = set()
+        for nm, txt_c in sh_targets.items():
+            did, _ = _upsert_kb_doc(kb_id, f_shot, nm, txt_c, "novel_shot", source="script_link_shot")
+            sh_kept.add(did)
+        for d in (db.query("SELECT id, source FROM kb_docs WHERE kb_id=? AND COALESCE(folder_id,'')=?", (kb_id, f_shot)) or []):
+            if d["id"] not in sh_kept and (d.get("source") or "") in ("script_link_shot", "novel_shot", "novel_shot_md"):
+                db.execute("DELETE FROM kb_doc_versions WHERE doc_id=?", (d["id"],))
+                db.execute("DELETE FROM kb_docs WHERE id=?", (d["id"],))
+    else:
+        sc_rows = db.query("SELECT * FROM novel_scripts WHERE book_id=? AND LENGTH(TRIM(content))>0 ORDER BY ep_num", (book_id,)) or []
+        sc_targets = {}
+        for sr in sc_rows:
+            ep = int(sr.get("ep_num") or 0)
+            nm = f"第{ep:02d}集_剧本.md" if ep < 100 else f"第{ep}集_剧本.md"
+            sc_targets[nm] = (sr.get("content") or "").strip() + "\n"
+        sc_kept = set()
+        for nm, txt_c in sc_targets.items():
+            did, _ = _upsert_kb_doc(kb_id, f_script, nm, txt_c, "novel_script")
+            sc_kept.add(did)
+        for d in (db.query("SELECT id, source FROM kb_docs WHERE kb_id=? AND COALESCE(folder_id,'')=?", (kb_id, f_script)) or []):
+            if d["id"] not in sc_kept and (d.get("source") or "") in ("novel_script", "novel_script_md", "script_link_mirror"):
+                db.execute("DELETE FROM kb_doc_versions WHERE doc_id=?", (d["id"],))
+                db.execute("DELETE FROM kb_docs WHERE id=?", (d["id"],))
+
+        sh_targets = {}
+        dpid_m = (book.get("drama_pid") or "").strip()
+        if dpid_m and db.one("SELECT id FROM projects WHERE id=?", (dpid_m,)):
+            srows = db.query("SELECT * FROM scripts WHERE project_id=?", (dpid_m,)) or []
+            sid_ep = {srow["id"]: (_ep_of_title(srow.get("title")) or 0) for srow in srows}
+            sh_rows = db.query("SELECT * FROM shots WHERE project_id=? ORDER BY script_id, idx, created_at", (dpid_m,)) or []
+            by_ep = {}
+            for sh in sh_rows:
+                ep_s = sid_ep.get(sh.get("script_id") or "") or _ep_of_title(sh.get("title")) or 1
+                by_ep.setdefault(ep_s, []).append(sh)
+            for ep_s, lst in sorted(by_ep.items()):
+                lines = [f"# 《{book.get('title')}》第{ep_s}集 分镜脚本", ""]
+                for j, sh in enumerate(lst, 1):
+                    desc = (sh.get("title") or sh.get("prompt") or "").replace("\n", " ")
+                    prm = (sh.get("prompt") or "").replace("\n", " ")
+                    lines.append(f"{j}. {desc}" + (f" —— 画面提示词：{prm}" if prm and prm != desc else ""))
+                sh_targets[f"第{ep_s:02d}集_分镜脚本.md"] = "\n".join(lines) + "\n"
+        sh_kept = set()
+        for nm, txt_c in sh_targets.items():
+            did, _ = _upsert_kb_doc(kb_id, f_shot, nm, txt_c, "novel_shot")
+            sh_kept.add(did)
+        for d in (db.query("SELECT id, source FROM kb_docs WHERE kb_id=? AND COALESCE(folder_id,'')=?", (kb_id, f_shot)) or []):
+            if d["id"] not in sh_kept and (d.get("source") or "") in ("novel_shot", "novel_shot_md", "script_link_shot"):
+                db.execute("DELETE FROM kb_doc_versions WHERE doc_id=?", (d["id"],))
+                db.execute("DELETE FROM kb_docs WHERE id=?", (d["id"],))
 
     t = int(db.now())
     db.execute("UPDATE kb_bases SET updated_at=? WHERE id=?", (t, kb_id))
@@ -721,6 +992,13 @@ async def create_book(req: Request):
         db.execute("INSERT INTO novel_chapters(id,book_id,num,title,content,created_at,updated_at) VALUES(?,?,?,?,?,?,?)",
                    (db.uid(), bid, 1, "第1集", "", t, t))
     _ensure_kb(_get_book(bid))
+    l_spid = (b.get("link_spid") or "").strip()
+    l_sids = b.get("link_sids") or []
+    if l_spid or l_sids:
+        _apply_external_link(bid, spid=l_spid, script_ids=l_sids if isinstance(l_sids, list) else [], fill_prose=bool(b.get("link_fill_prose")))
+        if mode == "drama":
+            _publish_drama(bid)
+        return _book_brief(_get_book(bid))
     sync_novel_mds(bid)
     if mode == "drama":
         _publish_drama(bid)
@@ -757,6 +1035,10 @@ async def update_book(bid: str, req: Request):
     fields = {}
     if "pinned" in body:
         db.execute("UPDATE novel_books SET pinned=? WHERE id=?", (1 if body.get("pinned") else 0, bid))
+    if _is_script_linked(b):
+        for lk in ("synopsis", "outline", "characters", "style"):
+            if lk in body and body[lk] is not None and str(body[lk]).strip() != str(b.get(lk) or "").strip():
+                raise HTTPException(403, f"已关联剧本：简介、大纲、人物、文风以剧本内设定为准不可修改，请先取消剧本关联后再自行编辑")
     for k in ("title", "author", "synopsis", "outline", "characters", "style"):
         if k in body and body[k] is not None:
             fields[k] = str(body[k]).strip()[:20000] if k not in ("title", "author") else str(body[k]).strip()[:60]
@@ -823,6 +1105,12 @@ def _purge_book_hard(bid: str):
     b = _get_book(bid)
     kb_id = b.get("kb_id") or ""
     dpid = b.get("drama_pid") or ""
+    # 清理源项目对共用项目库的指针（绝不删除源剧本项目本身）
+    if kb_id:
+        try:
+            db.execute("UPDATE projects SET shared_kb_id='' WHERE shared_kb_id=? AND id<>?", (kb_id, dpid or "__none__"))
+        except Exception:
+            pass
     # 1) 承载短剧项目级联删除（含剧本、分镜、生成素材行与磁盘文件、画布、任务、关联库文档）
     if dpid and db.one("SELECT id FROM projects WHERE id=?", (dpid,)):
         try:
@@ -1095,15 +1383,112 @@ async def parse_file(req: Request):
 
 
 # ---------------- 剧本模式外部引用与后台逐集转换 ----------------
+# ---------------- 同名检测 / 关联已有剧本 / 取消关联 ----------------
+@router.get("/api/novel/name-conflicts")
+def novel_name_conflicts(title: str = ""):
+    t = (title or "").strip()
+    if not t:
+        return {"matches": [], "novel_matches": []}
+    t_raw = t.strip("《》")
+    t_norm = _norm_cmp_name(t)
+    cands = {x for x in (t_raw, t_norm) if x}
+    novel_matches = []
+    for nb in (db.query("SELECT * FROM novel_books WHERE COALESCE(trashed,0)=0 ORDER BY updated_at DESC") or []):
+        if (nb.get("title") or "").strip() in cands or _norm_cmp_name(nb.get("title")) in cands:
+            cc, _w = _chapter_count(nb["id"])
+            novel_matches.append({"book_id": nb["id"], "title": nb["title"], "chapter_count": cc,
+                                  "mode": nb.get("mode") or "novel", "linked": _is_script_linked(nb)})
+    return {"matches": _find_script_conflicts(t), "novel_matches": novel_matches}
+
+
+@router.post("/api/novel/books/{bid}/link-external")
+async def link_external_to_book(bid: str, req: Request):
+    _get_book(bid, allow_trashed=False)
+    body = await req.json()
+    spid = (body.get("project_id") or "").strip()
+    sids = body.get("script_ids") or []
+    fill_prose = bool(body.get("fill_prose"))
+    if not spid and not sids:
+        raise HTTPException(400, "请指定要关联的剧本项目或剧本")
+    brief = _apply_external_link(bid, spid=spid, script_ids=sids if isinstance(sids, list) else [], fill_prose=fill_prose)
+    return {"ok": True, "merged": True, "book": brief}
+
+
+@router.post("/api/novel/books/{bid}/unlink-script")
+def unlink_script_from_book(bid: str):
+    _get_book(bid, allow_trashed=False)
+    return {"ok": True, "book": _unlink_external_script(bid)}
+
+
+@router.post("/api/novel/import-script-link")
+async def import_existing_script_link(req: Request):
+    """小说导入里的「导入已有剧本」：直接关联该剧本，不污染剧本系统、共用项目库；同名小说自动并入。"""
+    body = await req.json()
+    spid = (body.get("project_id") or "").strip()
+    target_bid = (body.get("book_id") or "").strip()
+    fill_prose = bool(body.get("fill_prose", True))
+    mode = "drama" if body.get("mode") == "drama" else "novel"
+    proj = db.one("SELECT * FROM projects WHERE id=?", (spid,)) if spid else None
+    if not proj:
+        raise HTTPException(404, "要导入的剧本项目不存在")
+    pr_name = (proj.get("name") or "未命名剧本").strip()[:60]
+    merged = False
+    book = None
+    if target_bid:
+        _get_book(target_bid, allow_trashed=False)
+        book = _get_book(target_bid)
+        merged = True
+    else:
+        # 自动查找同名已有小说并入
+        t_norm = _norm_cmp_name(pr_name)
+        for nb in (db.query("SELECT * FROM novel_books WHERE COALESCE(trashed,0)=0 ORDER BY updated_at DESC") or []):
+            if _norm_cmp_name(nb.get("title")) == t_norm:
+                book = nb
+                merged = True
+                break
+    if book:
+        bid = book["id"]
+        brief = _apply_external_link(bid, spid=spid, fill_prose=fill_prose)
+    else:
+        lrows = _linked_script_rows({"link_spid": spid, "link_sids": "[]"})
+        ch_init = []
+        for idx, lr in enumerate(lrows, 1):
+            ep = int(lr["ep_num"])
+            ct = (lr.get("title") or f"第{ep}集").strip()
+            if not re.match(r"^第\s*\d+", ct):
+                ct = f"第{ep}集 {ct}"
+            body_c = (f"（由关联剧本《{ct}》整理初稿）\n\n" + (lr.get("content") or "")) if fill_prose else ""
+            ch_init.append({"title": ct, "content": body_c})
+        db_c = mode
+        req_b = {"title": pr_name, "mode": mode, "chapters": ch_init, "link_spid": spid, "link_fill_prose": False}
+        brief = await create_book(FakeJsonRequest(req_b))
+        bid = brief["id"]
+        # 修正 mode（create_book 内 INSERT 固定 novel 再 switch）
+        if mode == "drama":
+            db.execute("UPDATE novel_books SET mode='drama' WHERE id=?", (bid,))
+        # 重新关联以更新修正后的 mode
+        brief = _apply_external_link(bid, spid=spid, fill_prose=False)
+    return {"ok": True, "merged": merged, "book": brief}
+
+
+class FakeJsonRequest:
+    """内部复用 async 接口函数的轻量 Request 包装。"""
+    def __init__(self, payload):
+        self._payload = payload
+    async def json(self):
+        return self._payload
+
+
 @router.get("/api/novel/referenceable")
 def list_referenceable_novels():
     """外部功能（项目库 / 剧本转换）只能引用处于【剧本模式】的小说；纯小说模式完全不出现。"""
     out = []
     for b in (db.query("SELECT * FROM novel_books WHERE mode='drama' AND COALESCE(trashed,0)=0 ORDER BY updated_at DESC") or []):
         cnt = (db.one("SELECT COUNT(*) AS c FROM novel_chapters WHERE book_id=? AND LENGTH(TRIM(content))>0", (b["id"],)) or {}).get("c") or 0
-        ext_sc = (db.one("SELECT COUNT(*) AS c FROM scripts WHERE project_id=? AND LENGTH(TRIM(content))>0", (b.get("drama_pid") or '__none__',)) or {}).get("c") or 0
+        ext_spid = (b.get("link_spid") or "").strip() or (b.get("drama_pid") or "")
+        ext_sc = (db.one("SELECT COUNT(*) AS c FROM scripts WHERE project_id=? AND LENGTH(TRIM(content))>0", (ext_spid or '__none__',)) or {}).get("c") or 0
         out.append({"id": b["id"], "title": b["title"], "chapter_count": b.get("chapter_count") or cnt, "written_count": cnt,
-                    "script_count": ext_sc, "drama_pid": b.get("drama_pid") or "", "kb_id": b.get("kb_id") or ""})
+                    "script_count": ext_sc, "drama_pid": ext_spid or "", "kb_id": b.get("kb_id") or "", "linked_script": _is_script_linked(b)})
     return out
 
 
@@ -1112,6 +1497,14 @@ def ensure_novel_reference(bid: str):
     b = _get_book(bid, allow_trashed=False)
     if (b.get("mode") or "novel") != "drama":
         raise HTTPException(403, f"《{b.get('title')}》当前处于纯小说模式，未开放外部引用权限，请先在小说系统切换为「剧本模式」")
+    if _is_script_linked(b):
+        # 已关联外部剧本：直接关联源项目剧本，不重复转换、不往外部复制剧本
+        sync_novel_mds(bid)
+        ls = _linked_script_info(b)
+        ext_cnt = ls["script_count"]
+        eff_dpid = ls["spid"] or (b.get("drama_pid") or "")
+        return {"ok": True, "book_id": bid, "title": b["title"], "drama_pid": eff_dpid, "kb_id": b.get("kb_id") or "",
+                "script_count": ext_cnt, "chapter_count": b.get("chapter_count") or 0, "linked_script": True, "linked_project_name": ls["project_name"]}
     _publish_drama(bid)
     b = _get_book(bid)
     ext_sc = (db.one("SELECT COUNT(*) AS c FROM scripts WHERE project_id=? AND LENGTH(TRIM(content))>0", (b.get("drama_pid") or '__none__',)) or {}).get("c") or 0
@@ -1298,7 +1691,7 @@ _DOCTOR_ACTION_RE = re.compile(r"<!--\s*NOVEL_ACTION\s*[:：]\s*([\s\S]*?)\s*-->
 
 _DOCTOR_SYS = """你是「小说医生」，是小说系统内置的专属小说创作与诊断 AI 搭档。
 【你的专属身份与风格】专业、敏锐、有文采、直接给干货，拒绝空泛套话；既能像资深编辑一样诊断剧情节奏/逻辑/爽点/人物弧光，也能亲自下场写小说正文、设计大纲、人物小传与世界观。
-【你的权限边界（严格遵守）】你只服务于「小说系统」内部的小说创作事务：小说构思、创建新书、编写章节、续写润色、人物设定、故事大纲、剧情诊断。你没有权限修改短剧剧本、分镜、画布或外部项目数据，也不向用户主动展开这些外部功能操作。
+【你的权限边界（严格遵守）】你只服务于「小说系统」内部的小说创作事务：小说构思、创建新书、编写章节、续写润色、人物设定、故事大纲、剧情诊断。你没有权限修改短剧剧本、分镜、画布或外部项目数据，也不向用户主动展开这些外部功能操作。在项目库里你也只被允许新增或修改该书「小说」文件夹内的正文文档，绝对不得创建、修改、删除「剧本」「分镜」「设定与大纲」或其它文件夹的内容；若某本小说已关联外部剧本（上下文会给出标记），其简介、大纲、人物、文风为锁定状态且以剧本内设定为准，你不得修改这些设定，只可协助创作小说正文。
 【对话生成小说/章节动作协议】当用户明确要求你创建一本新小说、或把写好的正文存为新小说/新章节时，在正常回复之后，额外输出动作块（正文里写动作块，界面会自动解析执行并在卡片中展示结果）：
 1) 创建新书（可带多集正文）：
 <!--NOVEL_ACTION:{"action":"create_book","title":"书名","synopsis":"作品简介","outline":"故事大纲","characters":"人物设定","chapters":[{"title":"第1集 章节名","content":"完整小说正文"}]}-->
@@ -1358,6 +1751,14 @@ def _doctor_exec_actions(actions, default_bid):
                 _ensure_kb(_get_book(bid))
                 sync_novel_mds(bid)
                 msg = f"已为你创建小说《{title}》（含 {len(chs[:60])} 集目录，其中 {written} 集已写入正文），并自动建立专属项目库与「小说 / 剧本 / 分镜 / 设定与大纲」文件夹完成归档。"
+                conflicts = _find_script_conflicts(title)
+                if conflicts:
+                    try:
+                        c0 = conflicts[0]
+                        _apply_external_link(bid, spid=c0["project_id"], fill_prose=False)
+                        msg += f" 检测到已有同名剧本项目《{c0['project_name']}》（{c0['script_count']} 集），已自动为你并入关联、共用项目库，原剧本未做任何改动。"
+                    except Exception:
+                        pass
                 evs.append({"action": "create_book", "ok": True, "book_id": bid, "title": title, "chapter_count": len(chs[:60]), "message": msg})
                 notes.append(msg)
             elif tp == "append_chapter":
@@ -1456,6 +1857,9 @@ async def doctor_chat(req: Request):
     sysp_parts.append("【当前书架小说清单】\n" + ("\n".join(shelf_lines) if shelf_lines else "（书架暂空，可引导用户创建或对话生成第一本小说）"))
     if b:
         sysp_parts.append(f"【当前指定对话小说】id={b['id']} 《{b['title']}》")
+        if _is_script_linked(b):
+            ls = _linked_script_info(b)
+            sysp_parts.append(f"【设定锁定标记】本书已关联外部剧本《{ls['project_name']}》，简介/大纲/人物/文风锁定以剧本为准，禁止修改或执行设定变更，仅可创作小说正文。")
         if (b.get("synopsis") or "").strip():
             sysp_parts.append("【作品简介】\n" + b["synopsis"][:1500])
         if (b.get("outline") or "").strip():

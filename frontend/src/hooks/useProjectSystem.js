@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { get, post, patch, del } from '../api.js'
+import { promptMergeToExistingNovel } from '../utils/novelMerge.js'
 import { uiConfirm } from '../ui.js'
 import { cvOpen, cvNodes, cvRootId } from '../canvasStore.js'
 import { sendProjectToCanvas, openProjectCanvas, refreshProjectCanvases } from '../projectCanvas.js'
@@ -125,6 +126,7 @@ export default function useProjectSystem({ pid, project, settings, now, query })
       // fix-F7: 解析不出文字的文档不建剧本
       if (!String(j.content || '').trim()) throw new Error('文件里没有文字内容')
       const s = await post('/api/projects/' + forPid + '/scripts', { title: j.title || f.name, content: j.content })
+      try { await promptMergeToExistingNovel(j.title || f.name, { projectId: forPid }) } catch (e) {}
       if (pidRef.current !== forPid) { setUploading(false); return }
       await loadScripts()
       setMode('script'); setViewId(s.id); setMenuOpen(false)
