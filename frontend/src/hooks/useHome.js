@@ -6,7 +6,7 @@ import { apiLlmProviders, isApiProvider } from '../providerUtil.js'
 import useWorkflowCount from './useWorkflowCount.js'
 
 /* 首页：创作输入 / 类型与配置 / 参考图与主体 @ / 技能 / 提交生成 / 作品流数据 */
-export default function useHome({ pid, settings, ensureProject, now }) {
+export default function useHome({ pid, settings, ensureProject, now, strictPid }) {
   const wfCount = useWorkflowCount()
   const [prompt, setPrompt] = useState('')
   const [assets, setAssets] = useState([])
@@ -184,7 +184,7 @@ export default function useHome({ pid, settings, ensureProject, now }) {
   const load = async () => {
     try {
       const list = await get('/api/assets' + (pid ? '?project_id=' + pid : ''))
-      if (!list.length && pid) setAssets(await get('/api/assets'))
+      if (!list.length && pid && !strictPid) setAssets(await get('/api/assets'))
       else setAssets(list)
     } catch (e) {}
   }

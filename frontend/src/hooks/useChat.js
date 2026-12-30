@@ -4,7 +4,7 @@ import { get, post, patch, del, streamChat } from '../api.js'
 /* AI 对话：会话列表（置顶/重命名/删除） / 当前会话消息 / 发送流式消息 / 重新生成 / 草稿与待发图片接力 */
 export default function useChat({ pid, settings, expertId, kbId }) {
   const [convs, setConvs] = useState([])
-  const [cid, setCidState] = useState(localStorage.getItem('aistudio_cid') || '')
+  const [cid, setCidState] = useState('')
   const [msgs, setMsgs] = useState([])
   const [input, setInput] = useState('')
   const [sending, setSending] = useState(false)
@@ -14,13 +14,35 @@ export default function useChat({ pid, settings, expertId, kbId }) {
   const [sugLoading, setSugLoading] = useState(false)
   const boxRef = useRef(null)
   const sendingRef = useRef(false)
-  const cidRef = useRef(localStorage.getItem('aistudio_cid') || '')
+  const cidRef = useRef('')
+  const listSeqRef = useRef(0)
+  const cidMapRef = useRef((() => {
+    try { return JSON.parse(localStorage.getItem('aistudio_cid_map') || '{}') || {} } catch (e) { return {} }
+  })())
+
+  const scopeKey = kbId ? ('kb:' + kbId) : ('proj:' + (pid || ''))
+  const scopeRef = useRef(scopeKey)
+  scopeRef.current = scopeKey
+
+  const persistCidMap = () => {
+    try { localStorage.setItem('aistudio_cid_map', JSON.stringify(cidMapRef.current)) } catch (e) {}
+  }
+  // 只把 cid 应用到指定 scope；仅当该 scope 仍是当前激活 scope 时才更新当前会话状态
+  const applyCidForScope = (id, sk, remember) => {
+    const val = id || ''
+    if (remember) {
+      if (val) cidMapRef.current[sk] = val
+      else delete cidMapRef.current[sk]
+      persistCidMap()
+    }
+    if (sk === scopeRef.current) {
+      cidRef.current = val
+      setCidState(val)
+    }
+  }
 
   const setCid = (id) => {
-    cidRef.current = id || ''
-    setCidState(id || '')
-    if (id) localStorage.setItem('aistudio_cid', id)
-    else localStorage.removeItem('aistudio_cid')
+    applyCidForScope(id, scopeRef.current, true)
   }
 
   const kbRef = useRef(kbId || '')
@@ -41,9 +63,11 @@ export default function useChat({ pid, settings, expertId, kbId }) {
   }
   const loadConvs = async () => {
     if (!pid) return
+    const callScope = scopeRef.current
     try {
       const lim = Math.min(200, Math.max(CONV_PAGE, convs.length || CONV_PAGE))
       const r = await fetchConvs(kbId || '', null, lim)
+      if (scopeRef.current !== callScope) return
       setConvs(r.items)
       convCursorRef.current = r.next_cursor || null
       setConvHasMore(!!r.has_more)
@@ -64,29 +88,34 @@ export default function useChat({ pid, settings, expertId, kbId }) {
     } catch (e) {}
     setConvLoadingMore(false)
   }
-  const firstLoadRef = useRef(true)
   useEffect(() => {
     let alive = true
+    const seq = ++listSeqRef.current
+    const sk = scopeKey
     const kb = kbId || ''
-    const kbChanged = firstLoadRef.current || kbRef.current !== kb
-    kbRef.current = kb
-    firstLoadRef.current = false
+    // 切换项目库/项目：立即同步切断旧会话与旧消息，杜绝异步加载窗口期携带旧 cid 发送
+    cidRef.current = ''
+    setCidState('')
+    setMsgs([])
+    setMsgHasMore(false)
+    setConvs([])
+    sendingRef.current = false
+    setSending(false)
     ;(async () => {
       if (!pid) return
       try {
         const r = await fetchConvs(kb, null, CONV_PAGE)
-        if (!alive) return
+        if (!alive || seq !== listSeqRef.current || scopeRef.current !== sk) return
         setConvs(r.items)
         convCursorRef.current = r.next_cursor || null
         setConvHasMore(!!r.has_more)
-        if (kbChanged) {
-          // 首次进入 / 切换项目库：对话栏切到该项目库的对话，并自动进入最近一条
-          const top = r.items[0]
-          if (top) setCid(top.id)
-          else { setCid(''); setMsgs([]); setMsgHasMore(false) }
-        } else if (cidRef.current && !r.items.some(c => c.id === cidRef.current)) {
-          setCid(''); setMsgs([]); setMsgHasMore(false)
-        }
+        // 优先回到该项目库上次激活的会话；没有则进入该库最近一条会话（均属当前项目库）
+        const remembered = cidMapRef.current[sk]
+        const chosen = (remembered && r.items.some(c => c.id === remembered)) ? remembered : (r.items[0] ? r.items[0].id : '')
+        cidRef.current = chosen
+        setCidState(chosen)
+        if (chosen) cidMapRef.current[sk] = chosen
+        persistCidMap()
       } catch (e) {}
     })()
     return () => { alive = false }
@@ -135,8 +164,12 @@ export default function useChat({ pid, settings, expertId, kbId }) {
   }
 
   const newConv = async () => {
+    const sk = scopeRef.current
     const c = await post(`/api/projects/${pid}/conversations`, { kb_id: kbId || '' })
-    await loadConvs(); setCid(c.id); setMsgs([]); setMsgHasMore(false); setErr(''); setInfo('')
+    if (scopeRef.current !== sk) return
+    await loadConvs()
+    applyCidForScope(c.id, sk, true)
+    setMsgs([]); setMsgHasMore(false); setErr(''); setInfo('')
   }
   const removeConv = async (c) => {
     await del('/api/conversations/' + c.id)
@@ -171,13 +204,14 @@ export default function useChat({ pid, settings, expertId, kbId }) {
   }
 
   /* 根据当前对话自动生成 3 条后续推荐（后端缓存到助手消息 meta） */
-  const fetchSuggest = async (convId) => {
+  const fetchSuggest = async (convId, skArg) => {
     if (!convId) return
+    const sk = skArg || scopeRef.current
     setSugLoading(true)
     try {
       const r = await post('/api/chat/suggest', { conversation_id: convId, ...agentOv() })
       const list = (r && Array.isArray(r.suggestions)) ? r.suggestions.filter(Boolean).slice(0, 3) : []
-      if (list.length) {
+      if (list.length && cidRef.current === convId && scopeRef.current === sk) {
         setMsgs(m => {
           let idx = -1
           for (let i = m.length - 1; i >= 0; i--) { if (m[i].role === 'assistant' && m[i].content) { idx = i; break } }
@@ -191,12 +225,14 @@ export default function useChat({ pid, settings, expertId, kbId }) {
     setSugLoading(false)
   }
 
-  const finishStream = (ev, d) => {
+  const finishStream = (ev, d, targetScope) => {
+    const ts = targetScope || scopeRef.current
+    const isCur = scopeRef.current === ts
     if (ev === 'start' && d.conversation_id) {
-      cidRef.current = d.conversation_id
-      setCidState(d.conversation_id)
-      try { localStorage.setItem('aistudio_cid', d.conversation_id) } catch (e) {}
+      // 会话 id 记录到发起时的作用域；只有用户仍停留在该作用域时才切换当前激活会话
+      applyCidForScope(d.conversation_id, ts, true)
     }
+    if (!isCur) return
     if (ev === 'delta') setMsgs(m => { const c = [...m]; const last = c[c.length - 1]; if (!last || last.role !== 'assistant') return m; c[c.length - 1] = { ...last, content: last.content + d.text }; return c })
     if (ev === 'reasoning') setMsgs(m => { const c = [...m]; const last = c[c.length - 1]; if (!last || last.role !== 'assistant') return m; c[c.length - 1] = { ...last, _reasoning: (last._reasoning || '') + (d.text || '') }; return c })
     if (ev === 'error') setErr(d.message)
@@ -206,26 +242,37 @@ export default function useChat({ pid, settings, expertId, kbId }) {
   const send = async (textArg, quoteArg, imagesArg) => {
     const fromArg = typeof textArg === 'string'
     const text = (fromArg ? textArg : input).trim()
-    if (!text || sending) return
+    if (!text || sendingRef.current) return
+    const sendScope = scopeRef.current
+    const sendPid = pid
+    const sendKb = kbId || ''
+    const sendExpert = expertId || ''
+    const sendCid = cidRef.current || undefined
+    const pickSnapshot = {}
+    if (sendExpert) pickSnapshot.expert_id = sendExpert
+    if (sendKb) pickSnapshot.kb_id = sendKb
     setErr(''); setInfo(''); if (!fromArg) setInput(''); setSending(true)
     const sendImgs = Array.isArray(imagesArg) ? imagesArg : imgs
     const quote = (quoteArg && quoteArg.content ? String(quoteArg.content) : '').trim()
     setImgs([])
-    setMsgs(m => [...m, { role: 'user', content: text, _tmp: true, meta: quote ? { quote } : undefined }, { role: 'assistant', content: '', _reasoning: '', _stream: true }])
+    setMsgs(m => [...m, { role: 'user', content: text, _tmp: true, meta: { quote: quote || undefined, kb_id: sendKb } }, { role: 'assistant', content: '', _reasoning: '', _stream: true }])
     sendingRef.current = true
     try {
-      await streamChat({ project_id: pid, conversation_id: cid || undefined, content: text, quote: quote || undefined, images: sendImgs.length ? sendImgs : undefined, ...agentOv(), ...pickOv() }, finishStream)
-    } catch (e) { setErr(e.message) }
+      await streamChat({ project_id: sendPid, conversation_id: sendCid, content: text, quote: quote || undefined, images: sendImgs.length ? sendImgs : undefined, ...agentOv(), ...pickSnapshot }, (ev, d) => finishStream(ev, d, sendScope))
+    } catch (e) { if (scopeRef.current === sendScope) setErr(e.message) }
+    if (scopeRef.current !== sendScope) { sendingRef.current = false; return }
     sendingRef.current = false
     setMsgs(m => m.map(x => x._stream ? { ...x, _stream: false } : x))
     setSending(false)
     loadConvs()
-    if (cidRef.current) fetchSuggest(cidRef.current)
+    if (cidRef.current) fetchSuggest(cidRef.current, sendScope)
   }
 
   /* 重新生成最后一条回复：保留到最后一个用户消息，清掉其后的助手回复再请求 */
   const regen = async (target) => {
-    if (sending || !cid) return
+    const regCid = cidRef.current
+    if (sendingRef.current || !regCid) return
+    const regScope = scopeRef.current
     const list = msgs
     // 指定某条助手消息重新生成：保留到它前面的用户消息，之后的回复全部重来
     let cut = list.length - 1
@@ -242,13 +289,14 @@ export default function useChat({ pid, settings, expertId, kbId }) {
     setMsgs([...list.slice(0, u + 1), { role: 'assistant', content: '', _reasoning: '', _stream: true }])
     sendingRef.current = true
     try {
-      await streamChat({ project_id: pid, conversation_id: cid, content: userMsg.content || '重新生成', regenerate: true, from_message_id: fromId || undefined, ...agentOv(), ...pickOv() }, finishStream)
-    } catch (e) { setErr(e.message) }
+      await streamChat({ project_id: pid, conversation_id: regCid, content: userMsg.content || '重新生成', regenerate: true, from_message_id: fromId || undefined, ...agentOv(), ...pickOv() }, (ev, d) => finishStream(ev, d, regScope))
+    } catch (e) { if (scopeRef.current === regScope) setErr(e.message) }
+    if (scopeRef.current !== regScope) return
     sendingRef.current = false
     setMsgs(m => m.map(x => x._stream ? { ...x, _stream: false } : x))
     setSending(false)
     loadConvs()
-    if (cidRef.current) fetchSuggest(cidRef.current)
+    if (cidRef.current) fetchSuggest(cidRef.current, regScope)
   }
 
   /* 删除单条消息（不影响整个会话）；本地临时消息先回源查 id */

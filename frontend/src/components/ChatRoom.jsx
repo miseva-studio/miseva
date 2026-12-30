@@ -1024,6 +1024,8 @@ export default function ChatRoom(P) {
           content={saveKb.content}
           title={saveKb.title}
           defaultKbId={P.chatPickers && P.chatPickers.kbId}
+          lockKb={true}
+          scopeProjectId={pid}
           onClose={() => setSaveKb(null)}
           onSaved={() => { if (P.chatPickers && P.chatPickers.refreshKbs) P.chatPickers.refreshKbs() }}
         />

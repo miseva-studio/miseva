@@ -3,7 +3,7 @@ import { get, post } from '../api.js'
 import { toast } from '../ui.js'
 
 /* 对话 → 项目库：把助手回复存入项目库（新建 / 追加 / 替换），支持选项目库、文件夹或已有文档 */
-export default function SaveKbModal({ content, title, defaultKbId, onClose, onSaved }) {
+export default function SaveKbModal({ content, title, defaultKbId, onClose, onSaved, lockKb, scopeProjectId }) {
   const [kbs, setKbs] = useState([])
   const [kbId, setKbId] = useState('')
   const [folders, setFolders] = useState([])
@@ -18,9 +18,13 @@ export default function SaveKbModal({ content, title, defaultKbId, onClose, onSa
     (async () => {
       try {
         const list = (await get('/api/kb')) || []
-        setKbs(list)
-        const prefer = list.find(k => k.id === defaultKbId) || list[0]
+        let shown = list
+        if (lockKb && defaultKbId) shown = list.filter(k => k.id === defaultKbId)
+        else if (scopeProjectId) shown = list.filter(k => k.project_id === scopeProjectId)
+        setKbs(shown)
+        const prefer = shown.find(k => k.id === defaultKbId) || shown[0]
         if (prefer) setKbId(prefer.id)
+        else setKbId('')
       } catch (e) { toast('项目库加载失败') }
     })()
   }, [])
@@ -83,8 +87,8 @@ export default function SaveKbModal({ content, title, defaultKbId, onClose, onSa
         <div className="skb-body">
           <div className="skb-fld">
             <label>目标项目库</label>
-            <select className="skb-sel" value={kbId} onChange={e => setKbId(e.target.value)}>
-              {!kbs.length && <option value="">还没有项目库，请先去「项目库」创建</option>}
+            <select className="skb-sel" value={kbId} disabled={!!(lockKb && defaultKbId)} onChange={e => setKbId(e.target.value)}>
+              {!kbs.length && <option value="">{lockKb || scopeProjectId ? '当前项目下暂无可用项目库' : '还没有项目库，请先去「项目库」创建'}</option>}
               {kbs.map(k => <option key={k.id} value={k.id}>{k.name}（{k.docs || 0} 个文档）</option>)}
             </select>
           </div>

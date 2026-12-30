@@ -14,6 +14,7 @@ export default function Chat(P) {
   const [expertId, setExpertId] = useState(() => readLs('aistudio_chat_expert'))
   const [kbs, setKbs] = useState([])
   const [kbId, setKbId] = useState(() => readLs('aistudio_chat_kb'))
+  const [projects, setProjects] = useState([])
 
   const loadExperts = async () => {
     try {
@@ -43,7 +44,7 @@ export default function Chat(P) {
       })
     } catch (e) {}
   }
-  useEffect(() => { loadExperts(); loadKbs() }, [pid])
+  useEffect(() => { loadExperts(); loadKbs(); get('/api/projects').then(r => setProjects(Array.isArray(r) ? r : [])).catch(() => {}) }, [pid])
 
   const pickExpert = (id) => { setExpertId(id || ''); writeLs('aistudio_chat_expert', id || '') }
   const pickKb = (id) => {
@@ -54,11 +55,15 @@ export default function Chat(P) {
     setKbId(v); writeLs('aistudio_chat_kb', v)
   }
 
-  const chat = useChat({ pid, settings, expertId, kbId })
-  const home = useHome({ pid, settings, ensureProject, now })
+  // 有效项目：选中项目库且该库有真实存在的所属项目时，所有素材/生成/剧本操作都归属该项目，否则归属当前项目
+  const curKb = kbs.find(k => k.id === kbId) || null
+  const effectivePid = (curKb && curKb.project_id && (!projects.length || projects.some(p => p.id === curKb.project_id))) ? curKb.project_id : pid
+  const chatEnsureProject = async () => effectivePid || await ensureProject()
+  const chat = useChat({ pid: effectivePid, settings, expertId, kbId })
+  const home = useHome({ pid: effectivePid, settings, ensureProject: chatEnsureProject, now, strictPid: true })
   if (!pid) return <div className="page"><div className="empty-tip">先在左侧新建或选择一个项目</div></div>
   return (
-    <ChatRoom {...chat} pid={pid} home={home} chatPickers={{
+    <ChatRoom {...chat} pid={effectivePid} home={home} chatPickers={{
       experts, expertId, kbs, kbId, curPid: pid, pickExpert, pickKb, refreshExperts: loadExperts, refreshKbs: loadKbs,
     }} />
   )

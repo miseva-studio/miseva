@@ -20,10 +20,12 @@ def _enc_conv_cursor(c):
 def list_convs(pid: str, kb_id: str | None = None, limit: int | None = None, cursor: str | None = None):
     kb = (kb_id or "").strip()
     # 短剧工作室「剧本医生」会话（origin='studio'）不进入 AI 对话列表
+    # 隔离规则：挂项目库时严格按 kb_id 过滤；未挂项目库时额外按 project_id 过滤，绝不跨项目混排
     kb_where = " AND COALESCE(c.origin,'')<>'studio'" if not kb else ""
-    base = "SELECT c.*, COALESCE(c.last_at, c.created_at*1000) AS last_active FROM conversations c WHERE COALESCE(c.kb_id,'')=?" + kb_where
+    pid_where = "" if kb else " AND c.project_id=?"
+    base = "SELECT c.*, COALESCE(c.last_at, c.created_at*1000) AS last_active FROM conversations c WHERE COALESCE(c.kb_id,'')=?" + pid_where + kb_where
     order = " ORDER BY COALESCE(pinned,0) DESC, last_active DESC, id DESC"
-    args = [kb]
+    args = [kb] + ([] if kb else [(pid or "")])
     if limit is None:
         # 兼容旧调用：不分页返回全部
         return db.query(base + order, tuple(args)) or []
@@ -31,8 +33,8 @@ def list_convs(pid: str, kb_id: str | None = None, limit: int | None = None, cur
         lim = max(1, min(int(limit or 30), 200))
     except Exception:
         lim = 30
-    total_sql = "SELECT COUNT(*) AS c FROM conversations WHERE COALESCE(kb_id,'')=?" + (" AND COALESCE(origin,'')<>'studio'" if not kb else "")
-    total = (db.one(total_sql, (kb,)) or {}).get("c") or 0
+    total_sql = "SELECT COUNT(*) AS c FROM conversations WHERE COALESCE(kb_id,'')=?" + ("" if kb else " AND project_id=?") + (" AND COALESCE(origin,'')<>'studio'" if not kb else "")
+    total = (db.one(total_sql, tuple([kb] + ([] if kb else [(pid or "")]))) or {}).get("c") or 0
     cur_where = ""
     cur_args = []
     if cursor:
@@ -821,6 +823,41 @@ def _build_system(expert_id, kb_id, query, note="", project_brief="", studio_bri
     return "\n\n".join(parts)
 
 
+def _resolve_chat_scope(pid, kb_id):
+    """非工作室对话的有效边界：返回 (scope_pid, kb_exists)。项目库绑定的有效项目优先于顶部当前项目。"""
+    kb_id = (kb_id or "").strip()
+    pid = (pid or "").strip()
+    if kb_id:
+        kb = db.one("SELECT id, project_id FROM kb_bases WHERE id=?", (kb_id,))
+        if not kb:
+            return pid, False
+        kpid = (kb.get("project_id") or "").strip()
+        if kpid and db.one("SELECT id FROM projects WHERE id=?", (kpid,)):
+            return kpid, True
+        # 孤儿项目库（原所属项目已删除）：不借用其他项目的数据，仅保留库本身边界
+        return pid, True
+    return pid, True
+
+
+def _filter_history_for_kb(rows, kb_id):
+    """按 user 轮次过滤：只保留属于当前 kb_id 的对话轮次（meta.kb_id 显式不符即整轮剔除），彻底防跨库残留。"""
+    kb_id = kb_id or ""
+    out, keep = [], False
+    for r in rows or []:
+        role = r.get("role")
+        if role == "user":
+            mm = db.jload(r.get("meta"), {})
+            if not isinstance(mm, dict):
+                mm = {}
+            keep = ((mm.get("kb_id") or "") == kb_id) if ("kb_id" in mm) else (kb_id == "")
+            if keep:
+                out.append(r)
+        elif role == "assistant" and keep:
+            out.append(r)
+    return out
+
+
+
 @router.post("/api/chat")
 async def chat(req: Request):
     b = await req.json()
@@ -839,6 +876,24 @@ async def chat(req: Request):
     script_id = _raw_sid
     if studio and script_id and (not pid or not db.one("SELECT id FROM scripts WHERE id=? AND project_id=?", (script_id, pid))):
         script_id = ""
+    if not studio:
+        scope_pid, kb_exists = _resolve_chat_scope(pid, kb_id)
+        if kb_id and not kb_exists:
+            raise HTTPException(404, "所选项目库不存在或已被删除，请重新选择项目库")
+        if cid:
+            _cv0 = db.one("SELECT id, project_id, COALESCE(kb_id,'') AS kb_id, COALESCE(origin,'') AS origin FROM conversations WHERE id=?", (cid,))
+            _cid_ok = bool(
+                _cv0 and _cv0.get("origin") != "studio"
+                and (_cv0.get("kb_id") or "") == (kb_id or "")
+                and ((kb_id or "") != "" or (_cv0.get("project_id") or "") == (pid or ""))
+            )
+            if not _cid_ok:
+                if regenerate:
+                    raise HTTPException(400, "该会话不属于当前项目库，请重新发送消息")
+                # 普通发送遇到跨项目库/跨项目旧 cid：强制丢弃旧 cid 新建干净会话，绝不写入旧会话也不读旧历史
+                cid = None
+        if _cv0 is not None and not cid and regenerate:
+            raise HTTPException(400, "会话状态异常，请重新发送")
     if regenerate:
         if not cid:
             raise HTTPException(400, "缺少会话")
@@ -860,20 +915,6 @@ async def chat(req: Request):
             raise HTTPException(400, "没有可重新生成的消息")
         content = (rows[idx].get("content") or "").strip()
         _cur_mid = rows[idx].get("id")
-        if _cur_mid and (kb_id or expert_id):
-            _old = db.one("SELECT meta FROM messages WHERE id=?", (_cur_mid,)) or {}
-            _om = db.jload(_old.get("meta"), {}) or {}
-            if not isinstance(_om, dict):
-                _om = {}
-            _ch = False
-            if kb_id and _om.get("kb_id") != kb_id:
-                _om["kb_id"] = kb_id
-                _ch = True
-            if expert_id and _om.get("expert_id") != expert_id:
-                _om["expert_id"] = expert_id
-                _ch = True
-            if _ch:
-                db.execute("UPDATE messages SET meta=? WHERE id=?", (json.dumps(_om, ensure_ascii=False), _cur_mid))
         db.execute("DELETE FROM messages WHERE conversation_id=? AND rowid > ?", (cid, rows[idx]["rid"]))
     else:
         content = (b.get("content") or "").strip()
@@ -882,6 +923,8 @@ async def chat(req: Request):
     _tid_chat = _llm_task(pid, "chat", "AI 对话：" + content[:30], {"prompt": content[:80]})
     _now_ms = int(time.time() * 1000)
     _kb_eff = "" if studio else kb_id
+    if not studio and scope_pid:
+        pid = scope_pid
     if not cid:
         cid = db.uid()
         title = (("剧本医生 · " + (_raw_title or "未命名"))[:80] if studio else content[:20])
@@ -890,10 +933,6 @@ async def chat(req: Request):
             (cid, pid, title, db.now(), _kb_eff, _now_ms, "studio" if studio else "", script_id if studio else ""),
         )
     else:
-        if _kb_eff and not studio:
-            _cv = db.one("SELECT kb_id FROM conversations WHERE id=?", (cid,)) or {}
-            if not (_cv.get("kb_id") or "").strip():
-                db.execute("UPDATE conversations SET kb_id=? WHERE id=?", (_kb_eff, cid))
         if studio:
             try:
                 db.execute(
@@ -910,8 +949,8 @@ async def chat(req: Request):
             _um["quote"] = _q[:4000]
         if expert_id and not studio:
             _um["expert_id"] = expert_id
-        if kb_id and not studio:
-            _um["kb_id"] = kb_id
+        if not studio:
+            _um["kb_id"] = kb_id or ""
         if studio:
             _um["studio"] = 1
             if script_id:
@@ -929,6 +968,8 @@ async def chat(req: Request):
         except Exception:
             pass
     raw_hist = db.query("SELECT role, content, meta FROM messages WHERE conversation_id=? AND role IN ('user','assistant') ORDER BY created_at, rowid", (cid,))
+    if not studio:
+        raw_hist = _filter_history_for_kb(raw_hist, kb_id)
     raw_hist, _kb_switched = _slice_history_by_kb(raw_hist, kb_id)
     kb_note = _kb_switch_note(_kb_switched, kb_id)
     history, _hacc = [], 0
@@ -974,7 +1015,8 @@ async def chat(req: Request):
                 _sr = db.one("SELECT title, content, project_id FROM scripts WHERE id=?", (script_id,)) or {}
                 if _sr:
                     _chat_script = _sr
-            _cc = _cpc("chat", rules=_rl_get(), script=_chat_script, extra={"pid": pid or "", "text": content[:1500]})
+            _cc_pid = (pid or "") if (studio or not kb_id) else ""
+            _cc = _cpc("chat", rules=_rl_get(), script=_chat_script, extra={"pid": _cc_pid, "text": content[:1500]})
             if _cc.get("text"):
                 base_sys = base_sys + _cc["text"]
         except Exception:
