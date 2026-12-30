@@ -671,7 +671,7 @@ export default function NovelSystem(props) {
   const chatAbortRef = useRef(null)
   const chatBoxRef = useRef(null)
 
-  const notify = (m) => { setToastMsg(m); setTimeout(() => setToastMsg(''), 3200); try { toast(m) } catch (e) {} }
+  const notify = (m) => { setToastMsg(m); setTimeout(() => setToastMsg(''), 3000) }
 
   const loadBooks = useCallback(async (keepTrash = true) => {
     const d = await get('/api/novel/books?include_trash=1')
@@ -1033,7 +1033,7 @@ export default function NovelSystem(props) {
                 <span className="nvs-ms-ic">✒️</span><div><b>纯小说模式</b><small>只归档项目库</small></div>
               </button>
               <button type="button" className={'nvs-ms-btn' + (book.mode === 'drama' ? ' active' : '')} onClick={() => switchMode('drama')}>
-                <span className="nvs-ms-ic">🎬</span><div><b>短剧模式</b><small>剧本联动工作台</small></div>
+                <span className="nvs-ms-ic">🎬</span><div><b>短剧模式</b><small>联动短剧</small></div>
               </button>
             </div>
             <button type="button" className="nvs-help-dot" title="两种模式有什么区别？" onClick={() => setModal('modeHelp')}>?</button>
