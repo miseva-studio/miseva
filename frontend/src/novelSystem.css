@@ -451,3 +451,87 @@ body.light .nvs-fs-n { background: #ece5ff; color: #6849d6; border-color: rgba(1
 .nvs-merge-one { margin: 10px 0 14px; font-size: 14px; font-weight: 600; color: var(--accent, #8b7dff); }
 .nvs-merge-actions { display: flex; flex-direction: column; gap: 10px; max-width: 420px; margin: 0 auto; }
 .nvs-merge-actions .nvs-btn { justify-content: center; padding: 10px 14px; font-size: 13px; }
+
+/* ===== 小说系统全页外壳、圆角、间距与底部对齐统一规范（对齐项目库/素材库样板：x=256, r=1635, 顶62, 底837，大模块圆角16、子卡12、间距12） ===== */
+.nvs-page {
+  height: calc(100vh - 119px) !important;
+  min-height: 440px;
+  padding: 14px 20px 12px !important;
+  row-gap: 12px !important;
+  column-gap: 0 !important;
+  box-sizing: border-box;
+}
+
+/* 大模块统一 16px 圆角与独立卡片外框 */
+.nvs-top, .nvs-left, .nvs-center, .nvs-welcome, .nvs-doctor {
+  border-radius: 16px !important;
+  box-sizing: border-box;
+}
+.nvs-doctor {
+  border: 1px solid var(--nv-bd) !important;
+  background: var(--nv-panel) !important;
+  overflow: hidden;
+}
+body.light .nvs-doctor {
+  background: #ffffff !important;
+  border-color: #e3e8f5 !important;
+  box-shadow: 0 4px 16px rgba(40, 52, 100, 0.05);
+}
+
+/* 大模块之间统一 12px 呼吸间距，消除紧贴 */
+.nvs-stage { gap: 12px !important; min-height: 0; }
+.nvs-body { gap: 12px !important; min-height: 0; }
+
+/* 空书架/书架首页内部模块严格居中对齐，修复左偏错位，且永不出现右侧下拉条、不裁切 */
+.nvs-welcome {
+  justify-content: flex-start !important;
+  padding: 20px 24px !important;
+  overflow-y: auto !important;
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+.nvs-welcome::-webkit-scrollbar { width: 0 !important; height: 0 !important; display: none !important; }
+.nvs-w-hero { margin: 2px auto 18px !important; }
+.nvs-w-hero p { margin: 0 auto 16px !important; }
+.nvs-w-modes { max-width: 920px; margin: 0 auto 16px !important; gap: 14px !important; }
+.nvs-flow-strip { max-width: 920px !important; width: 100% !important; margin: 0 auto !important; gap: 14px !important; }
+.nvs-w-shelf { max-width: 920px !important; width: 100% !important; margin: 18px auto 0 !important; }
+.nvs-sub-t { font-size: 13.5px; color: var(--nv-tx); font-weight: 600; margin: 0 0 10px; display: flex; align-items: center; }
+
+/* 子卡统一 12px 圆角 */
+.nvs-w-mcard, .nvs-fs-card, .nvs-shelf-card, .nvs-wcard, .nd-welcome { border-radius: 12px !important; }
+.nvs-shelf-cover { border-radius: 9px !important; margin-bottom: 6px !important; }
+
+/* 顶栏模式开关与帮助小点横向 flex 居中对齐，右侧按钮统一 32px 高度与 8px 圆角 */
+.nvs-mode-switch-wrap { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.nvs-help-dot {
+  width: 30px !important; height: 30px !important;
+  border-radius: 8px !important; box-sizing: border-box;
+  display: inline-flex; align-items: center; justify-content: center;
+  margin: 0 !important; flex-shrink: 0; font-weight: 500;
+}
+.nvs-top-r { align-items: center !important; gap: 8px !important; }
+.nvs-top-r .nvs-btn { height: 32px !important; border-radius: 8px !important; padding: 0 12px !important; box-sizing: border-box; font-weight: 500; }
+.nvs-top-r .nvs-icon-btn { width: 32px !important; height: 32px !important; border-radius: 8px !important; }
+
+/* 正文工具栏：预览/保存/快照/历史/专注按钮与保存状态全部等高对齐 */
+.nvs-c-bar { min-height: 46px; padding: 8px 14px; box-sizing: border-box; }
+.nvs-c-bar-r { align-items: center !important; gap: 8px !important; }
+.nvs-c-bar-r .nvs-btn { height: 28px !important; padding: 0 11px !important; border-radius: 8px !important; box-sizing: border-box; font-weight: 500; }
+.nvs-save-tag { height: 28px; display: inline-flex; align-items: center; margin: 0 2px !important; line-height: 1; flex-shrink: 0; }
+.nvs-c-foot .nvs-btn { height: 26px !important; padding: 0 10px !important; border-radius: 7px !important; }
+
+/* 左侧目录顶部小按钮等宽对齐 */
+.nvs-left-btns { display: flex; gap: 8px; }
+.nvs-left-btns .nvs-btn { flex: 1 1 0; min-width: 0; height: 30px; padding: 0 8px !important; border-radius: 8px !important; }
+
+/* 小说医生面板内 4 个技能小模块图标等宽对齐、底部输入舱留白均匀 */
+.nd-skill { height: 50px; box-sizing: border-box; align-items: center !important; }
+.nd-sk-ic { width: 20px !important; text-align: center; flex-shrink: 0; }
+.nd-input { margin: 8px 14px 14px !important; }
+
+/* 窄屏防止工具栏挤压溢出（移动端允许合理换行且圆角保持） */
+@media (max-width: 1200px) {
+  .nvs-c-bar { flex-wrap: wrap; }
+  .nvs-top-r { flex-wrap: wrap; }
+}
