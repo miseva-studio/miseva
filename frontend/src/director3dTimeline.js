@@ -58,7 +58,7 @@ export function d3GetTl(s) {
         time: Math.max(0, num(k.time)),
         pos: Array.isArray(k.pos) && k.pos.length >= 3 ? [num(k.pos[0]), num(k.pos[1]), num(k.pos[2])] : [0, 0, 0],
         rotY: num(k.rotY),
-        anim: D3_CHAR_ANIM_MAP[k.anim] ? k.anim : 'idle',
+        anim: (typeof k.anim === 'string' && k.anim.trim()) ? k.anim.trim() : 'idle',
       }))
       .sort((a, b) => a.time - b.time)
   })
@@ -77,11 +77,11 @@ export function d3EvalCharPose(obj, track, t) {
   const kfs = track
   if (t <= kfs[0].time) {
     const k0 = kfs[0]
-    return { pos: [num(k0.pos[0]), num(k0.pos[1]), num(k0.pos[2])], rotY: num(k0.rotY), anim: k0.anim || 'idle' }
+    return { pos: [num(k0.pos[0]), num(k0.pos[1]), num(k0.pos[2])], rotY: num(k0.rotY), anim: k0.anim || 'idle', animT: 0, segDur: kfs.length > 1 ? Math.max(0.05, kfs[1].time - k0.time) : 2 }
   }
   const last = kfs[kfs.length - 1]
   if (t >= last.time) {
-    return { pos: [num(last.pos[0]), num(last.pos[1]), num(last.pos[2])], rotY: num(last.rotY), anim: last.anim || 'idle' }
+    return { pos: [num(last.pos[0]), num(last.pos[1]), num(last.pos[2])], rotY: num(last.rotY), anim: last.anim || 'idle', animT: Math.max(0, t - last.time), segDur: 0 }
   }
   let i = 0
   for (let n = 0; n < kfs.length - 1; n++) { if (t >= kfs[n].time && t < kfs[n + 1].time) { i = n; break } }
@@ -95,7 +95,7 @@ export function d3EvalCharPose(obj, track, t) {
   let anim = a.anim || 'idle'
   if (dist > 0.2 && (anim === 'idle' || anim === 'auto')) anim = speed > 2.1 ? 'run' : 'walk'
   if (anim === 'auto') anim = 'idle'
-  return { pos, rotY, anim }
+  return { pos, rotY, anim, animT: Math.max(0, t - a.time), segDur: dt }
 }
 
 /* 计算 t 秒的运镜相机 pose。computePoseFn 为主组件的 d3ComputeCameraPose；charStates 为 t 时刻插值后的 { [oid]: pose } */
@@ -155,8 +155,12 @@ export function d3ComputeMovePose(sc, tl, t, computePoseFn, charStates) {
       const sx = num(sp[0]), sy = num(sp[1]), sz = num(sp[2])
       const oldTx = target[0], oldTz = target[2]
       target[0] = sx; target[2] = sz
-      target[1] = num(target[1]) || (sy + 1.1)
+      target[1] = sy + 0.85
       pos[0] += (sx - oldTx); pos[2] += (sz - oldTz)
+      const ddx = pos[0] - target[0], ddz = pos[2] - target[2]
+      const hdNow = Math.hypot(ddx, ddz)
+      if (hdNow < 7.4 && hdNow > 0.001) { const kk = 7.4 / hdNow; pos[0] = target[0] + ddx * kk; pos[2] = target[2] + ddz * kk }
+      pos[1] = Math.max(pos[1], target[1] + 1.5)
     }
   } else if (seg.move === 'handheld') {
     pos[0] += Math.sin(t * 7.3) * 0.04

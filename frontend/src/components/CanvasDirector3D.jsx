@@ -6,6 +6,8 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js'
 import { D3_EXTRA_ACTIONS, D3_STATIC_POSES, D3_ALL_ANIM_CHOICES, D3_EXTRA_ANIM_EN_MAP, applyExtraPose } from '../director3dExtraPoses.js'
 import '../director3dEasy.css'
 import { D3_MOVE_INFO, D3_MOVE_KEYS, D3_CHAR_ANIM_MAP, d3GetTl, d3EvalCharPose, d3ComputeMovePose, d3DescribeSegmentActions } from '../director3dTimeline.js'
+import { D3_MOCAP_CLIPS, D3_MOCAP_MAP, isMocapAnim, ensureMocapPack, applyMocapPose, resolveMocapLocalT } from '../director3dMocap.js'
+import { D3_FX_TYPES, updateD3Fx } from '../director3dEffects.js'
 
 export const D3_ENV_PRESETS = {
   studio: { label: '影棚', bg: '#171717', ground: '#242424', key: '#ffffff', keyI: 3.4, keyAz: -34, keyEl: 51, fill: '#ffffff', fillI: 2.1, rim: '#ffffff', rimI: 1.1 },
@@ -44,11 +46,11 @@ const PROP_GROUPS = [
 ]
 const PROP_GLB_MAP = {}
 PROP_MODELS.forEach(([k]) => { if (k !== 'sphere') PROP_GLB_MAP[k] = { url: '/models/props/' + k + '.glb', thumb: '/models/props/thumb_' + k + '.jpg' } })
-Object.assign(D3_CHAR_ANIM_MAP, D3_EXTRA_ANIM_EN_MAP)
-const CHAR_ANIMS = D3_ALL_ANIM_CHOICES
+Object.assign(D3_CHAR_ANIM_MAP, D3_EXTRA_ANIM_EN_MAP, D3_MOCAP_MAP)
+const CHAR_ANIMS = [...D3_ALL_ANIM_CHOICES, ...D3_MOCAP_CLIPS.map(x => [x.key, x.label])]
 const D3_ACTION_CARD_LIST = [
-  ...CHAR_ANIMS.filter(([k]) => !D3_STATIC_POSES.some(x => x.key === k)).map(([key, label]) => ({ key, label, kind: 'action', thumb: '/models/anim_thumbs/' + key + '.jpg', sub: (D3_EXTRA_ACTIONS.find(x => x.key === key) || {}).sub || '经典角色动作' })),
-]
+  ...CHAR_ANIMS.filter(([k]) => !D3_STATIC_POSES.some(x => x.key === k)).map(([key, label]) => ({ key, label, kind: 'action', thumb: '/models/anim_thumbs/' + key + '.jpg', sub: (D3_EXTRA_ACTIONS.find(x => x.key === key) || D3_MOCAP_CLIPS.find(x => x.key === key) || {}).sub || '经典角色动作' })),
+].sort((a, b) => (isMocapAnim(b.key) ? 1 : 0) - (isMocapAnim(a.key) ? 1 : 0))
 const D3_POSE_CARD_LIST = D3_STATIC_POSES.map(x => ({ ...x, kind: 'pose', thumb: '/models/anim_thumbs/' + x.key + '.jpg' }))
 
 /* ---------------- CC0 真人带骨骼角色库（MakeHuman 163 骨骼、真实五官皮肤与服装，面朝 +Z、米单位） ---------------- */
@@ -742,10 +744,11 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
     const fillL = new THREE.DirectionalLight('#ffffff', 2)
     const rimL = new THREE.DirectionalLight('#ffffff', 1)
     scene.add(ambient, keyL, keyL.target, fillL, fillL.target, rimL, rimL.target)
-    const clayMat = new THREE.MeshStandardMaterial({ color: 0xbdc3cf, roughness: 0.9, metalness: 0.03 })
+    const clayMat = new THREE.MeshStandardMaterial({ color: 0xc5c5c5, roughness: 0.86, metalness: 0.02 })
     const clayState = { on: false }
     const objGroup = new THREE.Group()
     scene.add(objGroup)
+    const fxGroup = new THREE.Group(); fxGroup.userData.isFxGroup = true; scene.add(fxGroup)
     let outline = null
     const mdMap = {}
     const texCache = {}
@@ -989,10 +992,17 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
       const dtF = Math.min(0.05, Math.max(0.001, (now - prevT) / 1000))
       for (let mi = 0; mi < mixers.length; mi++) { try { mixers[mi].mixer.update(dtF) } catch (e) {} }
       const so = scRef.current.objects || []
-      if (clayState.on) {
-        renderFrame._clayTick = (renderFrame._clayTick || 0) + 1
-        if (renderFrame._clayTick % 15 === 0) objGroup.traverse(m => { if (m.isMesh && !m.userData._origMat) { m.userData._origMat = m.material; m.material = clayMat } })
+      const _syncClay = (node) => {
+        if (!node) return
+        node.traverse(m => {
+          if (!m.isMesh) return
+          if (clayState.on) {
+            if (m.material !== clayMat) { if (!m.userData._origMat) m.userData._origMat = m.material; m.material = clayMat }
+          } else if (m.userData._origMat) { m.material = m.userData._origMat; delete m.userData._origMat }
+        })
       }
+      _syncClay(objGroup)
+      _syncClay(fxGroup)
       const tlLive = tlLiveRef.current
       const tlD = (engine && engine._tlCache && engine._tlCache.src === scRef.current.timeline) ? engine._tlCache.val : d3GetTl(scRef.current)
       if (engine) engine._tlCache = { src: scRef.current.timeline, val: tlD }
@@ -1047,10 +1057,36 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
         const tH = (tlPreviewing && !tlLive.playing) ? tlLive.t : now / 1000
         Object.keys(humanRigs).forEach(oid => {
           const hr = humanRigs[oid]
-          if (hr) animateHumanRig(hr, (tlCharStates[oid] && tlCharStates[oid].anim) || (byIdH[oid] && byIdH[oid].anim) || 'idle', tH)
+          if (!hr) return
+          const hAnim = (tlCharStates[oid] && tlCharStates[oid].anim) || (byIdH[oid] && byIdH[oid].anim) || 'idle'
+          if (isMocapAnim(hAnim)) {
+            const driven = tlPreviewing && !!tlCharStates[oid]
+            const ph = (driven && tlCharStates[oid].animT !== undefined) ? tlCharStates[oid].animT : tH
+            applyMocapPose(hr, hAnim, resolveMocapLocalT(hAnim, ph, driven, driven ? tlCharStates[oid].segDur : 0), (r) => curlHumanFingersNatural(r.byName, /pistol|aim|sword|jab|cross/.test(hAnim) ? 0.84 : 0.14, true))
+          } else {
+            animateHumanRig(hr, hAnim, tH)
+          }
         })
       }
+      grid.visible = !clayState.on && scRef.current.showGrid !== false
+      if (scene.background && scene.background.isColor) scene.background.set(clayState.on ? '#e9e9ec' : (scRef.current.bg || '#171717'))
+      groundMat.color.set(clayState.on ? '#d8d8d8' : (scRef.current.ground || '#242424'))
+      if (groundMat.emissive) groundMat.emissive.setHex(clayState.on ? 0x4a4a4a : 0x000000)
       dirLightPos(keyL, orbit.target, Number(scRef.current.key?.az) || 0, Number(scRef.current.key?.el) || 45)
+      {
+        const fxListR = scRef.current.fxEvents || []
+        let fxClock = tlPreviewing ? tlLive.t : (now / 1000)
+        if (!tlPreviewing) {
+          let maxEnd = 6
+          fxListR.forEach(e => { maxEnd = Math.max(maxEnd, (Number(e.start) || 0) + (Number(e.duration) || 2) + 0.8) })
+          fxClock = (now / 1000) % maxEnd
+        }
+        updateD3Fx(fxGroup, fxListR, fxClock, {
+          getCharPos: (cid) => { const og = objGroup.children.find(c => c.userData.oid === cid); return og ? [og.position.x, og.position.y, og.position.z] : null },
+          getCharRot: (cid) => { const og = objGroup.children.find(c => c.userData.oid === cid); return og ? (og.rotation.y * 180) / Math.PI : 0 },
+          clayOn: clayState.on,
+        })
+      }
       const s = scRef.current
       let camForView = orbitCam
       if (modeRef.current === 'dynamic') {
@@ -1078,7 +1114,7 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
       try {
         updateGizmo()
         const _dirShow = isOrbitFullScreen()
-        if (_dirShow && showHelpersRef.current && !drawModeRef.current) {
+        if (_dirShow && showHelpersRef.current && !drawModeRef.current && !clayState.on) {
           const _W = mount.clientWidth || 800, _H = mount.clientHeight || 500
           const _vr = el.getBoundingClientRect(), _wr = mount.parentElement ? mount.parentElement.getBoundingClientRect() : _vr
           const _ox = _vr.left - _wr.left, _oy = _vr.top - _wr.top
@@ -1102,6 +1138,7 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
           syncCamRigGroup()
           hideAuxCamLines()
         }
+        if (clayState.on) { try { camRigGroup.visible = false; hideAuxCamLines() } catch (e2) {} }
       } catch (e) {}
       if (tlPreviewing && tlLive.camPreview && modeRef.current !== 'dynamic') {
         const mPose = d3ComputeMovePose(s, tlD, tlLive.t, d3ComputeCameraPose, tlCharStates)
@@ -1649,14 +1686,77 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
       return data
     }
 
+    let expR = null
     const engine = {
       applyScene, applyShotCam, pixelRatio: () => renderer.getPixelRatio(),
+      beginExportRender: (W, H) => {
+        if (expR) engine.endExportRender()
+        const prevPR = renderer.getPixelRatio(), prevSize = new THREE.Vector2(); renderer.getSize(prevSize)
+        const _prevGrid = grid.visible, _prevBg = (scene.background && scene.background.isColor) ? scene.background.getHex() : null
+        const _tcH = tc.getHelper(); _tcH.visible = false
+        const _crVis = camRigGroup.visible; camRigGroup.visible = false
+        const _pathVis = pathGroup.visible; pathGroup.visible = false
+        if (outline) outline.visible = false
+        const _auxVis = []; Object.keys(camRigMap).forEach(cid => { const e = camRigMap[cid]; _auxVis.push([e.hLine, e.hLine.visible], [e.groundRing, e.groundRing.visible], [e.tLine, e.tLine.visible], [e.targetGroup, e.targetGroup.visible]); e.hLine.visible = e.groundRing.visible = e.tLine.visible = e.targetGroup.visible = false })
+        renderer.setPixelRatio(1); renderer.setSize(W, H, false)
+        const offCv = document.createElement('canvas'); offCv.width = W; offCv.height = H
+        expR = { prevPR, prevSize, _prevGrid, _prevBg, _tcH, _crVis, _pathVis, _auxVis, offCv, ctx: offCv.getContext('2d'), W, H, outCam: new THREE.PerspectiveCamera(35, W / H, 0.05, 500) }
+      },
+      stepExportRender: (camPose, charStates, tSec) => {
+        if (!expR) return null
+        if (clayState.on) {
+          groundMat.color.set('#d8d8d8'); if (groundMat.emissive) groundMat.emissive.setHex(0x4a4a4a)
+          ;[objGroup, fxGroup].forEach(g => g.traverse(m => { if (m.isMesh && m.material !== clayMat) { if (!m.userData._origMat) m.userData._origMat = m.material; m.material = clayMat } }))
+        }
+        const cs = charStates || {}
+        const sNow = scRef.current
+        ;(sNow.objects || []).forEach(o => {
+          const og = objGroup.children.find(c => c.userData.oid === o.id)
+          const st = cs[o.id]
+          if (og && st) { og.position.set(st.pos[0], st.pos[1], st.pos[2]); og.rotation.y = (Number(st.rotY) || 0) * Math.PI / 180 }
+          const hr = humanRigs[o.id]
+          if (hr) {
+            const ak = (st && st.anim) || o.anim || 'idle'
+            if (isMocapAnim(ak)) {
+              const ph = (st && st.animT !== undefined) ? st.animT : tSec
+              const lt = resolveMocapLocalT(ak, ph, !!(st && st.segDur !== undefined), st && st.segDur || 0)
+              applyMocapPose(hr, ak, lt, (r) => curlHumanFingersNatural(r.byName, /pistol|aim|sword|jab|cross/.test(ak) ? 0.84 : 0.14, true))
+            } else animateHumanRig(hr, ak, tSec)
+          }
+        })
+        grid.visible = !clayState.on && sNow.showGrid !== false
+        if (scene.background && scene.background.isColor) scene.background.set(clayState.on ? '#e9e9ec' : (sNow.bg || '#171717'))
+        updateD3Fx(fxGroup, sNow.fxEvents || [], tSec, {
+          getCharPos: (cid) => { const og = objGroup.children.find(c => c.userData.oid === cid); return og ? [og.position.x, og.position.y, og.position.z] : null },
+          getCharRot: (cid) => { const og = objGroup.children.find(c => c.userData.oid === cid); return og ? (og.rotation.y * 180) / Math.PI : 0 },
+          clayOn: clayState.on,
+        })
+        const outCam = expR.outCam
+        outCam.fov = Number(camPose.fov) || 35
+        outCam.position.fromArray(camPose.pos || [5, 2.5, 6])
+        outCam.lookAt(new THREE.Vector3().fromArray(camPose.target || [0, 1.1, 0]))
+        outCam.updateProjectionMatrix(); outCam.updateMatrixWorld(true)
+        renderer.render(scene, outCam)
+        expR.ctx.drawImage(renderer.domElement, 0, 0, expR.W, expR.H)
+        return expR.ctx.getImageData(0, 0, expR.W, expR.H).data
+      },
+      endExportRender: () => {
+        if (!expR) return
+        const e = expR; expR = null
+        e._tcH.visible = true; camRigGroup.visible = e._crVis; pathGroup.visible = e._pathVis
+        if (outline) outline.visible = true
+        e._auxVis.forEach(([obj, vis]) => { obj.visible = vis })
+        grid.visible = e._prevGrid
+        if (scene.background && scene.background.isColor && e._prevBg !== null) scene.background.setHex(e._prevBg)
+        renderer.setPixelRatio(e.prevPR); renderer.setSize(e.prevSize.x, e.prevSize.y, false)
+        applyScene(scRef.current)
+      },
       setSelection: (sr) => setOutline(sr && sr.kind === 'object' ? sr.id : null),
       focusObject: (oid, closeUp) => {
         const og = objGroup.children.find(c => c.userData.oid === oid)
         if (og) { orbit.target.set(og.position.x, 1.1, og.position.z); if (closeUp) orbit.dist = Math.max(3.2, Math.min(5.8, orbit.dist)) }
       },
-      directorPose: orbitPose, pickCameraDef, renderShot,
+      directorPose: orbitPose, pickCameraDef, renderShot, fxGroup, humanRigs, scene, renderer,
       clearPathPreview, getPathPoints: () => pathPtsArr.slice(),
       resetOrbitNear: (oid) => { const og = objGroup.children.find(c => c.userData.oid === oid); if (og) { orbit.target.set(og.position.x, 1.05, og.position.z); orbit.dist = 5.2 } },
       resetView: () => { orbit.target.set(0, 1.15, 0); orbit.dist = 9.5; orbit.az = 0.55; orbit.el = 0.32 },
@@ -1672,6 +1772,9 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
       restartDynamic: () => { dynStart = performance.now() },
       setClayMode: (on) => {
         clayState.on = !!on
+        groundMat.color.set(clayState.on ? '#d8d8d8' : (scRef.current.ground || '#242424'))
+        if (groundMat.emissive) groundMat.emissive.setHex(clayState.on ? 0x4a4a4a : 0x000000)
+        fxGroup.traverse(m => { if (m.isMesh) { if (clayState.on) { if (!m.userData._origMat) m.userData._origMat = m.material; m.material = clayMat } else if (m.userData._origMat) { m.material = m.userData._origMat; delete m.userData._origMat } } })
         objGroup.traverse(m => {
           if (m.isMesh) {
             if (clayState.on) {
@@ -1684,16 +1787,33 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
           }
         })
       },
-      renderPoseAt: (camPose, charStates, animT, W, H) => {
+      renderPoseAt: (camPose, charStates, animT, W, H, fxT, asCanvas) => {
         const prevPR = renderer.getPixelRatio()
         const prevSize = new THREE.Vector2(); renderer.getSize(prevSize)
+        const _prevGridVis = grid.visible
+        const _prevBg = (scene.background && scene.background.isColor) ? scene.background.getHex() : null
         const cs = charStates || {}
         Object.keys(cs).forEach(oid => {
           const st = cs[oid]
           const og = objGroup.children.find(c => c.userData.oid === oid)
           if (og && st) { og.position.set(st.pos[0], st.pos[1], st.pos[2]); og.rotation.y = (Number(st.rotY) || 0) * Math.PI / 180; og.updateMatrixWorld(true) }
           const hr = humanRigs[oid]
-          if (hr && st) animateHumanRig(hr, st.anim || 'idle', animT || 0)
+          if (hr && st) {
+            const ak = st.anim || 'idle'
+            if (isMocapAnim(ak)) {
+              const at = Number(st.animT !== undefined ? st.animT : animT) || 0
+              const lt = resolveMocapLocalT(ak, at, st.segDur !== undefined, st.segDur || 0)
+              applyMocapPose(hr, ak, lt, (r) => curlHumanFingersNatural(r.byName, /pistol|aim|sword|jab|cross/.test(ak) ? 0.84 : 0.14, true))
+            } else animateHumanRig(hr, ak, animT || 0)
+          }
+        })
+        grid.visible = !clayState.on && scRef.current.showGrid !== false
+        if (scene.background && scene.background.isColor) scene.background.set(clayState.on ? '#e9e9ec' : (scRef.current.bg || '#171717'))
+        if (camRigGroup) camRigGroup.visible = false
+        updateD3Fx(fxGroup, scRef.current.fxEvents || [], fxT !== undefined ? fxT : (animT || 0), {
+          getCharPos: (cid) => { const og = objGroup.children.find(c => c.userData.oid === cid); return og ? [og.position.x, og.position.y, og.position.z] : null },
+          getCharRot: (cid) => { const og = objGroup.children.find(c => c.userData.oid === cid); return og ? (og.rotation.y * 180) / Math.PI : 0 },
+          clayOn: clayState.on,
         })
         const outCam = new THREE.PerspectiveCamera(Number(camPose.fov) || 35, W / H, 0.05, 500)
         outCam.position.fromArray(camPose.pos || [5, 2.5, 6])
@@ -1705,16 +1825,27 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
         const _auxVis = []; Object.keys(camRigMap).forEach(cid => { const e = camRigMap[cid]; _auxVis.push([e.hLine, e.hLine.visible], [e.groundRing, e.groundRing.visible], [e.tLine, e.tLine.visible], [e.targetGroup, e.targetGroup.visible]); e.hLine.visible = e.groundRing.visible = e.tLine.visible = e.targetGroup.visible = false })
         renderer.setPixelRatio(1); renderer.setSize(W, H, false)
         renderer.render(scene, outCam)
-        const data = renderer.domElement.toDataURL('image/png')
+        let data
+        if (asCanvas) {
+          const off = renderPoseAt._offCv || (renderPoseAt._offCv = document.createElement('canvas'))
+          if (off.width !== W || off.height !== H) { off.width = W; off.height = H }
+          off.getContext('2d').drawImage(renderer.domElement, 0, 0, W, H)
+          data = off
+        } else {
+          data = renderer.domElement.toDataURL('image/png')
+        }
         if (outline) outline.visible = true
         _tcH.visible = _tcVis; camRigGroup.visible = _crVis; pathGroup.visible = _pathVis
         _auxVis.forEach(([obj, vis]) => { obj.visible = vis })
         renderer.setPixelRatio(prevPR); renderer.setSize(prevSize.x, prevSize.y, false)
+        grid.visible = _prevGridVis
+        if (scene.background && scene.background.isColor && _prevBg !== null) scene.background.setHex(_prevBg)
         applyScene(scRef.current)
         return data
       },
     }
     engineRef.current = engine
+    window.__d3Engine = engine
     applyScene(scRef.current)
     engine.setSelection(selRef.current)
 
@@ -2379,7 +2510,7 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
       return { id: uid('o'), kind, model: model || '', name: kind === 'character' ? '角色' : '道具', pos: [x, 0, z], rotY: 0, scale: 1, color: kind === 'character' ? '#6c8cff' : '#9aa4b2', ...ex }
     }
     const cbase = { fov: 35 }
-    let label = '', env = 'studio', objects = [], extra = {}, shotDefs = [], tlInit = null, wantStyle = ''
+    let label = '', env = 'studio', objects = [], extra = {}, shotDefs = [], tlInit = null, wantStyle = '', fxInit = null
     if (key === 'solo') {
       label = '单人质感人像'
       objects = [mk('character', '', 0, 0, { name: '主角', humanKey: 'm_suit', color: '#6c8cff', anim: 'idle' })]
@@ -2610,11 +2741,71 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
         [oA.id]: [{ id: uid('kf'), time: 0, pos: [-0.95, 0, 0], rotY: 90, anim: 'idle' }, { id: uid('kf'), time: 6, pos: [-0.6, 0, 0], rotY: 80, anim: 'idle' }],
       } }
     }
+    if (key === 'fxSwordQi' || key === 'fxBlastRun' || key === 'fxStormGod') {
+      fxInit = []
+      const kf = (time, x, y, z, rotY, anim) => ({ id: uid('kf'), time, pos: [x, y, z], rotY, anim })
+      const cm = (start, end, move, sizeKey, angleKey, subjectId, camId) => ({ id: uid('cm'), start, end, move, sizeKey, angleKey, subjectId: subjectId || '', camId: camId || 'shot0' })
+      const fx = (type, start, duration, bindCharId, pos, scale) => ({ id: uid('fx'), type, start, duration, bindCharId: bindCharId || '', pos: pos || [0, 0, 0], rotY: 0, scale: scale || 1, followRot: true })
+      if (key === 'fxSwordQi') {
+        label = '剑气纵横（真动捕+剑气万剑）'; env = 'night'
+        extra = { bg: '#121722', ground: '#262b36', groundOpacity: 88, key: { color: '#d8e8ff', intensity: 3.6, az: -35, el: 42, castShadow: true }, fill: { color: '#6c82c8', intensity: 1.2 }, rim: { color: '#8fb8ff', intensity: 3.6 }, exposure: 1.06 }
+        const oA = mk('character', '', -1.8, 0, { name: '持剑剑客', humanKey: 'm_suit', color: '#6c8cff', rotY: 90, anim: 'mocap_sword_idle' })
+        const oB = mk('character', '', 2.4, 0, { name: '对手侠士', humanKey: 'm_shirt', color: '#ff6b7a', rotY: -90, anim: 'mocap_sword_idle' })
+        objects = [oA, oB, mk('prop', 'pillar', -4.6, -3.2), mk('prop', 'pillar', 4.8, -3.2), mk('prop', 'pillar', -5.2, 1.2), mk('prop', 'pillar', 5.4, 1.4), mk('prop', 'rock', -3.4, 2.6), mk('prop', 'lantern', -3.2, -1.6, { scale: 1.3 }), mk('prop', 'lantern', 3.6, -1.6, { scale: 1.3 })]
+        shotDefs = [
+          { name: '全景交代机位', pose: { pos: [0.4, 2.1, 10.2], target: [0.4, 1.2, 0], fov: 40 } },
+          { name: '侧面交锋跟拍', pose: { pos: [0.4, 1.6, 8.6], target: [0.4, 1.2, 0], fov: 40 } },
+          { name: '低机位仰拍', pose: { pos: [-0.5, 0.75, 4.2], target: [0.5, 1.35, 0], fov: 36 } },
+        ]
+        wantStyle = '超写实仙侠武侠电影，侠客真气外放，凌厉剑气斩破长空，漫天飞剑齐射，尘土碎石飞溅，电影级光效与运动模糊'
+        tlInit = { duration: 12, camMoves: [
+          cm(0, 4, 'push', 'fs', 'front', '', 'shot0'), cm(4, 8, 'orbitR', 'fs', 'quarter', oA.id, 'shot1'), cm(8, 12, 'pull', 'ws', 'low', '', 'shot0'),
+        ], charTracks: {
+          [oA.id]: [kf(0, -1.8, 0, 0, 90, 'mocap_spell_idle'), kf(1.5, -1.8, 0, 0, 90, 'mocap_spell'), kf(3.3, -1.8, 0, 0, 90, 'mocap_sword_idle'), kf(4.2, -1.8, 0, 0, 90, 'mocap_sword'), kf(5.8, -1.8, 0, 0, 90, 'mocap_spell'), kf(8.5, -1.8, 0, 0, 90, 'mocap_sword_idle')],
+          [oB.id]: [kf(0, 2.4, 0, 0, -90, 'mocap_sword_idle'), kf(1.8, 2.8, 1.2, 0.3, -90, 'mocap_jump'), kf(3.4, 2.8, 0, 0.4, -90, 'mocap_land'), kf(5.0, 2.0, 0, 0.1, -90, 'mocap_sword'), kf(6.8, 3.0, 0, 0, -90, 'mocap_hit'), kf(8.0, 4.2, 0, 0, -90, 'mocap_death')],
+        } }
+        fxInit = [fx('swordQi', 1.4, 1.8, oA.id), fx('swordQi', 3.9, 1.8, oA.id), fx('swordRain', 5.6, 3.8, oA.id), fx('shockwave', 7.2, 1.6, oA.id)]
+      } else if (key === 'fxBlastRun') {
+        label = '爆裂突围（翻滚+爆破雷电）'; env = 'night'
+        extra = { bg: '#0c101c', ground: '#1b2130', groundOpacity: 92, key: { color: '#bcd2ff', intensity: 3.2, az: -45, el: 40, castShadow: true }, fill: { color: '#4c5c88', intensity: 1.1 }, rim: { color: '#ff9b50', intensity: 3.4 }, exposure: 1.06 }
+        const oA = mk('character', '', 0, -4, { name: '突围主角', humanKey: 'm_jacket', color: '#6c8cff', rotY: 0, anim: 'mocap_sprint' })
+        objects = [oA, mk('prop', 'lamp', -3.6, -5), mk('prop', 'lamp', 3.6, -3), mk('prop', 'lamp', -3.6, 2), mk('prop', 'lamp', 3.6, 4), mk('prop', 'barrier', -2.4, -0.8), mk('prop', 'barrier', 2.8, 1.5), mk('prop', 'car', -4.2, 4.5, { rotY: 25 }), mk('prop', 'building', -9, -6), mk('prop', 'building', 9, -4), mk('prop', 'building', -10, 5), mk('prop', 'building', 10, 6)]
+        shotDefs = [
+          { name: '侧向追逐跟拍', pose: { pos: [6.2, 1.6, 0], target: [0, 1.2, 0], fov: 38 } },
+          { name: '正面迎拍突围', pose: { pos: [0, 1.4, 8.5], target: [0, 1.2, 0], fov: 36 } },
+          { name: '高位俯视全场', pose: { pos: [4.5, 6.5, 4.5], target: [0, 0.8, 0], fov: 40 } },
+        ]
+        wantStyle = '超写实好莱坞动作大片，街头爆破突围，气浪冲击波与碎石飞溅，天雷轰击，紧张高速运动镜头'
+        tlInit = { duration: 12, camMoves: [
+          cm(0, 4, 'follow', 'fs', 'side', oA.id, 'shot0'), cm(4, 8, 'push', 'fs', 'front', oA.id, 'shot1'), cm(8, 12, 'orbitL', 'ws', 'over', oA.id, 'shot0'),
+        ], charTracks: {
+          [oA.id]: [kf(0, 0, 0, -4, 0, 'mocap_sprint'), kf(2.0, 0, 0, -1.5, 0, 'mocap_roll'), kf(3.5, 0, 0, 1.2, 0, 'mocap_sprint'), kf(5.4, 0, 0, 3.4, 0, 'mocap_cross'), kf(6.8, 0, 0, 4.0, 0, 'mocap_spell'), kf(9.2, 0, 0, 4.2, 0, 'mocap_aim')],
+        } }
+        fxInit = [fx('explosion', 0.6, 2.5, '', [2.6, 0, -3.2], 1.1), fx('shockwave', 2.2, 1.8, '', [0, 0, -1.5], 1), fx('explosion', 4.2, 2.5, '', [-3.0, 0, 2.2], 1.2), fx('lightning', 6.6, 2.2, '', [0, 0, 8], 1.1)]
+      } else {
+        label = '风暴法相（浮空御雷+光柱）'; env = 'night'
+        extra = { bg: '#14112a', ground: '#252240', groundOpacity: 88, key: { color: '#dcd0ff', intensity: 3.5, az: 30, el: 48, castShadow: true }, fill: { color: '#6c5cb8', intensity: 1.3 }, rim: { color: '#7de8ff', intensity: 3.8 }, exposure: 1.08 }
+        const oA = mk('character', '', 0, 0, { name: '法相宗师', humanKey: 'f_white_pony', color: '#7de8ff', rotY: 0, anim: 'mocap_spell_idle' })
+        objects = [oA, mk('prop', 'pillar', -4.4, -3.6, { scale: 1.2 }), mk('prop', 'pillar', 4.4, -3.6, { scale: 1.2 }), mk('prop', 'pillar', -4.8, 3.6, { scale: 1.2 }), mk('prop', 'pillar', 4.8, 3.6, { scale: 1.2 }), mk('prop', 'statue', -3.2, -4.5, { scale: 1.2 }), mk('prop', 'statue', 3.2, -4.5, { scale: 1.2 })]
+        shotDefs = [
+          { name: '法相全景正面', pose: { pos: [-7.6, 2.8, 11.2], target: [0.5, 1.9, 0], fov: 38 } },
+          { name: '低角度环绕仰拍', pose: { pos: [-6.4, 1.3, 9.2], target: [0, 1.9, 0], fov: 38 } },
+          { name: '近景手部特写位', pose: { pos: [1.8, 1.9, 3.2], target: [0, 1.9, 0], fov: 32 } },
+        ]
+        wantStyle = '超写实仙侠史诗大片，宗师凌空悬浮施法，护体罡气罩与龙卷风暴环绕，高能真气光柱轰击与九天神雷劈落，电影级特效'
+        tlInit = { duration: 12, camMoves: [
+          cm(0, 4, 'orbitL', 'fs', 'quarter', '', 'shot0'), cm(4, 8, 'push', 'fs', 'low', oA.id, 'shot0'), cm(8, 12, 'pull', 'ws', 'front', '', 'shot2'),
+        ], charTracks: {
+          [oA.id]: [kf(0, 0, 0.2, 0, 0, 'mocap_spell_idle'), kf(2.2, 0, 1.15, 0, 0, 'mocap_spell_idle'), kf(4.8, 0, 1.15, 0, 0, 'mocap_spell'), kf(7.0, 0, 1.15, 0, 0, 'mocap_spell'), kf(9.2, 0, 0, 0, 0, 'mocap_land')],
+        } }
+        fxInit = [fx('shield', 0.2, 5.2, oA.id), fx('tornado', 1.4, 6.6, '', [0, 0, 0], 1), Object.assign(fx('beam', 4.7, 2.3, oA.id), { rotY: 38 }), fx('lightning', 6.8, 2.4, '', [0, 0, 6.5], 1.1)]
+      }
+    }
     if (!shotDefs.length) return
     const pr = D3_ENV_PRESETS[env]
     const cameras = shotDefs.map(s => ({ id: uid('c'), name: s.name, ...s.pose }))
     const tlResolved = tlInit ? { ...tlInit, camMoves: tlInit.camMoves.map(m => ({ ...m, camId: (typeof m.camId === 'string' && m.camId.indexOf('shot') === 0) ? ((cameras[Number(m.camId.slice(4))] || cameras[0] || {}).id || '') : m.camId })) } : null
-    const next = { ...sc, env, bg: extra.bg || pr.bg, ground: extra.ground || pr.ground, groundOpacity: extra.groundOpacity !== undefined ? extra.groundOpacity : sc.groundOpacity, key: { ...(sc.key || {}), color: extra.key?.color || pr.key, intensity: extra.key?.intensity || pr.keyI, az: extra.key?.az ?? pr.keyAz, el: extra.key?.el ?? pr.keyEl, castShadow: extra.key?.castShadow !== false }, fill: extra.fill || { color: pr.fill, intensity: pr.fillI }, rim: extra.rim || { color: pr.rim, intensity: pr.rimI }, objects, cameras, activeCam: cameras[0].id, ...extra, timeline: tlResolved || { duration: 10, camMoves: [], charTracks: {} }, ...(wantStyle ? { stylePrompt: wantStyle } : {}) }
+    const next = { ...sc, env, bg: extra.bg || pr.bg, ground: extra.ground || pr.ground, groundOpacity: extra.groundOpacity !== undefined ? extra.groundOpacity : sc.groundOpacity, key: { ...(sc.key || {}), color: extra.key?.color || pr.key, intensity: extra.key?.intensity || pr.keyI, az: extra.key?.az ?? pr.keyAz, el: extra.key?.el ?? pr.keyEl, castShadow: extra.key?.castShadow !== false }, fill: extra.fill || { color: pr.fill, intensity: pr.fillI }, rim: extra.rim || { color: pr.rim, intensity: pr.rimI }, objects, cameras, activeCam: cameras[0].id, ...extra, timeline: tlResolved || { duration: 10, camMoves: [], charTracks: {} }, fxEvents: fxInit || [], ...(wantStyle ? { stylePrompt: wantStyle } : {}) }
     // extra 里的 key/fill/rim 已完整给出，确保浅合并后不被 ...extra 中的部分字段覆盖缺失
     next.key = extra.key || next.key; next.fill = extra.fill || next.fill; next.rim = extra.rim || next.rim
     update(next)
@@ -2633,6 +2824,17 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
 
   /* ---------------- 时间轴与运镜系统（人物关键帧 + 运镜片段 + 实时预演 + 按段导出视频分镜） ---------------- */
   const [clayMode, setClayMode] = useState(false)
+  const [mocapReady, setMocapReady] = useState(false)
+  useEffect(() => { ensureMocapPack().then(() => setMocapReady(true)) }, [])
+  const [actCat, setActCat] = useState('all')
+  const [selFxId, setSelFxId] = useState('')
+  const [fxAddSec, setFxAddSec] = useState(0)
+  const [fxBindId, setFxBindId] = useState('')
+  const [mp4Modal, setMp4Modal] = useState(false)
+  const [mp4Dur, setMp4Dur] = useState(6)
+  const [mp4Mode, setMp4Mode] = useState('white')
+  const [exportProg, setExportProg] = useState(null)
+  const exportBusyRef = useRef(false)
   const [tlOpen, setTlOpen] = useState(false)
   const [recTl, setRecTl] = useState(false)
   const recTlRef = useRef(null)
@@ -2925,6 +3127,130 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
     recTlRef.current.timer = timer
   }
 
+  /* ---------------- 3D 特效预演时间轨管理 + 逐帧精确导出标准白模/特效视频 ---------------- */
+  const curFxList = sc.fxEvents || []
+  const selFx = curFxList.find(e => e.id === selFxId) || null
+  const addFxEvent = (typeKey, atSec) => {
+    const spec = D3_FX_TYPES.find(x => x.key === typeKey) || D3_FX_TYPES[0]
+    const start = Math.max(0, Number(atSec !== undefined ? atSec : fxAddSec) || 0)
+    const bindId = fxBindId || ''
+    let pos = [0, 0, 0]
+    if (!bindId && selObj && selObj.kind === 'character') pos = [Number(selObj.pos?.[0]) || 0, 0, Number(selObj.pos?.[2]) || 0]
+    const ev = { id: uid('fx'), type: typeKey, start: +start.toFixed(2), duration: spec.dur, pos, rotY: 0, scale: 1, bindCharId: bindId, followRot: true }
+    update(s => ({ ...s, fxEvents: [...(s.fxEvents || []), ev] }))
+    setTlOpen(true)
+    setSelFxId(ev.id); setSelMoveId(''); setSelKf(null)
+    tlLiveRef.current = { ...tlLiveRef.current, t: start, preview: true, playing: false, camPreview: true }
+    setPlayT(start)
+    setStatus('已添加「' + spec.label + '」到第 ' + start.toFixed(1) + ' 秒（时长 ' + spec.dur + 's），可在底部「✦ 特效」轨道下方调整秒数、位置与绑定角色')
+  }
+  const patchFx = (id, patch) => {
+    update(s => ({ ...s, fxEvents: (s.fxEvents || []).map(e => e.id === id ? { ...e, ...patch } : e) }), true)
+  }
+  const delFx = (id) => {
+    update(s => ({ ...s, fxEvents: (s.fxEvents || []).filter(e => e.id !== id) }))
+    if (selFxId === id) setSelFxId('')
+  }
+
+  const downloadBlob = (blob, filename) => {
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url; a.download = filename
+    document.body.appendChild(a); a.click()
+    setTimeout(() => { try { document.body.removeChild(a); URL.revokeObjectURL(url) } catch (e) {} }, 5000)
+  }
+
+  const doExportFrameVideo = async () => {
+    const E = engineRef.current
+    if (!E || exportBusyRef.current) return
+    exportBusyRef.current = true
+    setMp4Modal(false)
+    setExportProg(0)
+    setBusy(true)
+    const wantClay = mp4Mode === 'white'
+    try {
+      if (E.setClayMode) E.setClayMode(wantClay)
+      setMode('static'); setSplit(false)
+      const dur = Math.max(1, Math.min(60, Number(mp4Dur) || 6))
+      const [W, H] = outSize()
+      const tlD = d3GetTl(scRef.current)
+      const scNow = scRef.current
+      const baseCam = (curCams.find(c => c.id === (view !== 'director' ? view : '')) || curCams[0] || { pos: E.directorPose().pos, target: E.directorPose().target, fov: E.directorPose().fov || 35 })
+      const fps = 24
+      const nFrames = Math.max(1, Math.round(dur * fps))
+
+      const renderAtFrame = (i) => {
+        const t = i / fps
+        const charStates = {}
+        curObjs.forEach(o => {
+          if (o.kind !== 'character') return
+          const st = d3EvalCharPose(o, (tlD.charTracks || {})[o.id], t)
+          if (st) charStates[o.id] = st
+          else {
+            const mMeta = D3_MOCAP_MAP[o.anim || ''] || { dur: 1.6, loop: true }
+            const rawT = t % (mMeta.loop ? mMeta.dur : (mMeta.dur + 0.8))
+            charStates[o.id] = { pos: o.pos || [0, 0, 0], rotY: Number(o.rotY) || 0, anim: o.anim || 'idle', animT: rawT }
+          }
+        })
+        const mPose = tlD.camMoves.length ? d3ComputeMovePose(scNow, tlD, t, d3ComputeCameraPose, charStates) : null
+        const camPose = mPose ? { pos: mPose.pos, target: mPose.target, fov: mPose.fov } : { pos: baseCam.pos, target: baseCam.target, fov: baseCam.fov || 35 }
+        return E.renderPoseAt(camPose, charStates, t, W, H, t, true)
+      }
+
+      // 纯离线 OpenH264 WASM 编码：固定 24fps 标准 H.264 MP4，不依赖浏览器编码器与实时墙钟，永不跳帧
+      const mod = await import('../vendor/h264-mp4-encoder.esm.js')
+      const createEnc = (mod.default || mod).createH264MP4Encoder
+      const encoder = await createEnc()
+      encoder.width = W; encoder.height = H
+      encoder.frameRate = fps
+      encoder.kbps = 12000
+      encoder.speed = 5
+      encoder.quantizationParameter = 22
+      encoder.groupOfPictures = 24
+      encoder.initialize()
+      try {
+        E.beginExportRender(W, H)
+        for (let i = 0; i < nFrames; i++) {
+          const t = i / fps
+          const charStates = {}
+          curObjs.forEach(o => {
+            if (o.kind !== 'character') return
+            const st = d3EvalCharPose(o, (tlD.charTracks || {})[o.id], t)
+            if (st) charStates[o.id] = st
+            else {
+              const mMeta = D3_MOCAP_MAP[o.anim || ''] || { dur: 1.6, loop: true }
+              charStates[o.id] = { pos: o.pos || [0, 0, 0], rotY: Number(o.rotY) || 0, anim: o.anim || 'idle', animT: t % (mMeta.loop ? mMeta.dur : (mMeta.dur + 0.8)) }
+            }
+          })
+          const mPose = tlD.camMoves.length ? d3ComputeMovePose(scNow, tlD, t, d3ComputeCameraPose, charStates) : null
+          const camPose = mPose ? { pos: mPose.pos, target: mPose.target, fov: mPose.fov } : { pos: baseCam.pos, target: baseCam.target, fov: baseCam.fov || 35 }
+          const rgba = E.stepExportRender(camPose, charStates, t)
+          encoder.addFrameRgba(rgba)
+          if (i % 4 === 0) {
+            setExportProg(Math.round(((i + 1) / nFrames) * 100))
+            await new Promise(r => setTimeout(r, 0))
+          }
+        }
+      } finally {
+        E.endExportRender()
+      }
+      encoder.finalize()
+      const outBytes = encoder.FS.readFile(encoder.outputFilename)
+      encoder.delete()
+      const blob = new Blob([outBytes.buffer.slice(outBytes.byteOffset, outBytes.byteOffset + outBytes.byteLength)], { type: 'video/mp4' })
+      const tag = wantClay ? '白模预演' : '特效预演'
+      const fname = '导演台' + tag + '_' + dur + 's_24fps_H264.mp4'
+      downloadBlob(blob, fname)
+      setStatus('已导出 ' + dur + ' 秒标准 H.264 MP4 参考视频（24fps 逐帧精确，共 ' + nFrames + ' 帧，约 ' + (blob.size / 1024 / 1024).toFixed(1) + 'MB），可直接拖入画布作为「参考视频/动作参考」驱动视频生成')
+    } catch (e) {
+      setStatus('导出视频失败：' + (e.message || e))
+    }
+    try { if (E.setClayMode) E.setClayMode(!!clayMode); E.applyScene(scRef.current) } catch (e) {}
+    exportBusyRef.current = false
+    setExportProg(null)
+    setBusy(false)
+  }
+
   /* 拖动时间标尺移动游标 */
   const startScrub = (ev) => {
     ev.preventDefault(); ev.stopPropagation()
@@ -3076,6 +3402,7 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
             <button className={lTab === 'scene' ? 'on' : ''} onClick={() => setLTab('scene')}>① 摆角色道具</button>
             <button className={lTab === 'camera' ? 'on' : ''} onClick={() => setLTab('camera')}>② 选镜头构图</button>
             <button className={lTab === 'light' ? 'on' : ''} onClick={() => setLTab('light')}>③ 灯光氛围</button>
+            <button className={lTab === 'fx' ? 'on' : ''} onClick={() => setLTab('fx')}>④ 特效</button>
           </div>
 
           {lTab === 'scene' && (
@@ -3103,6 +3430,14 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
                 <button className="d3x-tpl hot" onClick={() => applyQuickTemplate('rooftop')} title="现代夜景高楼天台，铁网与远处亮灯楼宇，冷暖逆光对峙"><b>🌃 天台决战</b><span>城市夜景 · 手持/推镜</span></button>
               </div>
               <div className="d3x-tip" style={{ marginBottom: 12 }}>点上方任一剧情场景：自动配好写实布景、灯光、人物动作时间表与 3 段运镜，打开后点底部「▶ 播放」即可看整段戏！</div>
+
+              <div className="d3x-sec-t"><span>✦ 高难动捕 + 3D 特效大片 <em>一键开拍</em></span></div>
+              <div className="d3x-tpl-grid" style={{ marginBottom: 6 }}>
+                <button className="d3x-tpl hot" onClick={() => applyQuickTemplate('fxSwordQi')} title="真动捕法术蓄力、剑术斩击、腾空闪避、倒地，配合月牙剑气与万剑齐发"><b>☾ 剑气纵横</b><span>剑气斩 · 万剑齐发</span></button>
+                <button className="d3x-tpl hot" onClick={() => applyQuickTemplate('fxBlastRun')} title="真动捕全速冲刺、前滚翻突围、重拳反击，配合爆炸碎石、冲击波与落雷"><b>✸ 爆裂突围</b><span>前滚翻 · 爆破冲击波</span></button>
+                <button className="d3x-tpl hot" onClick={() => applyQuickTemplate('fxStormGod')} title="真动捕聚气蓄力、浮空悬浮、法术轰击，配合护体罡气罩、龙卷风与真气光柱"><b>⚡ 风暴法相</b><span>浮空施法 · 真气光柱</span></button>
+              </div>
+              <div className="d3x-tip" style={{ marginBottom: 12 }}>全新 CC0 真动捕动作与 3D 特效已排好时间轴！开启顶部「◐ 白模预览」再导出逐帧视频，即可作为纯白模参考喂给视频模型生成大片。</div>
 
               <div className="d3x-sec-t"><span>经典场景一键开拍 <em>静态摆拍机位</em></span></div>
               <div className="d3x-tpl-grid" style={{ marginBottom: 14 }}>
@@ -3176,6 +3511,73 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
                 const f = e.target.files && e.target.files[0]; if (f) uploadModel(f)
                 e.target.value = ''
               }} />
+            </div>
+          )}
+
+          {lTab === 'fx' && (
+            <div className="d3x-pane">
+              <div className="d3x-card">
+                <div className="d3x-sec-t" style={{ marginTop: 0 }}><span>✦ 添加 3D 特效到时间轴</span></div>
+                <div className="d3x-tip" style={{ lineHeight: 1.6, marginBottom: 8 }}>设定「第几秒触发」和「跟着谁动」，点击下面卡片即可排到时间轴。配合动作里的「法术轰击 / 挥剑斩击 / 前翻滚」效果最震撼！</div>
+                <div className="d3x-row" style={{ marginBottom: 8 }}>
+                  <label style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 5 }}>第
+                    <input type="number" min="0" max="60" step="0.5" value={fxAddSec} onChange={e => setFxAddSec(Math.max(0, Number(e.target.value) || 0))} style={{ width: 58, background: '#1a1f30', border: '1px solid rgba(124,140,255,.3)', color: '#fff', borderRadius: 6, padding: '4px 6px' }} />
+                  秒触发</label>
+                  <button type="button" className="d3x-btn sm" onClick={() => setFxAddSec(+Number(playT.toFixed(2)))}>取游标 {playT.toFixed(1)}s</button>
+                </div>
+                <div className="d3x-fld-l"><span>跟随目标（移动特效中心或跟随角色）</span></div>
+                <select className="d3x-sel" value={fxBindId} onChange={e => setFxBindId(e.target.value)}>
+                  <option value="">固定位置（落在下方坐标或选中角色处）</option>
+                  {curObjs.filter(o => o.kind === 'character').map(o => <option key={o.id} value={o.id}>跟随角色：{o.name}（含朝向）</option>)}
+                </select>
+                {!fxBindId && (
+                  <div className="d3x-row" style={{ marginTop: 6 }}>
+                    <span style={{ fontSize: 11.5, color: 'rgba(255,255,255,.55)' }}>中心坐标 x / z：</span>
+                    <input type="number" step="0.5" defaultValue="0" id="d3x-fx-posx" style={{ width: 56, background: '#1a1f30', border: '1px solid rgba(124,140,255,.3)', color: '#fff', borderRadius: 6, padding: '3px 5px' }} />
+                    <input type="number" step="0.5" defaultValue="0" id="d3x-fx-posz" style={{ width: 56, background: '#1a1f30', border: '1px solid rgba(124,140,255,.3)', color: '#fff', borderRadius: 6, padding: '3px 5px' }} />
+                  </div>
+                )}
+              </div>
+
+              <div className="d3x-fx-grid">
+                {D3_FX_TYPES.map(f => (
+                  <button key={f.key} type="button" className="d3x-fx-card" onClick={() => {
+                    if (!fxBindId) {
+                      const ex = document.getElementById('d3x-fx-posx'), ez = document.getElementById('d3x-fx-posz')
+                      if (ex && ez) window.__d3LastFxPos = [Number(ex.value) || 0, 0, Number(ez.value) || 0]
+                    }
+                    addFxEvent(f.key, fxAddSec)
+                    if (!fxBindId && window.__d3LastFxPos) {
+                      setTimeout(() => {
+                        const list = scRef.current.fxEvents || []
+                        const last = list[list.length - 1]
+                        if (last && last.type === f.key) update(s2 => ({ ...s2, fxEvents: (s2.fxEvents || []).map(e => e.id === last.id ? { ...e, pos: window.__d3LastFxPos } : e) }), true)
+                        window.__d3LastFxPos = null
+                      }, 30)
+                    }
+                  }} title={f.sub + '（默认持续 ' + f.dur + ' 秒）'}>
+                    <span className="ic" style={{ background: f.color + '26', color: f.color, borderColor: f.color + '55' }}>{f.icon}</span>
+                    <span className="tx"><b>{f.label}</b><small>{f.sub}</small></span>
+                    <em>+{f.dur}s</em>
+                  </button>
+                ))}
+              </div>
+
+              <div className="d3x-sec-t" style={{ marginTop: 14 }}><span>已排入时间轴的特效 <em>{curFxList.length} 个</em></span></div>
+              {curFxList.length ? curFxList.map(ev => {
+                const spec = D3_FX_TYPES.find(x => x.key === ev.type) || D3_FX_TYPES[0]
+                const ch = curObjs.find(o => o.id === ev.bindCharId)
+                return (
+                  <div key={ev.id} className={'d3x-fx-item' + (selFxId === ev.id ? ' on' : '')} onClick={() => { setSelFxId(ev.id); setSelMoveId(''); setSelKf(null); seekTo(Number(ev.start) || 0) }}>
+                    <span className="badge" style={{ color: spec.color }}>{spec.icon}</span>
+                    <div className="info">
+                      <b>{spec.label}</b>
+                      <small>第 {Number(ev.start).toFixed(1)}s ~ {(Number(ev.start) + Number(ev.duration)).toFixed(1)}s · {ch ? '跟随 ' + ch.name : '固定位置'}</small>
+                    </div>
+                    <button type="button" className="d3x-btn sm" onClick={e => { e.stopPropagation(); delFx(ev.id) }}>删</button>
+                  </div>
+                )
+              }) : <div className="d3x-tip">还没有排特效，点上方卡片立即添加。开启顶部「◐ 白模预览」后，特效也会自动变成纯浅灰白模几何体。</div>}
             </div>
           )}
 
@@ -3493,6 +3895,7 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
                 <button type="button" className="d3x-tl-b" onClick={autoDemoTimeline} title="一键生成 12 秒示范人物动作与三段连续运镜">✦ 一键排戏</button>
                 <button type="button" className="d3x-tl-b" onClick={applyFrameToScene} title="把当前游标所在秒的人物位置与动作写回场景">◎ 应用此帧</button>
                 <button type="button" className={'d3x-tl-b' + (recTl ? ' del' : '')} onClick={startRecordTimeline} title={recTl ? '点击提前停止并保存已录制的视频' : '把当前时间轴从 0 秒完整录制成视频文件下载（配合顶部「白模预览」即可录白模动作视频，用于动作参考或视频生视频）'}>{recTl ? '■ 停止并保存' : '⬇ 录视频'}</button>
+                <button type="button" className="d3x-tl-b" style={{ borderColor: 'rgba(124,200,255,.45)', color: '#a8dcff' }} disabled={exportProg !== null} onClick={() => { setMp4Dur(Math.min(12, tlData.duration)); setMp4Modal(true) }} title="按 24fps 逐帧精确渲染时间轴（人物动作+运镜+特效），绝不跳帧卡顿，导出标准白模/特效参考视频">⬇ 逐帧导出</button>
                 <button type="button" className="d3x-tl-exp" disabled={busy} onClick={doExportTimeline} title={onlyImage ? '按运镜段拆成参考图节点到画布' : '按运镜段拆成「参考图节点 → 视频镜头节点」到画布，自带运镜英文提示词、分秒动作时间表与对应时长'}>{busy ? '导出中…' : (onlyImage ? '⇪ 按时间轴出参考图' : '⇪ 按时间轴出分镜段')}</button>
                 <button type="button" className="d3x-tl-close" onClick={closeTimeline} title="收起时间轴并恢复场景摆放">×</button>
               </div>
@@ -3501,6 +3904,7 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
                 <div className="d3x-tl-sides">
                   <div className="d3x-tl-side">秒刻度</div>
                   <div className="d3x-tl-side">🎥 运镜</div>
+                  <div className="d3x-tl-side">✦ 特效</div>
                   <div className="d3x-tl-side char-side">
                     <select value={tlTrackCharId} onChange={e => setTlCharId(e.target.value)} title="选择要排动作时间表的表演角色">
                       {!tlTrackCharId && <option value="">选角色</option>}
@@ -3518,12 +3922,26 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
                     {tlData.camMoves.map(m => (
                       <button key={m.id} type="button" className={'d3x-tl-cblk' + (selMoveId === m.id ? ' on' : '')}
                         style={{ left: (2 + m.start / tlData.duration * 96) + '%', width: ((m.end - m.start) / tlData.duration * 96) + '%' }}
-                        onPointerDown={e => { e.stopPropagation(); setSelMoveId(m.id); setSelKf(null); seekTo(m.start) }}
+                        onPointerDown={e => { e.stopPropagation(); setSelMoveId(m.id); setSelKf(null); setSelFxId(''); seekTo(m.start) }}
                         title={`${(D3_MOVE_INFO[m.move] || {}).zh} · ${m.start}s ~ ${m.end}s（点击选中后可在下方修改）`}>
                         {(D3_MOVE_INFO[m.move] || {}).zh}
                       </button>
                     ))}
                     {!tlData.camMoves.length && <div className="d3x-tl-empty-tip">还没有运镜：点击下方快捷运镜按钮即可插入一段</div>}
+                  </div>
+                  <div className="d3x-tl-lane fx-lane">
+                    {curFxList.map(ev => {
+                      const spec = D3_FX_TYPES.find(x => x.key === ev.type) || D3_FX_TYPES[0]
+                      return (
+                        <button key={ev.id} type="button" className={'d3x-tl-cblk fx-blk' + (selFxId === ev.id ? ' on' : '')}
+                          style={{ left: (2 + (Number(ev.start) || 0) / tlData.duration * 96) + '%', width: Math.max(4, (Number(ev.duration) || 1) / tlData.duration * 96) + '%', borderColor: spec.color + '99', background: spec.color + '38' }}
+                          onPointerDown={e => { e.stopPropagation(); setSelFxId(ev.id); setSelMoveId(''); setSelKf(null); seekTo(Number(ev.start) || 0) }}
+                          title={`${spec.label} · 第 ${Number(ev.start).toFixed(1)}s 起持续 ${Number(ev.duration).toFixed(1)}s（点下方改秒数）`}>
+                          {spec.icon} {spec.label}
+                        </button>
+                      )
+                    })}
+                    {!curFxList.length && <div className="d3x-tl-empty-tip">还没有特效：点左侧「④ 特效」选择剑气 / 爆炸 / 落雷 / 万剑齐发等加入当前秒</div>}
                   </div>
                   <div className="d3x-tl-lane char-lane" onDoubleClick={e => {
                     e.stopPropagation()
@@ -3536,7 +3954,7 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
                     {((tlData.charTracks || {})[tlTrackCharId] || []).map(k => (
                       <button key={k.id} type="button" className={'d3x-tl-kf' + (selKf && selKf.id === k.id ? ' on' : '')}
                         style={{ left: (2 + k.time / tlData.duration * 96) + '%' }}
-                        onPointerDown={e => { e.stopPropagation(); setSelKf({ oid: tlTrackCharId, id: k.id }); setSelMoveId(''); setTlCharId(tlTrackCharId); seekTo(k.time) }}
+                        onPointerDown={e => { e.stopPropagation(); setSelKf({ oid: tlTrackCharId, id: k.id }); setSelMoveId(''); setSelFxId(''); setTlCharId(tlTrackCharId); seekTo(k.time) }}
                         title={`第 ${k.time}s · ${(CHAR_ANIMS.find(a => a[0] === k.anim) || [])[1] || k.anim}（点击定位编辑）`} />
                     ))}
                     {!((tlData.charTracks || {})[tlTrackCharId] || []).length && <div className="d3x-tl-empty-tip">双击此处任意秒位置，即可给「{tlTrackChar ? tlTrackChar.name : '角色'}」记一个动作关键帧</div>}
@@ -3586,6 +4004,22 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
                     </>
                   )
                 })() : (
+                  selFx ? (
+                    <>
+                      <span className="d3x-tl-etag kf">✦ {((D3_FX_TYPES.find(x => x.key === selFx.type) || {}).label) || '特效'}</span>
+                      <label className="d3x-tl-lab">第<input className="d3x-tl-num sm" type="number" step="0.2" min="0" value={selFx.start} onChange={e => patchFx(selFx.id, { start: Math.max(0, Number(e.target.value) || 0) })} />秒触发</label>
+                      <label className="d3x-tl-lab">持续<input className="d3x-tl-num sm" type="number" step="0.2" min="0.3" value={selFx.duration} onChange={e => patchFx(selFx.id, { duration: Math.max(0.3, Number(e.target.value) || 1) })} />秒</label>
+                      <label className="d3x-tl-lab">大小<input className="d3x-tl-num sm" type="number" step="0.1" min="0.3" max="4" value={selFx.scale || 1} onChange={e => patchFx(selFx.id, { scale: Math.max(0.3, Number(e.target.value) || 1) })} />×</label>
+                      <label className="d3x-tl-lab">左右偏移<input className="d3x-tl-num sm" type="number" step="0.5" value={selFx.pos?.[0] || 0} onChange={e => { const p = [...(selFx.pos || [0, 0, 0])]; p[0] = Number(e.target.value) || 0; patchFx(selFx.id, { pos: p }) }} /></label>
+                      <label className="d3x-tl-lab">前后偏移<input className="d3x-tl-num sm" type="number" step="0.5" value={selFx.pos?.[2] || 0} onChange={e => { const p = [...(selFx.pos || [0, 0, 0])]; p[2] = Number(e.target.value) || 0; patchFx(selFx.id, { pos: p }) }} /></label>
+                      <select className="d3x-tl-sel subj" value={selFx.bindCharId || ''} onChange={e => patchFx(selFx.id, { bindCharId: e.target.value })} title="绑定角色后特效跟着该角色走">
+                        <option value="">固定位置</option>
+                        {curObjs.filter(o => o.kind === 'character').map(o => <option key={o.id} value={o.id}>跟随：{o.name}</option>)}
+                      </select>
+                      <button type="button" className="d3x-tl-b" onClick={() => { tlLiveRef.current = { ...tlLiveRef.current, t: Number(selFx.start), preview: true, playing: false }; setPlayT(Number(selFx.start)) }} title="把时间轴游标定位到该特效触发瞬间查看效果">◎ 预览触发</button>
+                      <button type="button" className="d3x-tl-b del" onClick={() => delFx(selFx.id)}>删除特效</button>
+                    </>
+                  ) : (
                   <>
                     <span className="d3x-tl-lab" style={{ marginRight: 2 }}>在 {playT.toFixed(1)}s 加运镜：</span>
                     {[['push', '缓推近'], ['pull', '拉远'], ['slideL', '左横移'], ['slideR', '右横移'], ['orbitL', '左环绕'], ['rise', '升镜'], ['follow', '跟随'], ['handheld', '手持感']].map(([mk2, ml]) => (
@@ -3593,6 +4027,7 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
                     ))}
                     {tlTrackChar && <button type="button" className="d3x-tl-chip kf" onClick={() => recordKeyframe(playT)} title={`把「${tlTrackChar.name}」当前在场景中的站位与动作记录到第 ${playT.toFixed(1)} 秒`}>◆ 记人物关键帧</button>}
                   </>
+                )
                 )}
               </div>
             </div>
@@ -3665,10 +4100,17 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
                         </div>
                         <span className="applied">应用到：{selObj.name}</span>
                       </div>
+                      {actTab === 'action' && (
+                        <div className="d3x-chip-row" style={{ marginTop: 6, marginBottom: 4 }}>
+                          <button type="button" className={'d3x-chip' + (actCat === 'all' ? ' on' : '')} style={actCat === 'all' ? { borderColor: '#7c8cff', color: '#fff' } : {}} onClick={() => setActCat('all')}>全部动作</button>
+                          <button type="button" className={'d3x-chip' + (actCat === 'mocap' ? ' on' : '')} style={actCat === 'mocap' ? { borderColor: '#7c8cff', background: 'rgba(124,140,255,.25)', color: '#fff' } : { borderColor: 'rgba(124,140,255,.35)', color: '#c9d2ff' }} onClick={() => setActCat('mocap')}>✦ 真动捕高难动作（{D3_MOCAP_CLIPS.length}）</button>
+                        </div>
+                      )}
                       {(() => {
                         const src = actTab === 'action' ? D3_ACTION_CARD_LIST : D3_POSE_CARD_LIST
                         const ql = actQuery.trim().toLowerCase()
                         const list = src.filter(it => {
+                          if (actTab === 'action' && actCat === 'mocap' && !isMocapAnim(it.key)) return false
                           if (actScope === 'fav' && !favAnims.includes(it.key)) return false
                           if (ql && !(it.label.toLowerCase().includes(ql) || it.key.toLowerCase().includes(ql) || (it.sub || '').toLowerCase().includes(ql))) return false
                           return true
@@ -3799,6 +4241,35 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
           )}
         </div>
       </div>
+      {mp4Modal && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(5,7,14,.62)', display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={() => setMp4Modal(false)}>
+          <div style={{ width: 420, borderRadius: 14, background: '#161a28', border: '1px solid rgba(124,140,255,.4)', padding: 20, color: '#eef0ff', boxShadow: '0 20px 60px rgba(0,0,0,.6)' }} onClick={e => e.stopPropagation()}>
+            <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 6 }}>⬇ 逐帧精确导出预演视频（24fps 不丢帧）</div>
+            <div style={{ fontSize: 12, color: 'rgba(255,255,255,.62)', lineHeight: 1.6, marginBottom: 14 }}>按 LibTV 白模工作流逐帧离线渲染：每一帧的时间严格按 1/24 秒推进人物动作、运镜和 3D 特效，不受电脑卡顿影响，导出后可直接拖进画布作为「参考视频」驱动视频模型生成最终大片。</div>
+            <div style={{ fontSize: 13, marginBottom: 8 }}>导出时长</div>
+            <div className="d3x-chip-row" style={{ marginBottom: 14 }}>
+              {[4, 6, 8, 12, Math.round(tlData.duration)].filter((v, i, arr) => arr.indexOf(v) === i).map(d => (
+                <button key={d} type="button" className="d3x-chip" style={mp4Dur === d ? { borderColor: '#7c8cff', background: 'rgba(124,140,255,.25)', color: '#fff' } : {}} onClick={() => setMp4Dur(d)}>{d} 秒</button>
+              ))}
+            </div>
+            <div style={{ fontSize: 13, marginBottom: 8 }}>画面模式</div>
+            <div className="d3x-chip-row" style={{ marginBottom: 16 }}>
+              <button type="button" className="d3x-chip" style={mp4Mode === 'white' ? { borderColor: '#d8d8d8', background: 'rgba(255,255,255,.18)', color: '#fff' } : {}} onClick={() => setMp4Mode('white')}>◐ 纯白模预演（推荐喂 AI）</button>
+              <button type="button" className="d3x-chip" style={mp4Mode === 'color' ? { borderColor: '#7c8cff', background: 'rgba(124,140,255,.25)', color: '#fff' } : {}} onClick={() => setMp4Mode('color')}>✦ 彩色真人+彩色特效预览</button>
+            </div>
+            <div style={{ fontSize: 11.5, color: 'rgba(255,255,255,.5)', marginBottom: 14, lineHeight: 1.5 }}>浏览器支持 H.264 硬编码时直接输出标准 MP4（LibTV 同款编码）；固定输出 24fps H.264 MP4（与 LibTV 白模视频编码规格一致）。</div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button type="button" className="d3x-btn" onClick={() => setMp4Modal(false)}>取消</button>
+              <button type="button" className="d3x-btn pri" onClick={doExportFrameVideo}>开始逐帧导出（{mp4Dur}s）</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {exportProg !== null && (
+        <div style={{ position: 'fixed', left: '50%', top: 80, transform: 'translateX(-50%)', zIndex: 9998, padding: '12px 22px', borderRadius: 12, background: 'rgba(20,24,38,.95)', border: '1px solid rgba(124,140,255,.5)', color: '#fff', fontSize: 13, boxShadow: '0 12px 32px rgba(0,0,0,.45)' }}>
+          正在逐帧精确渲染导出… <b style={{ color: '#a8dcff' }}>{exportProg}%</b>（请勿关闭导演台）
+        </div>
+      )}
     </div>
   )
 }
