@@ -865,6 +865,11 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
         <div className="phub-spacer" />
         <button className="phub-btn primary sm" onClick={() => setSendOpen(true)}>📤 发送到画布</button>
         <button className="phub-btn sm" onClick={goScripts}>短剧工作室 →</button>
+        <button className={'phub-btn sm' + (aiOpen ? ' primary' : '')} onClick={() => {
+          const next = !aiOpen
+          setAiOpen(next)
+          if (next && !aiSteps.length) pushStep({ kind: 'msg', role: 'ai', text: '你好，我是当前项目的专属 Agent。权限严格限定在「' + project.name + '」项目系统内，可帮你写剧集、拆分镜、改提示词和发送画布；敏感操作会先请你确认。' })
+        }}>✦ 项目 AGENT</button>
       </div>
 
       <div className="phub-shell">
@@ -876,16 +881,6 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
                 <span className="phub-nav-ic">{t.icon}</span><span>{t.label}</span>
               </button>
             ))}
-          </div>
-          <div className="phub-sidenav-foot">
-            <button className={'phub-nav-item phub-agent-entry' + (aiOpen ? ' active' : '')} onClick={() => {
-              const next = !aiOpen
-              setAiOpen(next)
-              if (next && !aiSteps.length) pushStep({ kind: 'msg', role: 'ai', text: '你好，我是当前项目的专属 Agent。权限严格限定在「' + project.name + '」项目系统内，可帮你写剧集、拆分镜、改提示词和发送画布；敏感操作会先请你确认。' })
-            }}>
-              <span className="phub-nav-ic">✦</span><span>{aiOpen ? '收起 AGENT' : '项目 AGENT'}</span>
-            </button>
-            <div className="phub-agent-cap">🔒 仅限当前项目权限</div>
           </div>
         </aside>
 
