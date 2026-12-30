@@ -25,10 +25,12 @@ main.main > .ac-page > .ac-nav,
   display: flex !important; align-items: center; gap: 8px !important;
   padding: 8px 10px !important; border-radius: 10px !important;
   font-size: 12.8px; font-weight: 500; color: #aab6d3;
+  white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important;
   border: 1px solid transparent !important; margin-top: 2px;
   transition: background .18s ease, border-color .18s ease, color .18s ease, box-shadow .18s ease;
 }
 .ac-page .ac-nav-item .ac-num {
+  flex-shrink: 0 !important;
   width: auto !important; min-width: 24px; padding: 1px 5px; border-radius: 6px; text-align: center;
   font-size: 10.5px; font-weight: 700; line-height: 1.5;
   background: rgba(var(--ac-rgb), .1); color: color-mix(in srgb, var(--ac1) 65%, #c8d4f0);
