@@ -283,7 +283,7 @@ export default function useScriptsStudio({ pid, now, query, settings }) {
       return
     }
     try {
-      await del('/api/scripts/' + s.id)
+      await del('/api/scripts/' + s.id + '?confirm_name=' + encodeURIComponent(s.title || '未命名'))
       const l = await get(`/api/projects/${pid}/scripts`)
       const arr = Array.isArray(l) ? l : []
       setList(arr)
@@ -323,7 +323,7 @@ export default function useScriptsStudio({ pid, now, query, settings }) {
   const mergeDuplicates = async () => {
     if (!notice) return
     const ids = (notice.dups || []).map(d => d.script_id).filter(id => id !== notice.targetId)
-    for (const id of ids) { try { await del('/api/scripts/' + id) } catch (e) {} }
+    for (const id of ids) { try { const t = ((notice.dups || []).find(d => d.script_id === id) || {}).title || (list.find(x => x.id === id) || {}).title || '未命名'; await del('/api/scripts/' + id + '?confirm_name=' + encodeURIComponent(t)) } catch (e) {} }
     const keepId = notice.targetId
     setNotice(null)
     const l = await get(`/api/projects/${pid}/scripts`)

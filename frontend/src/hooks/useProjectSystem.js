@@ -157,7 +157,7 @@ export default function useProjectSystem({ pid, project, settings, now, query })
     const forPid = pid
     setDelTarget(null)
     try {
-      await del('/api/scripts/' + t.s.id)
+      await del('/api/scripts/' + t.s.id + '?confirm_name=' + encodeURIComponent(t.s.title || '未命名'))
       if (pidRef.current !== forPid) return
       if (viewId === t.s.id) setViewId('')
       await loadScripts(); loadShots(); loadHistory()
@@ -228,7 +228,7 @@ export default function useProjectSystem({ pid, project, settings, now, query })
     if (!upNotice) return
     const forPid = pid
     const ids = (upNotice.dups || []).map(d => d.script_id).filter(id => id !== upNotice.targetId)
-    for (const id of ids) { try { await del('/api/scripts/' + id) } catch (e) {} }
+    for (const id of ids) { try { const t = (scripts.find(x => x.id === id) || {}).title || '未命名'; await del('/api/scripts/' + id + '?confirm_name=' + encodeURIComponent(t)) } catch (e) {} }
     if (pidRef.current !== forPid) return
     const keep = upNotice.targetId
     setUpNotice(null); await loadScripts(); setViewId(keep); say('已合并去重：重复分集已删除')

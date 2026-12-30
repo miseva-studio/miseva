@@ -538,9 +538,9 @@ export default function App() {
               </div>
               {link('canvas', '画布', '❖')}
               {link('knowledge', '项目库', '📚')}
-              {link('novel', '小说系统', '📖')}
               {link('assets', '素材库', '🗂')}
               {link('workflows', '在线生成', '✨', null, 'workflows', ONLINE_VIEWS)}
+              {link('novel', '小说系统', '📖')}
               {link('chat', '觅映助手', '💬')}
               {link('skillpack', '专家SKILL', '🧩')}
               {link('scripts', '短剧工作室', '🎬', <span className="badge new">NEW</span>)}

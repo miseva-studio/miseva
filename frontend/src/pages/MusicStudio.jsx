@@ -61,7 +61,8 @@ export default function MusicStudio({ nav }) {
   const [modelTargetRoot, setModelTargetRoot] = useState('')
   const [aceError, setAceError] = useState('')
   const [trackFilter, setTrackFilter] = useState('')
-  const [savedTip, setSavedTip] = useState('草稿就绪')
+  const [savedTip, setSavedTip] = useState('未编辑 · 输入内容后自动保存草稿')
+  const userEditedRef = useRef(false)
   const [titleCands, setTitleCands] = useState([])
 
   // 共享播放器
@@ -136,6 +137,10 @@ export default function MusicStudio({ nav }) {
   // 自动保存草稿（防抖 1.5s）
   useEffect(() => {
     if (!hydrated || !arr) return
+    if (!userEditedRef.current) {
+      setSavedTip('未编辑 · 输入内容后自动保存草稿')
+      return
+    }
     setSavedTip('正在编辑…')
     const t = setTimeout(async () => {
       try {
@@ -421,7 +426,7 @@ export default function MusicStudio({ nav }) {
   const sourceLabel = (s) => ({ synth: '本机编曲', ai: 'AI 整曲', edit: '后期精修', mix: '多轨混音', upload: '上传音频', library: '曲库音频' }[s] || s || '音频')
 
   return (
-    <div className="ams-root">
+    <div className="ams-root" onChangeCapture={() => { userEditedRef.current = true }}>
       {/* 顶部 */}
       <div className="ams-topbar">
         <div className="ams-brand">

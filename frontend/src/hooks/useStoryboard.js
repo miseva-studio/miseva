@@ -142,7 +142,7 @@ export default function useStoryboard({ pid, now, query }) {
     const ok = await uiTypeConfirm(`确定删除第 ${ep >= 0 ? ep + 1 : '?'} 集剧本「${fullName}」吗？该集分镜也会一并删除。请输入该集完整名称以确认。`, fullName, '确认删除')
     if (!ok) return
     try {
-      await del('/api/scripts/' + id)
+      await del('/api/scripts/' + id + '?confirm_name=' + encodeURIComponent(fullName))
       setSelEp(prev => { const n = new Set(prev); n.delete(id); return n })
       await load()
       touchCanvas()
@@ -156,7 +156,7 @@ export default function useStoryboard({ pid, now, query }) {
     const pname = (pj && pj.name) || '当前项目'
     const ok = await uiTypeConfirm(`将删除选中的 ${ids.length} 集剧本（分镜一并删除）。请输入完整名称「${pname}」以确认：`, pname, '确认删除')
     if (!ok) return
-    Promise.all(ids.map(id => del('/api/scripts/' + id).catch(() => {}))).then(() => { setSelEp(new Set()); setBatch(false); load(); touchCanvas() })
+    Promise.all(ids.map(id => { const t = (scripts.find(x => x.id === id) || {}).title || '未命名'; return del('/api/scripts/' + id + '?confirm_name=' + encodeURIComponent(t)).catch(() => {}) })).then(() => { setSelEp(new Set()); setBatch(false); load(); touchCanvas() })
   }
   const batchGen = async () => {
     const ids = [...selEp]

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { get, post, patch, del } from '../api.js'
-import { uiConfirm, uiAlert, toast } from '../ui.js'
+import { uiConfirm, uiAlert, uiTypeConfirm, toast } from '../ui.js'
 import '../novelSystem.css'
 
 /* ---------------- 工具函数 ---------------- */
@@ -449,81 +449,38 @@ function ExportModal({ book, onClose }) {
 
 /* ---------------- 防误删确认弹窗 ---------------- */
 function DeleteBookModal({ book, onClose, onDone }) {
-  const [info, setInfo] = useState(null)
-  const [inputName, setInputName] = useState('')
+  const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  useEffect(() => { get(`/api/novel/books/${encodeURIComponent(book.id)}/delete-preview`).then(setInfo).catch(e => setErr(e.message)) }, [book.id])
-  const okMatch = inputName.trim() === book.title
+  const [preview, setPreview] = useState(null)
+  useEffect(() => { get(`/api/novel/books/${book.id}/delete-preview`).then(setPreview).catch(() => {}) }, [book.id])
+  const okMatch = name.trim() !== '' && name.trim() === (book.title || '').trim()
   const submit = async () => {
-    if (!okMatch) return
+    if (!okMatch || busy) return
     setBusy(true); setErr('')
     try {
-      await del(`/api/novel/books/${encodeURIComponent(book.id)}?confirm_name=${encodeURIComponent(book.title)}`)
+      await del(`/api/novel/books/${encodeURIComponent(book.id)}?confirm_name=${encodeURIComponent(name.trim())}`)
       onDone()
-    } catch (e) { setErr(e.message); setBusy(false) }
+    } catch (e) { setErr(e.message || '删除失败'); setBusy(false) }
   }
   return (
-    <Modal title="删除小说 · 安全保护" sub="为避免误删，请核对下方将被清理的内容，并输入完整书名确认" onClose={onClose}
-      footer={<><div className="nvs-err">{err}</div><div className="nvs-btns-r"><button type="button" className="nvs-btn" onClick={onClose}>我再想想</button><button type="button" className="nvs-btn danger" disabled={!okMatch || busy} onClick={submit}>{busy ? '处理中…' : '确认移入回收站'}</button></div></>}>
-      <div className="nvs-del-list">
-        <div className="nvs-del-book">《{book.title}》</div>
-        {info ? (
-          <ul>
-            <li>小说目录：<b>{info.chapter_count}</b> 集，共 <b>{fmtW(info.word_count)}</b> 正文</li>
-            <li>专属项目库「{info.kb_name}」内归档文档：<b>{info.kb_docs}</b> 份（含正文 MD 与设定文件）</li>
-            {info.published_scripts > 0 && <li className="warn-t">当前已挂载到短剧工作台的剧本引用：<b>{info.published_scripts}</b> 份{info.published_shots > 0 ? `，关联分镜镜头 ${info.published_shots} 个` : ''}</li>}
-          </ul>
-        ) : <div className="nvs-mini-note">正在统计关联数据…</div>}
+    <Modal title="永久删除小说（不可恢复）" sub="必须输入完整书名确认 · 删除后不进入回收站，直接彻底销毁" onClose={onClose} className="nvs-modal-danger" footer={<><div className="nvs-err">{err}</div><div className="nvs-btns-r"><button type="button" className="nvs-btn" onClick={onClose}>取消</button><button type="button" className="nvs-btn danger" disabled={!okMatch || busy} onClick={submit}>{busy ? '正在彻底删除…' : '确认永久删除'}</button></div></>}>
+      <div className="nvs-warn-box">
+        <p><b>即将永久删除《{book.title}》，以下内容将全部随之物理删除，不可恢复：</b></p>
+        <ul>
+          <li>全部 <b>{preview ? preview.chapter_count : book.chapter_count}</b> 集小说正文、历史版本、作品设定与 AGENT 对话记录；</li>
+          <li>已对齐的 <b>{preview ? preview.script_count : book.script_count}</b> 集剧本、分镜镜头及其<b>全部生成的图片 / 视频 / 音频素材（含服务器文件）</b>；</li>
+          <li>外部短剧工作台、画布、任务中的相关引用（承载项目一并删除）；</li>
+          <li>项目库中自动创建的同名项目库（{preview?.kb_name || book.title}）、全部文件夹与 <b>{preview ? preview.kb_docs : '全部'} 份 MD 文档</b>。</li>
+        </ul>
       </div>
-      <div className="nvs-tipbox safe">
-        <b>🛡 三重防误删保护</b>
-        <p>1. 点击确认后会<b>立即撤回并隐藏外部所有引用</b>（短剧工作室、分镜、工作台项目列表中不再出现），剧本与分镜数据完整备份保留。<br />
-        2. 随后放入<b>回收站</b>（不会立刻销毁正文），你可以随时在「回收站」一键恢复。<br />
-        3. 只有进入回收站后再次输入完整书名执行「彻底删除」，才会永久清除该项目库文件夹、所有 MD 与全部小说数据。</p>
-      </div>
-      <label className="nvs-lb">请输入完整小说名称「<b>{book.title}</b>」以确认<input className="nvs-in" value={inputName} onChange={e => setInputName(e.target.value)} placeholder={book.title} autoFocus /></label>
+      <label className="nvs-field"><span className="nvs-label">请输入完整小说名称「<b>{book.title}</b>」以确认永久删除</span>
+        <input className="nvs-in" autoFocus value={name} onChange={e => setName(e.target.value)} placeholder={book.title} />
+      </label>
     </Modal>
   )
 }
 
-/* ---------------- 回收站弹窗 ---------------- */
-function TrashModal({ trash, onClose, onChange }) {
-  const [busyId, setBusyId] = useState('')
-  const restore = async (b) => {
-    setBusyId(b.id)
-    try { await post(`/api/novel/books/${b.id}/restore`); await onChange() } catch (e) { uiAlert(e.message) }
-    setBusyId('')
-  }
-  const purge = async (b) => {
-    const nm = window.prompt(`【最后一步 · 彻底删除不可恢复】\n将永久删除《${b.title}》全部 ${b.chapter_count} 集正文、历史版本、AGENT 对话记录，以及专属项目库「${b.kb_name}」里的全部文件夹和 MD 文档。\n\n请输入完整书名「${b.title}」确认彻底删除：`)
-    if (nm === null) return
-    if (nm !== b.title) { toast('输入名称不一致，已取消彻底删除'); return }
-    setBusyId(b.id)
-    try { await post(`/api/novel/books/${b.id}/purge?confirm_name=${encodeURIComponent(b.title)}`); await onChange(); toast('已彻底删除并清理所有关联数据') } catch (e) { uiAlert(e.message) }
-    setBusyId('')
-  }
-  return (
-    <Modal title="小说回收站" sub="移入回收站的小说已从短剧工作台等外部模块撤回引用；恢复后数据原样回到书架" onClose={onClose}
-      footer={<div className="nvs-btns-r"><button type="button" className="nvs-btn" onClick={onClose}>关闭</button></div>}>
-      {!trash.length ? <div className="nvs-empty-mini">回收站是空的，没有待清理的小说</div> : (
-        <div className="nvs-trash-list">
-          {trash.map(b => (
-            <div className="nvs-trash-row" key={b.id}>
-              <div className="nvs-trash-info"><b>《{b.title}》</b><span>{b.chapter_count} 集 · {fmtW(b.word_count)} · 删除于 {fmtTime(b.trash_at)}</span></div>
-              <div className="nvs-btns-r">
-                <button type="button" className="nvs-btn sm" disabled={busyId === b.id} onClick={() => restore(b)}>↺ 恢复</button>
-                <button type="button" className="nvs-btn sm danger" disabled={busyId === b.id} onClick={() => purge(b)}>彻底删除</button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </Modal>
-  )
-}
-
-/* ---------------- 历史版本弹窗 ---------------- */
 function VersionsModal({ chapter, onClose, onRestored }) {
   const [list, setList] = useState([])
   const [viewContent, setViewContent] = useState(null)
@@ -607,6 +564,42 @@ function BatchGenModal({ book, onClose, onDone }) {
 }
 
 /* ---------------- 模式说明弹窗 ---------------- */
+function LinkProjectModal({ book, onClose, onDone }) {
+  const [projs, setProjs] = useState([])
+  const [pid, setPid] = useState('')
+  const [fillEmpty, setFillEmpty] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  useEffect(() => {
+    get('/api/novel/linkable-projects').then(arr => { setProjs(arr || []); if (arr && arr.length) setPid(arr[0].id) }).catch(e => setErr(e.message))
+  }, [])
+  const cur = projs.find(p => p.id === pid)
+  const submit = async () => {
+    if (!pid || busy) return
+    setBusy(true); setErr('')
+    try {
+      const r = await post(`/api/novel/books/${book.id}/scripts/link-project`, { project_id: pid, fill_empty_prose: fillEmpty })
+      onDone(`已关联《${r.project_name}》的 ${r.linked_count} 集剧本并自动按集对齐，世界观、人物与分集大纲已同步到作品设定及项目库${r.filled_prose ? `，已为 ${r.filled_prose} 集空白小说填入初稿` : ''}`)
+    } catch (e) { setErr(e.message || '关联失败'); setBusy(false) }
+  }
+  return (
+    <Modal title="关联已有短剧项目的剧本" sub="先做的剧本自动按集对齐进小说，世界观、人物设定与分集大纲自动提取同步到小说和项目库设定" onClose={onClose} footer={<><div className="nvs-err">{err}</div><div className="nvs-btns-r"><button type="button" className="nvs-btn" onClick={onClose}>取消</button><button type="button" className="nvs-btn primary" disabled={!pid || !cur || busy || !cur.script_count} onClick={submit}>{busy ? '正在关联对齐…' : '确认关联并对齐'}</button></div></>}>
+      <label className="nvs-field"><span className="nvs-label">选择已有短剧项目（只读取它的剧本，不会修改源项目内容）</span>
+        <select className="nvs-in" value={pid} onChange={e => setPid(e.target.value)}>
+          {!projs.length && <option value="">（暂无可关联的短剧项目）</option>}
+          {projs.map(p => <option key={p.id} value={p.id}>{p.name}（{p.script_count} 集剧本）</option>)}
+        </select>
+      </label>
+      {cur && !cur.script_count && <div className="nvs-err">所选项目暂无剧本，请先换一个已有剧本的项目</div>}
+      <label className="nvs-check-row" style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 12, fontSize: 13, cursor: 'pointer' }}>
+        <input type="checkbox" checked={fillEmpty} onChange={e => setFillEmpty(e.target.checked)} />
+        <span>同时为尚未写正文的小说集填入剧本整理初稿（已写有正文的小说集绝不覆盖）</span>
+      </label>
+      <div className="nvs-mini-note" style={{ marginTop: 10 }}>自动对齐规则：剧本标题含「第N集」按集号对齐，无集号按顺序对齐；超出小说现有集数时自动补齐目录位；随后自动把场景世界观、出场人物、分集大纲写入「作品设定」并同步项目库《作品设定.md》。</div>
+    </Modal>
+  )
+}
+
 function ModeHelpModal({ onClose }) {
   return (
     <Modal title="两种模式有什么区别？" sub="一本小说可以随时在两种模式间切换，正文和设定永远不会丢" onClose={onClose} wide
@@ -638,7 +631,6 @@ function ModeHelpModal({ onClose }) {
 /* ================= 主页面 ================= */
 export default function NovelSystem(props) {
   const [books, setBooks] = useState([])
-  const [trash, setTrash] = useState([])
   const [loaded, setLoaded] = useState(false)
   const [book, setBook] = useState(null) // 当前书籍详情
   const [curCid, setCurCid] = useState('')
@@ -674,9 +666,8 @@ export default function NovelSystem(props) {
   const notify = (m) => { setToastMsg(m); setTimeout(() => setToastMsg(''), 3000) }
 
   const loadBooks = useCallback(async (keepTrash = true) => {
-    const d = await get('/api/novel/books?include_trash=1')
+    const d = await get('/api/novel/books')
     setBooks(d.books || [])
-    setTrash(d.trash || [])
     setLoaded(true)
     return d.books || []
   }, [])
@@ -822,22 +813,13 @@ export default function NovelSystem(props) {
   }
 
   const deleteChapter = async (c) => {
-    if (!(await uiConfirm(`确定删除第 ${c.num} 集「${c.title}」吗？\n若本集已有改编剧本，剧本会一并移除，后续集号自动前移保持对齐。`, '删除该集'))) return
+    const lbl = (c.title && /第\s*\d+\s*[集章]/.test(c.title)) ? c.title : ('第' + c.num + '集' + (c.title ? ' ' + c.title : ''))
+    if (!(await uiTypeConfirm(`永久删除「${lbl}」吗？该集正文、关联剧本与生成素材会一并彻底删除，后续集号自动前移。请输入完整集名称确认：`, lbl, '永久删除该集'))) return
     try {
-      await del('/api/novel/chapters/' + c.id)
+      await del('/api/novel/chapters/' + c.id + '?confirm_title=' + encodeURIComponent(lbl))
       if (curCid === c.id) setCurCid('')
       const d = await loadBookDetail(book.id); setBook(d)
-      notify('已删除该集并重新对齐目录与项目库')
-    } catch (e) { uiAlert(e.message) }
-  }
-
-  const moveChapter = async (c, dir) => {
-    try {
-      await post(`/api/novel/chapters/${c.id}/move`, { dir })
-      if (dirty) await saveChapterNow(true)
-      const d = await loadBookDetail(book.id); setBook(d)
-      // 刷新当前打开的章节 num 显示
-      if (curCid) { const ch = await get('/api/novel/chapters/' + curCid); setChapter(ch) }
+      notify('已彻底删除该集并重新对齐目录与项目库')
     } catch (e) { uiAlert(e.message) }
   }
 
@@ -1024,7 +1006,6 @@ export default function NovelSystem(props) {
                   <div className="nvs-drop-foot">
                     <button type="button" onClick={() => { setBookMenuOpen(false); setModal('new') }}>＋ 新建小说</button>
                     <button type="button" onClick={() => { setBookMenuOpen(false); setModal('importNovel') }}>📥 导入小说</button>
-                    <button type="button" onClick={() => { setBookMenuOpen(false); setModal('trash') }}>🗑 回收站{trash.length ? `(${trash.length})` : ''}</button>
                   </div>
                 </div>
               )}
@@ -1079,6 +1060,7 @@ export default function NovelSystem(props) {
             <button type="button" className="nvs-btn xs" onClick={() => setModal('batchGen')}>⚡ 批量生成</button>
             <button type="button" className="nvs-btn xs" onClick={() => setModal('importScript')}>📄 导入剧本</button>
             <button type="button" className="nvs-btn xs" onClick={() => setModal('pasteScript')}>📋 粘贴剧本</button>
+            <button type="button" className="nvs-btn xs" onClick={() => setModal('linkProject')}>🔗 关联已有剧本</button>
             <span className="nvs-db-sep" />
             <button type="button" className="nvs-btn xs accent-outline" onClick={openInStudio}>在短剧工作室打开 ↗</button>
           </div>
@@ -1095,7 +1077,6 @@ export default function NovelSystem(props) {
             <div className="nvs-w-actions">
               <button type="button" className="nvs-btn primary lg" onClick={() => setModal('new')}>＋ 新建一本小说</button>
               <button type="button" className="nvs-btn lg" onClick={() => setModal('importNovel')}>📥 导入已有小说（txt / md / docx）</button>
-              {!!trash.length && <button type="button" className="nvs-btn lg" onClick={() => setModal('trash')}>🗑 回收站（{trash.length}）</button>}
             </div>
           </div>
           <div className="nvs-w-modes">
@@ -1153,8 +1134,6 @@ export default function NovelSystem(props) {
                               <div className="nvs-ch-sub">{c.chars ? fmtW(c.chars) : '未写'}{book.mode === 'drama' && hasSc && <i className="nvs-sc-badge" title={`已有剧本（${sc.chars} 字）`}>剧本</i>}</div>
                             </div>
                             <div className="nvs-ch-ops" onClick={e => e.stopPropagation()}>
-                              <button type="button" title="上移（后续集号自动重排）" onClick={() => moveChapter(c, -1)}>↑</button>
-                              <button type="button" title="下移" onClick={() => moveChapter(c, 1)}>↓</button>
                               <button type="button" className="del" title="删除该集" onClick={() => deleteChapter(c)}>×</button>
                             </div>
                           </div>
@@ -1304,15 +1283,15 @@ export default function NovelSystem(props) {
           setModal('')
           const d = await loadBookDetail(book.id); setBook(d)
           if (chapter) { const sr = await get(`/api/novel/books/${book.id}/scripts/${chapter.num}`); setScriptObj(sr.script); setScriptDraft(sr.script?.content || ''); setScriptDirty(false) }
-          notify('剧本已按集对齐写入' + (book.mode === 'drama' ? '，并同步到短剧工作台' : ''))
+          notify('剧本已按集对齐写入' + (book.mode === 'drama' ? '，并同步到短剧工作台' : '') + '；世界观、人物与分集大纲已自动对齐到作品设定')
         }} />
       )}
       {modal === 'archive' && book && <ArchiveModal book={book} onClose={() => setModal('')} onSaved={async () => { setModal(''); const d = await loadBookDetail(book.id); setBook(d); await loadBooks(); notify(`项目库已自动适配为 ${d.md_preview.length} 个 MD 文件`) }} />}
       {modal === 'export' && book && <ExportModal book={book} onClose={() => setModal('')} />}
-      {modal === 'delete' && book && <DeleteBookModal book={book} onClose={() => setModal('')} onDone={async () => { setModal(''); setBook(null); setChapter(null); await loadBooks(); notify('已移入回收站，外部所有引用已撤回') }} />}
-      {modal === 'trash' && <TrashModal trash={trash} onClose={() => setModal('')} onChange={async () => { await loadBooks(); if (book) await loadBookDetail(book.id) }} />}
+      {modal === 'delete' && book && <DeleteBookModal book={book} onClose={() => setModal('')} onDone={async () => { setModal(''); setBook(null); setChapter(null); await loadBooks(); notify('已永久删除小说及其全部正文、剧本、素材与项目库文档') }} />}
       {modal === 'versions' && chapter && <VersionsModal chapter={chapter} onClose={() => setModal('')} onRestored={(ch) => { setModal(''); setChapter(ch); setDraftTitle(ch.title); setDraftContent(ch.content); setDirty(false); notify('已回滚到所选历史版本，项目库已同步') }} />}
       {modal === 'batchGen' && book && <BatchGenModal book={book} onClose={() => { setModal(''); loadBookDetail(book.id).then(setBook) }} onDone={async (silent) => { const d = await loadBookDetail(book.id); setBook(d); if (chapter) { const sr = await get(`/api/novel/books/${book.id}/scripts/${chapter.num}`); if (!scriptDirty) { setScriptObj(sr.script); setScriptDraft(sr.script?.content || '') } } }} />}
+      {modal === 'linkProject' && book && <LinkProjectModal book={book} onClose={() => setModal('')} onDone={async (msg) => { setModal(''); const d = await loadBookDetail(book.id); setBook(d); if (chapter) { const sr = await get(`/api/novel/books/${book.id}/scripts/${chapter.num}`); setScriptObj(sr.script); setScriptDraft(sr.script?.content || ''); setScriptDirty(false) } await loadBooks(); notify(msg) }} />}
       {modal === 'modeHelp' && <ModeHelpModal onClose={() => setModal('')} />}
     </div>
   )

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { get, post, patch, del, req } from '../api.js'
+import { uiTypeConfirm } from '../ui.js'
 import { sendProjectToCanvas } from '../projectCanvas.js'
 import { cvEnsure, cvOpen } from '../canvasStore.js'
 import DeliveryCenter from '../components/DeliveryCenter.jsx'
@@ -253,10 +254,11 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
   }
 
   const deleteEpisodeUI = async (s) => {
-    if (!window.confirm(`确定删除剧集《${s.title}》吗？该集下的分镜也会被删除。此操作不可直接撤销（历史正文仍可在历史中查看）！`)) return
+    const fullTitle = s.title || '未命名'
+    if (!(await uiTypeConfirm(`永久删除剧集《${fullTitle}》吗？该集的分镜、生成素材（含文件）及历史记录都会一并彻底删除，不可恢复。请输入完整剧集名称确认：`, fullTitle, '永久删除'))) return
     try {
-      await del(`/api/scripts/${s.id}`)
-      toast('已删除《' + s.title + '》')
+      await del(`/api/scripts/${s.id}?confirm_name=${encodeURIComponent(fullTitle)}`)
+      toast('已永久删除《' + fullTitle + '》')
       await loadAll(true)
     } catch (e) { toast('删除失败：' + (e?.message || e)) }
   }
@@ -616,9 +618,12 @@ export default function ProjectHub({ pid, project, projects, setProject, query }
       }
       case 'delete_episodes': {
         const ids = (args.script_ids || []).map(resolveScriptIdLocal).filter(Boolean)
-        const owned = ids.filter(id => scripts.some(s => s.id === id))
+        const ownedRows = scripts.filter(s => owned.includes(s.id))
+        if (!ownedRows.length) return { ok: false, error: '未找到可删除的剧集' }
+        const okDel = await uiTypeConfirm(`AGENT 请求永久删除 ${ownedRows.length} 集剧本：${ownedRows.map(x => x.title || '未命名').join('、')}。该操作会连同分镜、生成素材一并彻底删除。请输入当前项目完整名称确认：`, project?.name || '当前项目', '确认永久删除')
+        if (!okDel) return { ok: false, cancelled: true, error: '用户取消了删除操作' }
         let n = 0
-        for (const id of owned) { try { await del(`/api/scripts/${id}`); n++ } catch (e) {} }
+        for (const row of ownedRows) { try { await del(`/api/scripts/${row.id}?confirm_name=${encodeURIComponent(row.title || '未命名')}`); n++ } catch (e) {} }
         await loadAll(true)
         return { ok: true, deleted_episodes: n }
       }

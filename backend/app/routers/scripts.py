@@ -196,21 +196,60 @@ async def update_script(sid: str, req: Request):
     return db.one("SELECT * FROM scripts WHERE id=?", (sid,))
 
 
-@router.delete("/api/scripts/{sid}")
-def delete_script(sid: str):
-    row = db.one("SELECT project_id FROM scripts WHERE id=?", (sid,)) or {}
+def _purge_script_rows(sid: str):
+    """彻底删除剧本及其全部内容、分镜、生成素材（含磁盘文件）与关联文档。"""
+    row = db.one("SELECT * FROM scripts WHERE id=?", (sid,)) or {}
     pid = row.get("project_id") or ""
+    shot_rows = db.query("SELECT id, asset_id FROM shots WHERE script_id=?", (sid,)) or []
+    shot_ids = [r["id"] for r in shot_rows]
+    shot_id_set = set(shot_ids)
+    # 收集与剧本/分镜直接关联的生成素材 id
+    cand_asset_ids = set(r.get("asset_id") for r in shot_rows if r.get("asset_id"))
+    try:
+        for tr in (db.query("SELECT asset_id, file FROM shot_takes WHERE shot_id IN (SELECT id FROM shots WHERE script_id=?)", (sid,)) or []):
+            if tr.get("asset_id"):
+                cand_asset_ids.add(tr["asset_id"])
+    except Exception:
+        pass
+    # 兼容 meta JSON 里标记了 script_id / shot_id 的素材
+    asset_del_paths = []
+    if pid:
+        for ar in (db.query("SELECT id, path, meta FROM assets WHERE project_id=?", (pid,)) or []):
+            hit = ar["id"] in cand_asset_ids
+            if not hit and ar.get("meta"):
+                try:
+                    mj = json.loads(ar["meta"])
+                    if mj.get("script_id") == sid or (mj.get("shot_id") and mj.get("shot_id") in shot_id_set):
+                        hit = True
+                except Exception:
+                    pass
+            if hit:
+                cand_asset_ids.add(ar["id"])
+                if ar.get("path"):
+                    asset_del_paths.append(ar["path"])
+    if cand_asset_ids:
+        for aid in cand_asset_ids:
+            r = db.one("SELECT path FROM assets WHERE id=?", (aid,)) or {}
+            if r.get("path") and r["path"] not in asset_del_paths:
+                asset_del_paths.append(r["path"])
+            try:
+                db.execute("DELETE FROM assets WHERE id=?", (aid,))
+            except Exception:
+                pass
     try:
         kb_sync.delete_script_docs(sid)
     except Exception:
         pass
-    db.execute("DELETE FROM scripts WHERE id=?", (sid,))
     try:
         db.execute("DELETE FROM shot_prompt_versions WHERE shot_id IN (SELECT id FROM shots WHERE script_id=?)", (sid,))
     except Exception:
         pass
     try:
         db.execute("DELETE FROM shot_takes WHERE shot_id IN (SELECT id FROM shots WHERE script_id=?)", (sid,))
+    except Exception:
+        pass
+    try:
+        db.execute("DELETE FROM shot_keyframes WHERE shot_id IN (SELECT id FROM shots WHERE script_id=?)", (sid,))
     except Exception:
         pass
     db.execute("DELETE FROM shots WHERE script_id=?", (sid,))
@@ -222,13 +261,52 @@ def delete_script(sid: str):
         db.execute("DELETE FROM script_history WHERE script_id=?", (sid,))
     except Exception:
         pass
+    db.execute("DELETE FROM scripts WHERE id=?", (sid,))
+    # 删除已无其他引用的素材文件与临时分镜目录
+    asset_root = os.path.join(db.DATA_DIR, "assets")
+    for rel in set(asset_del_paths):
+        try:
+            other = (db.one("SELECT COUNT(*) AS n FROM assets WHERE path=?", (rel,)) or {}).get("n") or 0
+        except Exception:
+            other = 1
+        try:
+            other_takes = (db.one("SELECT COUNT(*) AS n FROM shot_takes WHERE file=?", (rel,)) or {}).get("n") or 0
+        except Exception:
+            other_takes = 0
+        fp = os.path.join(asset_root, rel)
+        if other == 0 and other_takes == 0 and rel and os.path.isfile(fp):
+            try:
+                os.remove(fp)
+            except Exception:
+                pass
+
+    # 若属于小说系统承载项目，同步删除小说内对应剧本镜像，防止下次切模式复活
+    try:
+        for nb in (db.query("SELECT id FROM novel_books WHERE drama_pid=?", (pid,)) or []):
+            db.execute("DELETE FROM novel_scripts WHERE book_id=? AND script_id=?", (nb["id"], sid))
+    except Exception:
+        pass
     if pid:
-        _reset_project_transitions(pid, prune=True)
+        try:
+            _reset_project_transitions(pid, prune=True)
+        except Exception:
+            pass
         try:
             kb_sync.sync_storyboard(pid)
         except Exception:
             pass
     return {"ok": True}
+
+
+@router.delete("/api/scripts/{sid}")
+def delete_script(sid: str, confirm_name: str = ""):
+    row = db.one("SELECT * FROM scripts WHERE id=?", (sid,))
+    if not row:
+        raise HTTPException(404, "剧本不存在")
+    expected = (row.get("title") or "").strip() or "未命名"
+    if (confirm_name or "").strip() != expected:
+        raise HTTPException(400, "请输入完整剧本名称以确认删除")
+    return _purge_script_rows(sid)
 
 
 STORYBOARD_SYSTEM = """你是资深分镜师。把剧本拆成镜头，严格只输出 JSON，不要任何解释。
