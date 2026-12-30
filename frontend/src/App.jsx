@@ -30,6 +30,7 @@ const ProjectSystem = lazy(() => import('./pages/ProjectSystem.jsx'))
 const ProjectHub = lazy(() => import('./pages/ProjectHub.jsx'))
 const ApiConfig = lazy(() => import('./pages/ApiConfig.jsx'))
 const Knowledge = lazy(() => import('./pages/Knowledge.jsx'))
+const NovelSystem = lazy(() => import('./pages/NovelSystem.jsx'))
 const Skills = lazy(() => import('./pages/Skills.jsx'))
 const Workflows = lazy(() => import('./pages/Workflows.jsx'))
 const Tools = lazy(() => import('./pages/Tools.jsx'))
@@ -537,6 +538,7 @@ export default function App() {
               </div>
               {link('canvas', '画布', '❖')}
               {link('knowledge', '项目库', '📚')}
+              {link('novel', '小说系统', '📖')}
               {link('assets', '素材库', '🗂')}
               {link('workflows', '在线生成', '✨', null, 'workflows', ONLINE_VIEWS)}
               {link('chat', '觅映助手', '💬')}
@@ -690,6 +692,7 @@ export default function App() {
                 {view === 'canvas' && <Canvas {...ctx} />}
                 {view === 'assets' && <Assets {...ctx} />}
                 {view === 'knowledge' && <Knowledge {...ctx} />}
+                {view === 'novel' && <NovelSystem {...ctx} />}
                 {view === 'skillpack' && <Skills />}
                 {view === 'tasks' && <Tasks {...ctx} sys={sys} />}
                 {view === 'dispatch' && <Dispatch {...ctx} sys={sys} />}

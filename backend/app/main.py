@@ -17,6 +17,7 @@ from .routers.system import _apply_network
 from .routers import chat as chat_router, events as events_router, images as images_router, outline as outline_router, projects as projects_router, providers as providers_router, scripts as scripts_router, segments as segments_router, system as system_router, tasks as tasks_router, uploads as uploads_router, canvas as canvas_router, kb as kb_router, skills as skills_router, asset_studio as asset_studio_router, director as director_router, write_skills as write_skills_router, review as review_router, post as post_router, team as team_router, wizard as wizard_router, bible as bible_router, dispatch as dispatch_router, recipes as recipes_router, services as services_router, video_studio as video_studio_router, delivery as delivery_router, maintenance as maintenance_router, sound as sound_router, web_search as web_search_router, assets_ext as assets_ext_router, mv as mv_router, bible_extract as bible_extract_router, timeline as timeline_router, music as music_router
 from .routers import mobile_auth as mobile_auth_router, mobile_api as mobile_api_router
 from .routers import creator_studio as creator_studio_router
+from .routers import novel_system as novel_system_router
 
 setup_logging()
 LOG = logging.getLogger("aistudio")
@@ -60,6 +61,7 @@ app.include_router(assets_lib.router)
 app.include_router(mobile_auth_router.router)
 app.include_router(mobile_api_router.router)
 app.include_router(creator_studio_router.router)
+app.include_router(novel_system_router.router)
 
 
 async def _startup_maintenance_loop():
