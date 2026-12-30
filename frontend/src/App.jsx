@@ -516,9 +516,6 @@ export default function App() {
                 </a>
                 {projOpen && !projFly && mobileNav && (
                   <div className="snav-sub">
-                    <div className={'snav-sub-item' + (view === 'project' ? ' on' : '')} onClick={() => { setProjOpen(false); location.hash = '#/project' }} style={{ fontWeight: 600, color: view === 'project' ? 'var(--accent)' : undefined }}>
-                      <span className="snav-sub-dot" />🗂 项目总控台
-                    </div>
                     {projects.length ? projects.map(p => (
                       <div key={p.id} className={'snav-sub-item' + (p.pinned ? ' pinned' : '')} onClick={() => openProject(p.id)} title={p.name}>
                         <span className="snav-sub-dot" />{p.name}
@@ -577,9 +574,6 @@ export default function App() {
           onMouseEnter={() => { if (flyTimer.current) { clearTimeout(flyTimer.current); flyTimer.current = null } }}
           onMouseLeave={() => { setProjFly(null); setProjOpen(false); setShowNew(false) }}>
           <div className="snav-fly-t">项目</div>
-          <div className={'snav-sub-item' + (view === 'project' ? ' on' : '')} onClick={() => { setProjFly(null); setProjOpen(false); location.hash = '#/project' }} style={{ fontWeight: 600, color: view === 'project' ? 'var(--accent)' : undefined }}>
-            <span className="snav-sub-dot" />🗂 项目总控台
-          </div>
           {projects.length ? projects.map(p => (
             <div key={p.id} className={'snav-sub-item' + (p.pinned ? ' pinned' : '')} onClick={() => openProject(p.id)} title={p.name}>
               <span className="snav-sub-dot" />{p.name}
