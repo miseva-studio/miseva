@@ -196,6 +196,8 @@ def _ensure_kb(book):
         db.execute("UPDATE novel_books SET kb_id=? WHERE id=?", (kb_id, book["id"]))
     f_novel = _ensure_folder(kb_id, "小说")
     f_set = _ensure_folder(kb_id, "设定与大纲")
+    _ensure_folder(kb_id, "剧本")
+    _ensure_folder(kb_id, "分镜")
     return kb_id, f_novel, f_set
 
 
@@ -285,6 +287,54 @@ def sync_novel_mds(book_id):
     for d in (db.query("SELECT * FROM kb_docs WHERE kb_id=? AND COALESCE(folder_id,'')=? AND source='novel_sys' AND id<>?", (kb_id, f_set, set_doc_id)) or []):
         db.execute("DELETE FROM kb_doc_versions WHERE doc_id=?", (d["id"],))
         db.execute("DELETE FROM kb_docs WHERE id=?", (d["id"],))
+
+    # 同步「剧本」文件夹 MD（仅当已生成过剧本时写入；小说系统界面内不显示剧本，剧本通过项目库与外部引用使用）
+    f_script = _ensure_folder(kb_id, "剧本")
+    f_shot = _ensure_folder(kb_id, "分镜")
+    sc_rows = db.query("SELECT * FROM novel_scripts WHERE book_id=? AND LENGTH(TRIM(content))>0 ORDER BY ep_num", (book_id,)) or []
+    sc_targets = {}
+    for sr in sc_rows:
+        ep = int(sr.get("ep_num") or 0)
+        nm = f"第{ep:02d}集_剧本.md" if ep < 100 else f"第{ep}集_剧本.md"
+        sc_targets[nm] = (sr.get("content") or "").strip() + "\n"
+    sc_kept = set()
+    for nm, txt_c in sc_targets.items():
+        did, _ = _upsert_kb_doc(kb_id, f_script, nm, txt_c, "novel_script")
+        sc_kept.add(did)
+    for d in (db.query("SELECT id, source FROM kb_docs WHERE kb_id=? AND COALESCE(folder_id,'')=?", (kb_id, f_script)) or []):
+        if d["id"] not in sc_kept and (d.get("source") or "") in ("novel_script", "novel_script_md"):
+            db.execute("DELETE FROM kb_doc_versions WHERE doc_id=?", (d["id"],))
+            db.execute("DELETE FROM kb_docs WHERE id=?", (d["id"],))
+
+    # 同步「分镜」文件夹 MD（按剧本所属集汇总分镜表）
+    sh_targets = {}
+    dpid_m = (book.get("drama_pid") or "").strip()
+    if dpid_m and db.one("SELECT id FROM projects WHERE id=?", (dpid_m,)):
+        srows = db.query("SELECT * FROM scripts WHERE project_id=?", (dpid_m,)) or []
+        sid_ep = {}
+        for srow in srows:
+            ep_s = _ep_of_title(srow.get("title")) or 0
+            sid_ep[srow["id"]] = ep_s
+        sh_rows = db.query("SELECT * FROM shots WHERE project_id=? ORDER BY script_id, idx, created_at", (dpid_m,)) or []
+        by_ep = {}
+        for sh in sh_rows:
+            ep_s = sid_ep.get(sh.get("script_id") or "") or _ep_of_title(sh.get("title")) or 1
+            by_ep.setdefault(ep_s, []).append(sh)
+        for ep_s, lst in sorted(by_ep.items()):
+            lines = [f"# 《{book.get('title')}》第{ep_s}集 分镜脚本", ""]
+            for j, sh in enumerate(lst, 1):
+                desc = (sh.get("title") or sh.get("prompt") or "").replace("\n", " ")
+                prm = (sh.get("prompt") or "").replace("\n", " ")
+                lines.append(f"{j}. {desc}" + (f" —— 画面提示词：{prm}" if prm and prm != desc else ""))
+            sh_targets[f"第{ep_s:02d}集_分镜脚本.md"] = "\n".join(lines) + "\n"
+    sh_kept = set()
+    for nm, txt_c in sh_targets.items():
+        did, _ = _upsert_kb_doc(kb_id, f_shot, nm, txt_c, "novel_shot")
+        sh_kept.add(did)
+    for d in (db.query("SELECT id, source FROM kb_docs WHERE kb_id=? AND COALESCE(folder_id,'')=?", (kb_id, f_shot)) or []):
+        if d["id"] not in sh_kept and (d.get("source") or "") in ("novel_shot", "novel_shot_md"):
+            db.execute("DELETE FROM kb_doc_versions WHERE doc_id=?", (d["id"],))
+            db.execute("DELETE FROM kb_docs WHERE id=?", (d["id"],))
 
     t = int(db.now())
     db.execute("UPDATE kb_bases SET updated_at=? WHERE id=?", (t, kb_id))
@@ -821,11 +871,36 @@ def _purge_book_hard(bid: str):
     return {"ok": True, "purged": True}
 
 
+def _purge_book_novel_only(bid: str):
+    """单方面删除小说：只删除小说正文、版本与对话，保留外部已生成的剧本/分镜/素材及项目库中的剧本/分镜文件夹。"""
+    b = _get_book(bid)
+    title = b.get("title") or "原小说"
+    kb_id = b.get("kb_id") or ""
+    # 删除项目库中「小说」文件夹及小说 MD、「设定与大纲」的设定 MD，保留「剧本」「分镜」文件夹及文档
+    if kb_id:
+        f_novel = _ensure_folder(kb_id, "小说")
+        f_set = _ensure_folder(kb_id, "设定与大纲")
+        for d in (db.query("SELECT id FROM kb_docs WHERE kb_id=? AND COALESCE(folder_id,'') IN (?,?)", (kb_id, f_novel, f_set)) or []):
+            db.execute("DELETE FROM kb_doc_versions WHERE doc_id=?", (d["id"],))
+            db.execute("DELETE FROM kb_docs WHERE id=?", (d["id"],))
+        db.execute("DELETE FROM kb_folders WHERE id=?", (f_novel,))
+        for r in (db.query("SELECT id FROM kb_folders WHERE id=?", (f_set,)) or []):
+            db.execute("DELETE FROM kb_folders WHERE id=?", (r["id"],))
+        db.execute("UPDATE kb_bases SET name=?, description=? WHERE id=?",
+                   (f"{title}（剧本分镜留存）", f"原小说《{title}》已单方面删除，仅保留已生成的剧本与分镜", kb_id))
+    for tbl in ("novel_chapters", "novel_scripts", "novel_shot_bak", "novel_versions", "novel_messages"):
+        db.execute(f"DELETE FROM {tbl} WHERE book_id=?", (bid,))
+    db.execute("DELETE FROM novel_books WHERE id=?", (bid,))
+    return {"ok": True, "purged": True, "scope": "single"}
+
+
 @router.delete("/api/novel/books/{bid}")
-async def delete_book_hard(bid: str, confirm_name: str = ""):
+async def delete_book_hard(bid: str, confirm_name: str = "", scope: str = "all"):
     b = _get_book(bid)
     if (confirm_name or "").strip() != (b.get("title") or "").strip():
         raise HTTPException(400, "请输入完整小说名称以确认永久删除")
+    if scope == "single":
+        return _purge_book_novel_only(bid)
     return _purge_book_hard(bid)
 
 
@@ -1017,6 +1092,438 @@ async def parse_file(req: Request):
         return {"kind": "script", "items": items, "count": len(items), "has_ep_numbers": any(i["ep_num"] > 0 for i in items)}
     chapters = _split_novel_text(text)
     return {"kind": "novel", "chapters": chapters, "count": len(chapters)}
+
+
+# ---------------- 剧本模式外部引用与后台逐集转换 ----------------
+@router.get("/api/novel/referenceable")
+def list_referenceable_novels():
+    """外部功能（项目库 / 剧本转换）只能引用处于【剧本模式】的小说；纯小说模式完全不出现。"""
+    out = []
+    for b in (db.query("SELECT * FROM novel_books WHERE mode='drama' AND COALESCE(trashed,0)=0 ORDER BY updated_at DESC") or []):
+        cnt = (db.one("SELECT COUNT(*) AS c FROM novel_chapters WHERE book_id=? AND LENGTH(TRIM(content))>0", (b["id"],)) or {}).get("c") or 0
+        ext_sc = (db.one("SELECT COUNT(*) AS c FROM scripts WHERE project_id=? AND LENGTH(TRIM(content))>0", (b.get("drama_pid") or '__none__',)) or {}).get("c") or 0
+        out.append({"id": b["id"], "title": b["title"], "chapter_count": b.get("chapter_count") or cnt, "written_count": cnt,
+                    "script_count": ext_sc, "drama_pid": b.get("drama_pid") or "", "kb_id": b.get("kb_id") or ""})
+    return out
+
+
+@router.post("/api/novel/books/{bid}/ensure-reference")
+def ensure_novel_reference(bid: str):
+    b = _get_book(bid, allow_trashed=False)
+    if (b.get("mode") or "novel") != "drama":
+        raise HTTPException(403, f"《{b.get('title')}》当前处于纯小说模式，未开放外部引用权限，请先在小说系统切换为「剧本模式」")
+    _publish_drama(bid)
+    b = _get_book(bid)
+    ext_sc = (db.one("SELECT COUNT(*) AS c FROM scripts WHERE project_id=? AND LENGTH(TRIM(content))>0", (b.get("drama_pid") or '__none__',)) or {}).get("c") or 0
+    return {"ok": True, "book_id": bid, "title": b["title"], "drama_pid": b.get("drama_pid") or "", "kb_id": b.get("kb_id") or "", "script_count": ext_sc, "chapter_count": b.get("chapter_count") or 0}
+
+
+def _local_script_from_novel(ep_num, ch):
+    """未配置公网模型时的结构化本地改编：把小说段落整理为标准场次、动作与对白剧本格式。"""
+    title = (ch.get("title") or f"第{ep_num}集").strip()
+    title_clean = re.sub(r"^第\s*\d+\s*[集章]\s*", "", title) or title
+    paras = [p.strip() for p in (ch.get("content") or "").splitlines() if p.strip()]
+    scenes = []
+    cur_lines = []
+    for p in paras:
+        cur_lines.append(p)
+        if len(cur_lines) >= 5:
+            scenes.append(cur_lines); cur_lines = []
+    if cur_lines:
+        scenes.append(cur_lines)
+    if not scenes:
+        scenes = [["（待补画面与对白）"]]
+    out = [f"第{ep_num}集 {title_clean}", ""]
+    for idx, grp in enumerate(scenes[:24], 1):
+        tod = "夜" if any(k in " ".join(grp) for k in ("夜", "灯", "月色", "漆黑")) else "日"
+        io = "内景" if any(k in " ".join(grp) for k in ("屋", "房", "室内", "店", "厅", "室")) else "外景"
+        out.append(f"【场次 {idx}】主要场景（依原小说段落） · {tod} · {io}")
+        for ln in grp:
+            m_q = re.search(r"[“「]([^”」]+)[”」]", ln)
+            if m_q:
+                speaker = "角色"
+                m_sp = re.search(r"([\u4e00-\u9fa5]{2,4})(?:说|道|问|答|喊道|低声|轻声)", ln)
+                if m_sp:
+                    speaker = m_sp.group(1)
+                pre = ln[:m_q.start()].strip(" ，。：:：")
+                out.append("△ " + (pre if pre else "人物神情微动，气氛紧绷。"))
+                out.append(f"{speaker}（情绪饱满）：{m_q.group(1)}")
+            else:
+                out.append("△ " + ln[:120])
+        out.append("")
+    return "\n".join(out).strip()
+
+
+async def _ai_convert_one_script(b, ch):
+    """单集小说转剧本：优先用配置的公网 AGENT 模型改编，未配置或失败时回退本地结构化改编并标注来源。"""
+    ep_num = int(ch.get("num") or 1)
+    pp = db.get_setting("purposes", {}) or {}
+    ag = pp.get("agent") or {}
+    provider, model = llm.resolve_agent_llm(ag.get("provider_id"), ag.get("model"))
+    if provider and model:
+        sysp = (
+            "你是资深短剧编剧，擅长把小说改编成高节奏、强冲突的竖屏短剧剧本。"
+            f"请把用户提供的【小说第{ep_num}集正文】改编为可直接拍摄的剧本。格式：\n"
+            f"第一行写：第{ep_num}集 章节名（去掉多余前缀）。\n"
+            "正文按场次组织，每场以「【场次 N】场景地点 · 日/夜 · 内景/外景」开头，"
+            "画面动作以「△ 」开头，人物对白格式「角色名（情绪/动作）：台词」。"
+            "保留核心剧情、冲突与高光对白，结尾留钩子。只输出剧本内容，不要解释与代码块围栏。"
+        )
+        msgs = [
+            {"role": "system", "content": sysp},
+            {"role": "user", "content": f"作品：《{b.get('title')}》\n文风：{b.get('style') or '电影感、节奏紧凑'}\n\n{ch.get('content', '')[:16000]}"},
+        ]
+        try:
+            txt = await llm.chat_once(provider, model, msgs, temperature=0.5, max_tokens=6000)
+            txt = re.sub(r"^```(?:markdown|md|text)?\s*", "", (txt or "").strip(), flags=re.I)
+            txt = re.sub(r"\s*```$", "", txt).strip()
+            if txt and len(txt) > 30:
+                return txt, "ai"
+        except Exception:
+            pass
+    return _local_script_from_novel(ep_num, ch), "local"
+
+
+def _ensure_shots_for_script(dpid, sid, script_title, script_content):
+    """为已转换的剧本同步基础分镜（若该剧本已有分镜则保留），供外部引用与项目库分镜文件夹使用。"""
+    exist = db.query("SELECT id FROM shots WHERE script_id=?", (sid,)) or []
+    if exist:
+        return len(exist)
+    blocks = re.split(r"(?=【场次\s*\d+】)", script_content or "")
+    blocks = [x.strip() for x in blocks if x.strip() and not (x.strip().startswith("第") and "【场次" not in x)]
+    t = int(db.now())
+    cnt = 0
+    for i, blk in enumerate(blocks[:40], 1):
+        first_ln = blk.splitlines()[0] if blk.splitlines() else script_title
+        prm = " ".join(ln.strip() for ln in blk.splitlines()[1:3])[:160] or first_ln[:80]
+        db.execute("INSERT INTO shots(id,project_id,script_id,idx,title,prompt,status,created_at) VALUES(?,?,?,?,?,?,?,?)",
+                   (db.uid(), dpid, sid, i, first_ln[:60], prm, "待生成", t))
+        cnt += 1
+    return cnt
+
+
+_CONVERT_TASKS = {}
+import threading, asyncio
+_CV_LOCK = threading.Lock()
+
+
+def _run_convert_task(task_id, bid, ep_nums):
+    st = _CONVERT_TASKS.get(task_id)
+    if not st:
+        return
+    try:
+        b = _get_book(bid, allow_trashed=False)
+        _publish_drama(bid)  # 确保剧本模式挂载项目存在
+        for i, ep in enumerate(ep_nums, 1):
+            with _CV_LOCK:
+                st["current_ep"] = ep
+                st["logs"].append(f"▶ 开始转换第 {ep} 集…")
+            ch = db.one("SELECT * FROM novel_chapters WHERE book_id=? AND num=?", (bid, ep))
+            if not ch:
+                continue
+            txt, src_kind = asyncio.run(_ai_convert_one_script(_get_book(bid), ch))
+            _upsert_novel_script(bid, ep, _drama_title(ep, ch.get("title") or ""), txt, source="convert", chapter_id=ch["id"])
+            b_now = _get_book(bid)
+            ns_row = db.one("SELECT * FROM novel_scripts WHERE book_id=? AND ep_num=?", (bid, ep))
+            sid = _upsert_published_script(b_now, ns_row)
+            _ensure_shots_for_script(b_now.get("drama_pid"), sid, ns_row.get("title"), txt)
+            with _CV_LOCK:
+                st["done"] = i
+                st["results"].append({"ep": ep, "source": src_kind, "ok": True})
+                st["logs"].append(f"✓ 第 {ep} 集转换完成（{'AI改编' if src_kind == 'ai' else '本地结构化改编'}，{len(txt)} 字）")
+        _align_scripts_to_novel_meta(bid)
+        sync_novel_mds(bid)
+        with _CV_LOCK:
+            st["status"] = "done"
+            st["current_ep"] = 0
+            st["logs"].append("🎉 全部集数后台转换完成，剧本与分镜已同步至外部项目与项目库对应文件夹！")
+    except Exception as e:
+        with _CV_LOCK:
+            st["status"] = "error"
+            st["error"] = str(e)[:300]
+            st["logs"].append("✗ 转换中断：" + str(e)[:200])
+
+
+@router.post("/api/novel/books/{bid}/convert-to-script")
+async def start_convert_to_script(bid: str, req: Request):
+    b = _get_book(bid, allow_trashed=False)
+    body = await req.json()
+    if (b.get("mode") or "novel") != "drama":
+        raise HTTPException(403, "该小说当前为纯小说模式，外部不可引用；请先切换为「剧本模式」后再转换剧本")
+    only_missing = bool(body.get("only_missing", True))
+    ep_nums = body.get("ep_nums") or []
+    _publish_drama(bid)
+    b = _get_book(bid)
+    dpid = b.get("drama_pid") or ""
+    all_chs = db.query("SELECT * FROM novel_chapters WHERE book_id=? AND LENGTH(TRIM(content))>0 ORDER BY num", (bid,)) or []
+    if not all_chs:
+        raise HTTPException(400, "这本小说还没有任何已写正文的集，请先写小说再转换剧本")
+    # 已有外部剧本的集号
+    existing_eps = set()
+    for sr in (db.query("SELECT title FROM scripts WHERE project_id=? AND LENGTH(TRIM(content))>0", (dpid,)) or []):
+        e = _ep_of_title(sr.get("title"))
+        if e:
+            existing_eps.add(e)
+    todo = []
+    for ch in all_chs:
+        n = int(ch["num"])
+        if ep_nums and n not in [int(x) for x in ep_nums]:
+            continue
+        if only_missing and n in existing_eps:
+            continue
+        todo.append(n)
+    # 防止同一本书并发重复跑两个转换任务
+    for tk, tv in _CONVERT_TASKS.items():
+        if tv.get("book_id") == bid and tv.get("status") == "running":
+            return {"ok": True, "task_id": tk, "total": tv.get("total", 0), "already_running": True, "done": tv.get("done", 0)}
+    if not todo:
+        return {"ok": True, "task_id": "", "total": 0, "nothing_todo": True}
+    task_id = db.uid()
+    _CONVERT_TASKS[task_id] = {"status": "running", "book_id": bid, "total": len(todo), "done": 0, "current_ep": todo[0], "logs": [], "results": [], "started_at": int(db.now())}
+    th = threading.Thread(target=_run_convert_task, args=(task_id, bid, todo), daemon=True)
+    th.start()
+    return {"ok": True, "task_id": task_id, "total": len(todo), "ep_nums": todo}
+
+
+@router.get("/api/novel/convert-task/{tid}")
+def get_convert_task(tid: str):
+    st = _CONVERT_TASKS.get(tid)
+    if not st:
+        raise HTTPException(404, "转换任务不存在（服务重启后已清空任务缓存，可重新发起）")
+    return st
+
+
+# ---------------- 小说医生（小说系统专用 AGENT：权限仅限小说） ----------------
+_DOCTOR_ACTION_RE = re.compile(r"<!--\s*NOVEL_ACTION\s*[:：]\s*([\s\S]*?)\s*-->")
+
+_DOCTOR_SYS = """你是「小说医生」，是小说系统内置的专属小说创作与诊断 AI 搭档。
+【你的专属身份与风格】专业、敏锐、有文采、直接给干货，拒绝空泛套话；既能像资深编辑一样诊断剧情节奏/逻辑/爽点/人物弧光，也能亲自下场写小说正文、设计大纲、人物小传与世界观。
+【你的权限边界（严格遵守）】你只服务于「小说系统」内部的小说创作事务：小说构思、创建新书、编写章节、续写润色、人物设定、故事大纲、剧情诊断。你没有权限修改短剧剧本、分镜、画布或外部项目数据，也不向用户主动展开这些外部功能操作。
+【对话生成小说/章节动作协议】当用户明确要求你创建一本新小说、或把写好的正文存为新小说/新章节时，在正常回复之后，额外输出动作块（正文里写动作块，界面会自动解析执行并在卡片中展示结果）：
+1) 创建新书（可带多集正文）：
+<!--NOVEL_ACTION:{"action":"create_book","title":"书名","synopsis":"作品简介","outline":"故事大纲","characters":"人物设定","chapters":[{"title":"第1集 章节名","content":"完整小说正文"}]}-->
+2) 给书架已有的某本书新增一集（book_id 必须用书架上给出的真实 id）：
+<!--NOVEL_ACTION:{"action":"append_chapter","book_id":"书籍id","title":"第N集 标题","content":"完整小说正文"}-->
+注意：动作块只在用户明确要求「创建/新建/存为小说/写入小说」时输出，普通讨论剧情或建议时不要乱输出；不要在动作块之外写 JSON 代码围栏。"""
+
+
+@router.get("/api/novel/doctor/history")
+def doctor_history(book_id: str = "global"):
+    key = (book_id or "global").strip() or "global"
+    rows = db.query("SELECT * FROM novel_messages WHERE book_id=? ORDER BY created_at, rowid LIMIT 120", (key,)) or []
+    return {"messages": rows}
+
+
+@router.delete("/api/novel/doctor/history")
+def doctor_clear_history(book_id: str = "global"):
+    key = (book_id or "global").strip() or "global"
+    db.execute("DELETE FROM novel_messages WHERE book_id=?", (key,))
+    return {"ok": True}
+
+
+def _doctor_exec_actions(actions, default_bid):
+    """执行小说医生输出的动作块，严格只写小说系统表与项目库小说归档。返回 (给前端的事件列表, 附加说明文本)。"""
+    evs = []
+    notes = []
+    for act in actions[:4]:
+        if not isinstance(act, dict):
+            continue
+        tp = act.get("action")
+        try:
+            if tp == "create_book":
+                title = (str(act.get("title") or "").strip() or "未命名新书")[:60]
+                # 若同名已存在则加后缀避免重复覆盖
+                base_t = title
+                k = 2
+                while db.one("SELECT id FROM novel_books WHERE title=? AND COALESCE(trashed,0)=0", (title,)):
+                    title = f"{base_t}{k}"; k += 1
+                bid = db.uid()
+                t = int(db.now())
+                db.execute(
+                    "INSERT INTO novel_books(id,title,author,synopsis,outline,characters,style,mode,kb_id,drama_pid,md_step,vol_step,trashed,trash_at,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (bid, title, "", str(act.get("synopsis") or "")[:5000], str(act.get("outline") or "")[:8000], str(act.get("characters") or "")[:8000], str(act.get("style") or "")[:500], "novel", "", "", 10, 50, 0, 0, t, t),
+                )
+                chs = act.get("chapters") or []
+                if not isinstance(chs, list) or not chs:
+                    chs = [{"title": "第1集 开篇", "content": ""}]
+                written = 0
+                for i, c in enumerate(chs[:60], 1):
+                    if isinstance(c, dict):
+                        ct = str(c.get("title") or f"第{i}集")[:60]
+                        cc = str(c.get("content") or "")
+                        if cc.strip():
+                            written += 1
+                        db.execute("INSERT INTO novel_chapters(id,book_id,num,title,content,created_at,updated_at) VALUES(?,?,?,?,?,?,?)",
+                                   (db.uid(), bid, i, ct, cc, t, t))
+                _ensure_kb(_get_book(bid))
+                sync_novel_mds(bid)
+                msg = f"已为你创建小说《{title}》（含 {len(chs[:60])} 集目录，其中 {written} 集已写入正文），并自动建立专属项目库与「小说 / 剧本 / 分镜 / 设定与大纲」文件夹完成归档。"
+                evs.append({"action": "create_book", "ok": True, "book_id": bid, "title": title, "chapter_count": len(chs[:60]), "message": msg})
+                notes.append(msg)
+            elif tp == "append_chapter":
+                abid = str(act.get("book_id") or default_bid or "").strip()
+                b = _get_book(abid, allow_trashed=False) if abid and abid != "global" else None
+                if not b:
+                    # 按标题匹配
+                    m_title = act.get("book_title")
+                    if m_title:
+                        b = db.one("SELECT * FROM novel_books WHERE title=? AND COALESCE(trashed,0)=0", (str(m_title),))
+                if not b:
+                    continue
+                cnt = (db.one("SELECT COUNT(*) AS c FROM novel_chapters WHERE book_id=?", (b["id"],)) or {}).get("c") or 0
+                num = cnt + 1
+                ttl = str(act.get("title") or f"第{num}集").strip()[:60]
+                content = str(act.get("content") or "")
+                t = int(db.now())
+                cid = db.uid()
+                db.execute("INSERT INTO novel_chapters(id,book_id,num,title,content,created_at,updated_at) VALUES(?,?,?,?,?,?,?)",
+                           (cid, b["id"], num, ttl, content, t, t))
+                sync_novel_mds(b["id"])
+                msg = f"已在《{b['title']}》中新增「{ttl}」并同步到项目库归档。"
+                evs.append({"action": "append_chapter", "ok": True, "book_id": b["id"], "chapter_id": cid, "title": b["title"], "chapter_title": ttl, "message": msg})
+                notes.append(msg)
+        except Exception as e:
+            evs.append({"action": tp, "ok": False, "message": "动作执行失败：" + str(e)[:160]})
+    return evs, ("\n\n".join(notes))
+
+
+def _local_doctor_fallback(content, bid):
+    """未配置公网模型时的本地兜底：支持对话直接生成一本新书并归档，或给出清晰的向导回复。"""
+    txt = content.strip()
+    is_create = bool(re.search(r"(写一本|写个|生成一本|创建一本|新建一本|帮我写一|创作一本|来一本|写部|写一部|开一本|新书)", txt))
+    if is_create:
+        m_t = re.search(r"《([^》]{1,24})》", txt)
+        if m_t:
+            title = m_t.group(1).strip()
+        else:
+            clean_q = re.sub(r"(帮我|请|给我|想要|想|写一本|写个|生成一本|创建一本|新建一本|创作一本|小说|故事|题材|关于|一本|一本小说|新书|的开篇|小说并归档)", "", txt).strip(" ，。、的了有")
+            title = (clean_q[:8] or "星河长明") + "（AI初稿）"
+        premise = txt[:120]
+        c1 = (
+            f"夜雨敲打着窗棂，城市霓虹在水雾中晕开一片模糊的光。\n\n"
+            f"关于「{premise}」的故事，就从这样一个看似平常却暗藏暗涌的夜晚开始。\n\n"
+            f"主角站在长街尽头，指尖微微发紧——三分钟前收到的那条陌生讯息，正安静地躺在手机屏幕里，像一颗被掐灭了引线的火种。谁都知道，只要再往前迈一步，原本的生活就会彻底脱轨。\n\n"
+            f"可有些人，生来就不甘心只在别人写好的剧本里扮演配角。\n\n"
+            f"（本集为小说医生未接入公网大模型时生成的开篇骨架，已自动归档至项目库；配置公网模型后可让小说医生继续扩写与精修完整剧情。）"
+        )
+        act = {"action": "create_book", "title": title, "synopsis": premise, "outline": f"核心立意：{premise}\n第一幕：触发事件与主角登场\n第二幕：矛盾升级与真相浮现\n第三幕：高潮对决与命运抉择", "characters": "（待小说医生结合模型能力完善人物小传）", "chapters": [{"title": f"第1集 {title.replace('（AI初稿）','')}·开篇", "content": c1}]}
+        evs, note = _doctor_exec_actions([act], bid)
+        bid_new = evs[0]["book_id"] if evs and evs[0].get("book_id") else ""
+        reply = (
+            f"好的，我是你的**小说医生**。我已经根据你的想法为你构思并创建了新小说**《{title}》**，自动写好了作品简介、三幕大纲，并生成了第 1 集开篇初稿！\n\n"
+            f"📚 **已自动完成归档**：项目库里新建了同名项目库，内置「小说」「剧本」「分镜」「设定与大纲」文件夹，正文 MD 已按规则写入「小说」文件夹。\n\n"
+            f"ℹ️ 当前尚未配置「AGENT 通用接口」的公网大模型，所以这次正文是由我的本地开篇骨架引擎生成的。去顶部「服务与接口 → AGENT 通用接口」选好公网模型后，我就能直接和你多轮深度对话、打磨人物与逐集精写正文了。"
+        )
+        return reply, evs
+    reply = (
+        "我是「小说医生」——小说系统专属的创作与诊断搭档，权限只服务于小说创作本身。\n\n"
+        "你可以直接这样跟我说：\n"
+        "1. **对话生成新书**：「帮我写一本都市悬疑小说《雨夜来信》，主角是心理咨询师」——我会直接建好书、写目录与开篇，并自动归档到项目库。\n"
+        "2. **进入某本书后深度写作**：在左侧打开一本书，告诉我「续写第2集」「润色这一章对白」「帮我理一下人物动机」。\n\n"
+        "当前系统还没配置公网大模型（服务与接口 → AGENT 通用接口），配置后我就能为你做全流程深度创作与剧情诊断。"
+    )
+    # 附带当前书架书目信息
+    bs = db.query("SELECT title, mode FROM novel_books WHERE COALESCE(trashed,0)=0 ORDER BY updated_at DESC LIMIT 8") or []
+    if bs:
+        lst = "\n".join(f"- 《{b['title']}》（{'剧本模式' if b['mode'] == 'drama' else '纯小说模式'}）" for b in bs)
+        reply += "\n\n**你当前书架上的小说**：\n" + lst
+    return reply, []
+
+
+@router.post("/api/novel/doctor/chat")
+async def doctor_chat(req: Request):
+    from ..common import sse
+    body = await req.json()
+    content = (body.get("content") or "").strip()
+    if not content:
+        raise HTTPException(400, "消息不能为空")
+    raw_bid = (body.get("book_id") or "global").strip()
+    b = None
+    if raw_bid and raw_bid != "global":
+        b = _get_book(raw_bid, allow_trashed=False)
+    conv_key = b["id"] if b else "global"
+    t = int(db.now())
+    db.execute("INSERT INTO novel_messages(id,book_id,role,content,created_at) VALUES(?,?,?,?,?)",
+               (db.uid(), conv_key, "user", content, t))
+
+    pp = db.get_setting("purposes", {}) or {}
+    ag = pp.get("agent") or {}
+    provider, model = llm.resolve_agent_llm(ag.get("provider_id"), ag.get("model"))
+
+    sysp_parts = [_DOCTOR_SYS]
+    bs_all = db.query("SELECT id, title, mode, synopsis FROM novel_books WHERE COALESCE(trashed,0)=0 ORDER BY updated_at DESC LIMIT 30") or []
+    shelf_lines = [f"- id={x['id']} 《{x['title']}》（{'剧本模式·可外部引用' if x['mode'] == 'drama' else '纯小说模式'}）" for x in bs_all]
+    sysp_parts.append("【当前书架小说清单】\n" + ("\n".join(shelf_lines) if shelf_lines else "（书架暂空，可引导用户创建或对话生成第一本小说）"))
+    if b:
+        sysp_parts.append(f"【当前指定对话小说】id={b['id']} 《{b['title']}》")
+        if (b.get("synopsis") or "").strip():
+            sysp_parts.append("【作品简介】\n" + b["synopsis"][:1500])
+        if (b.get("outline") or "").strip():
+            sysp_parts.append("【故事大纲】\n" + b["outline"][:3000])
+        if (b.get("characters") or "").strip():
+            sysp_parts.append("【人物设定】\n" + b["characters"][:3000])
+        ch_id = body.get("chapter_id") or ""
+        cur_c = db.one("SELECT * FROM novel_chapters WHERE id=? AND book_id=?", (ch_id, b["id"])) if ch_id else None
+        if not cur_c:
+            cur_c = db.one("SELECT * FROM novel_chapters WHERE book_id=? ORDER BY num LIMIT 1", (b["id"],))
+        if cur_c:
+            sysp_parts.append(f"【当前参考章节】第{cur_c['num']}集《{cur_c.get('title') or ''}》\n{(cur_c.get('content') or '').strip()[:12000]}")
+        prev = db.query("SELECT num, title, content FROM novel_chapters WHERE book_id=? ORDER BY num DESC LIMIT 3", (b["id"],)) or []
+        if prev:
+            prev.reverse()
+            sysp_parts.append("【最近章节节选】\n" + "\n".join(f"第{x['num']}集《{x.get('title') or ''}》{(x.get('content') or '').strip()[:400]}" for x in prev))
+
+    hist = db.query("SELECT role, content FROM novel_messages WHERE book_id=? ORDER BY created_at DESC, rowid DESC LIMIT 12", (conv_key,)) or []
+    hist.reverse()
+    msgs = [{"role": "system", "content": "\n\n".join(sysp_parts)}] + [{"role": r["role"], "content": r["content"]} for r in hist]
+
+    async def gen():
+        yield sse("start", {})
+        # 未配置公网模型：本地智能兜底（支持直接对话生成新书并归档）
+        if not provider or not model:
+            reply, action_evs = _local_doctor_fallback(content, conv_key)
+            clean_reply = reply.replace("**", "")
+            for i in range(0, len(clean_reply), 18):
+                chunk = clean_reply[i:i + 18]
+                yield sse("delta", {"text": chunk})
+            db.execute("INSERT INTO novel_messages(id,book_id,role,content,created_at) VALUES(?,?,?,?,?)",
+                       (db.uid(), conv_key, "assistant", clean_reply, int(db.now())))
+            for ev_obj in action_evs:
+                yield sse("novel_action", ev_obj)
+            yield sse("done", {})
+            return
+        full = ""
+        try:
+            async for chunk in llm.chat_stream(provider, model, msgs, temperature=0.7):
+                full += chunk or ""
+                yield sse("delta", {"text": chunk or ""})
+        except Exception as e:
+            if full.strip():
+                clean = _DOCTOR_ACTION_RE.sub("", full).strip()
+                db.execute("INSERT INTO novel_messages(id,book_id,role,content,created_at) VALUES(?,?,?,?,?)",
+                           (db.uid(), conv_key, "assistant", clean, int(db.now())))
+            yield sse("error", {"message": f"模型调用失败：{str(e)[:300]}"})
+            yield sse("done", {})
+            return
+        # 解析并执行小说动作块
+        acts = []
+        for m in _DOCTOR_ACTION_RE.finditer(full or ""):
+            try:
+                acts.append(json.loads(m.group(1)))
+            except Exception:
+                pass
+        clean = _DOCTOR_ACTION_RE.sub("", full or "").strip()
+        evs, extra_note = ([], "")
+        if acts:
+            evs, extra_note = _doctor_exec_actions(acts, conv_key)
+        final_text = (clean + ("\n\n" + extra_note if extra_note and extra_note not in clean else "")).strip()
+        db.execute("INSERT INTO novel_messages(id,book_id,role,content,created_at) VALUES(?,?,?,?,?)",
+                   (db.uid(), conv_key, "assistant", final_text or "已完成。", int(db.now())))
+        for ev_obj in evs:
+            yield sse("novel_action", ev_obj)
+        yield sse("done", {})
+
+    return StreamingResponse(gen(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 @router.post("/api/novel/books/{bid}/import-chapters")

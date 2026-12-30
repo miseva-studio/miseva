@@ -174,6 +174,14 @@ def delete_kb(kid: str, confirm_name: str = ""):
     if (confirm_name or "").strip() != (kb.get("name") or "").strip():
         raise HTTPException(400, "请输入完整项目库名称以确认删除")
     r = kb_sync.cascade_delete_kb(kid)
+    # 若删除的是小说专属项目库，把小说本体及其内部数据也一并彻底删除，防留下指向已删库的孤儿小说
+    nb = db.one("SELECT id FROM novel_books WHERE kb_id=?", (kid,))
+    if nb:
+        try:
+            from .novel_system import _purge_book_hard
+            _purge_book_hard(nb["id"])
+        except Exception:
+            pass
     return {"ok": True, "deleted_kb_id": kid, "deleted_project_ids": r.get("project_ids") or []}
 
 
@@ -255,9 +263,20 @@ def _del_folder_tree(fid):
 
 
 @router.delete("/api/kb/folders/{fid}")
-def delete_folder(fid: str):
+def delete_folder(fid: str, confirm_name: str = "", scope: str = "single"):
+    row = db.one("SELECT * FROM kb_folders WHERE id=?", (fid,))
+    if not row:
+        raise HTTPException(404, "文件夹不存在")
+    if (confirm_name or "").strip() != (row.get("name") or "").strip():
+        raise HTTPException(400, "请输入完整文件夹名称以确认删除")
+    if scope == "all":
+        nb = db.one("SELECT id FROM novel_books WHERE kb_id=?", (row.get("kb_id") or "",))
+        if nb:
+            from .novel_system import _purge_book_hard
+            _purge_book_hard(nb["id"])
+            return {"ok": True, "scope": "all"}
     _del_folder_tree(fid)
-    return {"ok": True}
+    return {"ok": True, "scope": "single"}
 
 
 # ---------------- 文档 ----------------
@@ -340,14 +359,52 @@ async def update_doc(did: str, req: Request):
     return db.one("SELECT id,kb_id,folder_id,name,ext,size,chunks,status,project_id,script_id,kind,source,created_at,updated_at FROM kb_docs WHERE id=?", (did,))
 
 
+@router.get("/api/kb/item-delete-info")
+def kb_item_delete_info(type: str = "doc", id: str = ""):
+    """查询待删文件夹/文档归属：是否小说专属库、库内是否同时存在小说与剧本，以决定是否显示单删/整删勾选。"""
+    if type == "folder":
+        row = db.one("SELECT * FROM kb_folders WHERE id=?", (id,))
+    else:
+        row = db.one("SELECT * FROM kb_docs WHERE id=?", (id,))
+    if not row:
+        raise HTTPException(404, "目标不存在")
+    name = row.get("name") or ""
+    kid = row.get("kb_id") or ""
+    nb = db.one("SELECT * FROM novel_books WHERE kb_id=? AND COALESCE(trashed,0)=0", (kid,))
+    has_novel, has_script = False, False
+    if nb:
+        f_novel = db.one("SELECT id FROM kb_folders WHERE kb_id=? AND name='小说'", (kid,))
+        if f_novel:
+            has_novel = (db.one("SELECT COUNT(*) AS c FROM kb_docs WHERE kb_id=? AND folder_id=?", (kid, f_novel["id"])) or {}).get("c", 0) > 0
+        if not has_novel:
+            has_novel = (db.one("SELECT COUNT(*) AS c FROM novel_chapters WHERE book_id=? AND LENGTH(TRIM(content))>0", (nb["id"],)) or {}).get("c", 0) > 0
+        f_script = db.one("SELECT id FROM kb_folders WHERE kb_id=? AND name='剧本'", (kid,))
+        if f_script:
+            has_script = (db.one("SELECT COUNT(*) AS c FROM kb_docs WHERE kb_id=? AND folder_id=?", (kid, f_script["id"])) or {}).get("c", 0) > 0
+        if not has_script and (nb.get("drama_pid") or ""):
+            has_script = (db.one("SELECT COUNT(*) AS c FROM scripts WHERE project_id=? AND LENGTH(TRIM(content))>0", (nb["drama_pid"],)) or {}).get("c", 0) > 0
+    return {"name": name, "type": type, "is_novel_lib": bool(nb), "has_novel": has_novel, "has_script": has_script, "book_title": (nb.get("title") or "") if nb else ""}
+
+
 @router.delete("/api/kb/docs/{did}")
-def delete_doc(did: str):
+def delete_doc(did: str, confirm_name: str = "", scope: str = "single"):
+    doc = db.one("SELECT * FROM kb_docs WHERE id=?", (did,))
+    if not doc:
+        raise HTTPException(404, "文档不存在")
+    if (confirm_name or "").strip() != (doc.get("name") or "").strip():
+        raise HTTPException(400, "请输入完整文档名称以确认删除")
+    if scope == "all":
+        nb = db.one("SELECT id FROM novel_books WHERE kb_id=? AND COALESCE(trashed,0)=0", (doc.get("kb_id") or "",))
+        if nb:
+            from .novel_system import _purge_book_hard
+            _purge_book_hard(nb["id"])
+            return {"ok": True, "scope": "all"}
     try:
         db.execute("DELETE FROM kb_doc_versions WHERE doc_id=?", (did,))
     except Exception:
         pass
     db.execute("DELETE FROM kb_docs WHERE id=?", (did,))
-    return {"ok": True}
+    return {"ok": True, "scope": "single"}
 
 
 @router.post("/api/kb/docs/{did}/reindex")

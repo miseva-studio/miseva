@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import NovelDoctorPanel from '../components/NovelDoctorPanel.jsx'
 import { get, post, patch, del } from '../api.js'
 import { uiConfirm, uiAlert, uiTypeConfirm, toast } from '../ui.js'
 import '../novelSystem.css'
@@ -154,7 +155,7 @@ function BookFormModal({ book, onClose, onSaved }) {
                   <b>✒️ 纯小说模式</b><span>只写小说，归档到项目库，其他功能看不到也引用不到</span>
                 </div>
                 <div className={'nvs-mode-card' + (f.mode === 'drama' ? ' active' : '')} onClick={() => set('mode', 'drama')}>
-                  <b>🎬 短剧模式</b><span>小说与剧本并行，一键转剧本并同步到短剧工作室</span>
+                  <b>🎬 剧本模式</b><span>小说与剧本并行，一键转剧本并同步到短剧工作室</span>
                 </div>
               </div>
             </div>
@@ -242,7 +243,7 @@ function ImportNovelModal({ currentBook, onClose, onDone }) {
             <div className="nvs-lb">新书初始模式
               <div className="nvs-radio-row">
                 <label><input type="radio" checked={newMode === 'novel'} onChange={() => setNewMode('novel')} /> 纯小说模式（仅归档项目库）</label>
-                <label><input type="radio" checked={newMode === 'drama'} onChange={() => setNewMode('drama')} /> 短剧模式（同步剧本工作台）</label>
+                <label><input type="radio" checked={newMode === 'drama'} onChange={() => setNewMode('drama')} /> 剧本模式（同步剧本工作台）</label>
               </div>
             </div>
           )}
@@ -404,7 +405,7 @@ function ExportModal({ book, onClose }) {
     } catch (e) { setErr(e.message); setBusy(false) }
   }
   return (
-    <Modal title={`导出《${book.title}》`} sub="支持按集、按卷、按全部导出；短剧模式也可直接导出改编剧本" onClose={onClose}
+    <Modal title={`导出《${book.title}》`} sub="支持按集、按卷、按全部导出；剧本模式也可直接导出改编剧本" onClose={onClose}
       footer={<><div className="nvs-err">{err}</div><div className="nvs-btns-r"><button type="button" className="nvs-btn" onClick={onClose}>取消</button><button type="button" className="nvs-btn primary" disabled={busy} onClick={doExport}>{busy ? '打包中…' : '⬇ 立即下载'}</button></div></>}>
       <div className="nvs-form">
         <label className="nvs-lb">导出内容范围
@@ -427,14 +428,6 @@ function ExportModal({ book, onClose }) {
             <label className="nvs-lb">结束集（第几集）<input type="number" min="1" max={maxEp} className="nvs-in" value={end} onChange={e => setEnd(Math.max(1, Number(e.target.value) || 1))} /></label>
           </div>
         )}
-        {book.mode === 'drama' && (
-          <label className="nvs-lb">导出对象
-            <div className="nvs-radio-row">
-              <label><input type="radio" checked={target === 'novel'} onChange={() => setTarget('novel')} /> 小说正文</label>
-              <label><input type="radio" checked={target === 'script'} onChange={() => setTarget('script')} /> 已生成的短剧剧本</label>
-            </div>
-          </label>
-        )}
         <label className="nvs-lb">文件格式
           <div className="nvs-radio-row">
             <label><input type="radio" checked={fmt === 'md'} onChange={() => setFmt('md')} /> Markdown（.md）</label>
@@ -450,31 +443,45 @@ function ExportModal({ book, onClose }) {
 /* ---------------- 防误删确认弹窗 ---------------- */
 function DeleteBookModal({ book, onClose, onDone }) {
   const [name, setName] = useState('')
+  const [scope, setScope] = useState('all')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [preview, setPreview] = useState(null)
   useEffect(() => { get(`/api/novel/books/${book.id}/delete-preview`).then(setPreview).catch(() => {}) }, [book.id])
+  const scCount = preview ? (preview.script_count || 0) : (book.script_count || 0)
   const okMatch = name.trim() !== '' && name.trim() === (book.title || '').trim()
   const submit = async () => {
     if (!okMatch || busy) return
     setBusy(true); setErr('')
     try {
-      await del(`/api/novel/books/${encodeURIComponent(book.id)}?confirm_name=${encodeURIComponent(name.trim())}`)
-      onDone()
+      await del(`/api/novel/books/${encodeURIComponent(book.id)}?confirm_name=${encodeURIComponent(name.trim())}&scope=${scope}`)
+      onDone(scope)
     } catch (e) { setErr(e.message || '删除失败'); setBusy(false) }
   }
   return (
-    <Modal title="永久删除小说（不可恢复）" sub="必须输入完整书名确认 · 删除后不进入回收站，直接彻底销毁" onClose={onClose} className="nvs-modal-danger" footer={<><div className="nvs-err">{err}</div><div className="nvs-btns-r"><button type="button" className="nvs-btn" onClick={onClose}>取消</button><button type="button" className="nvs-btn danger" disabled={!okMatch || busy} onClick={submit}>{busy ? '正在彻底删除…' : '确认永久删除'}</button></div></>}>
+    <Modal title="永久删除小说（不可恢复）" sub="必须输入完整书名确认 · 直接彻底删除，不进入回收站" onClose={onClose} className="nvs-modal-danger" footer={<><div className="nvs-err">{err}</div><div className="nvs-btns-r"><button type="button" className="nvs-btn" onClick={onClose}>取消</button><button type="button" className="nvs-btn danger" disabled={!okMatch || busy} onClick={submit}>{busy ? '正在删除…' : (scope === 'single' ? '确认仅删除小说' : '确认整个永久删除')}</button></div></>}>
+      {scCount > 0 && (
+        <div style={{ marginBottom: 14 }}>
+          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>该小说已生成剧本（{scCount} 集），请选择删除范围：</div>
+          <label style={{ display: 'flex', gap: 10, padding: '10px 12px', border: `1px solid ${scope === 'single' ? '#8b6cff' : 'rgba(140,150,180,.25)'}`, borderRadius: 10, marginBottom: 8, cursor: 'pointer', background: scope === 'single' ? 'rgba(139,108,255,.10)' : 'transparent' }}>
+            <input type="radio" checked={scope === 'single'} onChange={() => setScope('single')} style={{ marginTop: 3 }} />
+            <div><b style={{ fontSize: 13 }}>单方面删除（只删小说，保留剧本与分镜）</b><div style={{ fontSize: 12, opacity: .78, marginTop: 3 }}>只删除这本小说的正文、历史版本与「小说」文件夹 MD；已生成的剧本、分镜、素材与项目库「剧本」「分镜」文件夹完整保留。</div></div>
+          </label>
+          <label style={{ display: 'flex', gap: 10, padding: '10px 12px', border: `1px solid ${scope === 'all' ? '#ef5a6f' : 'rgba(140,150,180,.25)'}`, borderRadius: 10, cursor: 'pointer', background: scope === 'all' ? 'rgba(239,90,111,.10)' : 'transparent' }}>
+            <input type="radio" checked={scope === 'all'} onChange={() => setScope('all')} style={{ marginTop: 3 }} />
+            <div><b style={{ fontSize: 13, color: '#ff8b98' }}>整个删除（小说 + 剧本 + 分镜 + 素材 + 项目库全部删除）</b><div style={{ fontSize: 12, opacity: .78, marginTop: 3 }}>连同外部承载项目、全部分镜、全部生成素材（含文件）、专属项目库文件夹与所有 MD 一起彻底清除。</div></div>
+          </label>
+        </div>
+      )}
       <div className="nvs-warn-box">
-        <p><b>即将永久删除《{book.title}》，以下内容将全部随之物理删除，不可恢复：</b></p>
-        <ul>
-          <li>全部 <b>{preview ? preview.chapter_count : book.chapter_count}</b> 集小说正文、历史版本、作品设定与 AGENT 对话记录；</li>
-          <li>已对齐的 <b>{preview ? preview.script_count : book.script_count}</b> 集剧本、分镜镜头及其<b>全部生成的图片 / 视频 / 音频素材（含服务器文件）</b>；</li>
-          <li>外部短剧工作台、画布、任务中的相关引用（承载项目一并删除）；</li>
-          <li>项目库中自动创建的同名项目库（{preview?.kb_name || book.title}）、全部文件夹与 <b>{preview ? preview.kb_docs : '全部'} 份 MD 文档</b>。</li>
-        </ul>
+        <p><b>{scCount === 0 || scope === 'all' ? '永久删除范围：' : '本次只删除小说的内容：'}</b></p>
+        {scope === 'single' ? (
+          <ul><li>《{book.title}》全部 <b>{preview ? preview.chapter_count : book.chapter_count}</b> 集小说正文、历史快照、作品设定与对话；</li><li>项目库中「小说」与「设定与大纲」文件夹及其 MD 文档；</li><li><b>保留</b>外部承载项目里的剧本、分镜与生成素材，以及项目库里的「剧本」「分镜」文件夹（项目库将改名为「{book.title}（剧本分镜留存）」）。</li></ul>
+        ) : (
+          <ul><li>全部 <b>{preview ? preview.chapter_count : book.chapter_count}</b> 集小说正文、历史版本与 AGENT 对话记录；</li><li>已生成的 <b>{scCount}</b> 集剧本、全部分镜镜头及其<b>全部生成的图片 / 视频 / 音频素材（含服务器文件）</b>；</li><li>项目库专属项目库（{preview?.kb_name || book.title}）、全部文件夹与 MD 文档。</li></ul>
+        )}
       </div>
-      <label className="nvs-field"><span className="nvs-label">请输入完整小说名称「<b>{book.title}</b>」以确认永久删除</span>
+      <label className="nvs-field"><span className="nvs-label">请输入完整小说名称「<b>{book.title}</b>」以确认</span>
         <input className="nvs-in" autoFocus value={name} onChange={e => setName(e.target.value)} placeholder={book.title} />
       </label>
     </Modal>
@@ -615,7 +622,7 @@ function ModeHelpModal({ onClose }) {
           </ul>
         </div>
         <div className="nvs-help-card drama">
-          <div className="nvs-help-h">🎬 短剧模式</div>
+          <div className="nvs-help-h">🎬 剧本模式</div>
           <ul>
             <li>小说照常写，同时多出「改编剧本」工具栏与剧本对照编辑。</li>
             <li>支持<b>一键生成剧本</b>（AI 改编）、<b>导入剧本文件</b>、<b>粘贴剧本</b>，全部自动按集号对齐。</li>
@@ -714,7 +721,7 @@ export default function NovelSystem(props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [book?.id, curCid])
 
-  // 短剧模式下刷新本集剧本引用（外部生成或批量生成后同步显示）
+  // 剧本模式下刷新本集剧本引用（外部生成或批量生成后同步显示）
   useEffect(() => {
     if (book?.mode === 'drama' && viewTab === 'script' && chapter) {
       get(`/api/novel/books/${book.id}/scripts/${chapter.num}`).then(sr => {
@@ -827,12 +834,12 @@ export default function NovelSystem(props) {
   const switchMode = async (target) => {
     if (!book || modeBusy || book.mode === target) return
     if (dirty) { const ok = await saveChapterNow(true); if (!ok) return }
-    if (target === 'novel') {
-      const scCnt = book.script_count || 0
-      if (scCnt > 0) {
-        const ok = await uiConfirm(`切回「纯小说模式」后：\n已生成的 ${scCnt} 集剧本及关联分镜将从短剧工作室、分镜、工作台项目列表中全部隐藏（其他功能无法再引用或识别）。\n剧本与分镜数据会完整备份保留，下次切回短剧模式自动恢复。\n\n确定切换吗？`, '切换并隐藏外部引用')
-        if (!ok) return
-      }
+    if (target === 'drama') {
+      const ok = await uiConfirm('切换到「剧本模式」后：\n1. 本小说的名字与内容将开放给项目库等外部功能引用，外部可一键把小说转换成剧本。\n2. 小说系统界面内只显示小说本身（看不到剧本），剧本请在项目库「剧本」文件夹中查看。\n\n确定切换吗？', '切换到剧本模式')
+      if (!ok) return
+    } else {
+      const ok = await uiConfirm('切回「纯小说模式」后：外部引用权限立即收回，其它功能无法再引用或识别这本小说的名字与内容，外部已挂载的引用全部隐藏。小说正文与项目库归档完整保留。\n\n确定切回纯小说模式吗？', '切回纯小说模式')
+      if (!ok) return
     }
     setModeBusy(true)
     try {
@@ -840,7 +847,7 @@ export default function NovelSystem(props) {
       setBook(prev => ({ ...prev, ...r.book }))
       const d = await loadBookDetail(book.id); setBook(d)
       setViewTab('novel')
-      notify(target === 'novel' ? '已切到纯小说模式：外部引用已全部隐藏，仅保留项目库小说归档' : '已切到短剧模式：剧本已同步发布到短剧工作台')
+      notify(target === 'novel' ? '已切到纯小说模式：外部已无法引用这本小说' : '已切到剧本模式：外部现在可以引用这本小说的名字与内容')
     } catch (e) { uiAlert('切换失败：' + (e.message || e)) }
     setModeBusy(false)
   }
@@ -998,7 +1005,7 @@ export default function NovelSystem(props) {
                     {books.filter(b => !bookSearch.trim() || b.title.toLowerCase().includes(bookSearch.toLowerCase())).map(b => (
                       <div key={b.id} className={'nvs-drop-item' + (b.id === book.id ? ' active' : '')} onClick={() => selectBook(b)}>
                         <span className="nvs-drop-ic">{b.mode === 'drama' ? '🎬' : '📖'}</span>
-                        <div className="nvs-drop-tx"><b>{b.title}</b><span>{b.mode === 'drama' ? '短剧模式' : '纯小说'} · {b.chapter_count} 集</span></div>
+                        <div className="nvs-drop-tx"><b>{b.title}</b><span>{b.mode === 'drama' ? '剧本模式' : '纯小说'} · {b.chapter_count} 集</span></div>
                       </div>
                     ))}
                     {!books.length && <div className="nvs-drop-empty">书架还没有小说</div>}
@@ -1011,7 +1018,7 @@ export default function NovelSystem(props) {
               )}
             </div>
           ) : (
-            <div className="nvs-top-title">小说系统</div>
+            <div className="nvs-top-title">小说系统 <span className="nvs-top-sub">小说创作空间 · 右侧常驻小说医生</span></div>
           )}
         </div>
 
@@ -1022,7 +1029,7 @@ export default function NovelSystem(props) {
                 <span className="nvs-ms-ic">✒️</span><div><b>纯小说模式</b><small>只归档项目库</small></div>
               </button>
               <button type="button" className={'nvs-ms-btn' + (book.mode === 'drama' ? ' active' : '')} onClick={() => switchMode('drama')}>
-                <span className="nvs-ms-ic">🎬</span><div><b>短剧模式</b><small>联动短剧</small></div>
+                <span className="nvs-ms-ic">🎬</span><div><b>剧本模式</b><small>开放外部引用</small></div>
               </button>
             </div>
             <button type="button" className="nvs-help-dot" title="两种模式有什么区别？" onClick={() => setModal('modeHelp')}>?</button>
@@ -1035,7 +1042,7 @@ export default function NovelSystem(props) {
               <button type="button" className="nvs-btn sm ghost-kb" onClick={() => setModal('archive')} title="设置每几集一个 MD，并预览项目库归档"><span className="nvs-dot-live" />项目库 MD：{book.md_preview?.length || 0} 份</button>
               <button type="button" className="nvs-btn sm" onClick={() => setModal('settings')} title="修改书籍资料、大纲、人物设定与归档规则">⚙ 设定</button>
               <button type="button" className="nvs-btn sm" onClick={() => setModal('export')}>⬇ 导出</button>
-              <button type="button" className="nvs-icon-btn danger-h" title="删除本小说（三重防误删保护）" onClick={() => setModal('delete')}>🗑</button>
+              <button type="button" className="nvs-icon-btn danger-h" title="删除本小说（输入完整书名确认）" onClick={() => setModal('delete')}>🗑</button>
             </>
           )}
           {!book && loaded && (
@@ -1044,36 +1051,20 @@ export default function NovelSystem(props) {
               <button type="button" className="nvs-btn sm primary" onClick={() => setModal('new')}>＋ 新建小说</button>
             </>
           )}
-          <button type="button" className="nvs-icon-btn" title={aiOpen ? '收起右侧 AGENT' : '打开小说 AGENT'} onClick={() => setAiOpen(v => !v)}>✦</button>
+          <button type="button" className="nvs-icon-btn" title={aiOpen ? '收起小说医生' : '打开小说医生'} onClick={() => setAiOpen(v => !v)}>✦</button>
         </div>
       </div>
 
-      {/* ---------------- 短剧模式专属工具条 ---------------- */}
-      {book && book.mode === 'drama' && (
-        <div className="nvs-drama-bar">
-          <div className="nvs-db-left">
-            <span className="nvs-db-tag">🎬 短剧改编</span>
-            <span className="nvs-db-stat">已生成剧本 <b>{book.script_count}</b> / {book.chapter_count} 集</span>
-          </div>
-          <div className="nvs-db-actions">
-            <button type="button" className="nvs-btn xs primary" disabled={generating || !chapter} onClick={genCurrentScript}>{generating ? '⏳ 生成中…' : '✨ 一键生成本集剧本'}</button>
-            <button type="button" className="nvs-btn xs" onClick={() => setModal('batchGen')}>⚡ 批量生成</button>
-            <button type="button" className="nvs-btn xs" onClick={() => setModal('importScript')}>📄 导入剧本</button>
-            <button type="button" className="nvs-btn xs" onClick={() => setModal('pasteScript')}>📋 粘贴剧本</button>
-            <button type="button" className="nvs-btn xs" onClick={() => setModal('linkProject')}>🔗 关联已有剧本</button>
-            <span className="nvs-db-sep" />
-            <button type="button" className="nvs-btn xs accent-outline" onClick={openInStudio}>在短剧工作室打开 ↗</button>
-          </div>
-        </div>
-      )}
-
       {/* ---------------- 主体 ---------------- */}
-      {loaded && !book ? (
-        <div className="nvs-welcome">
+      {/* ---------------- 主体（小说系统内只显示小说，不显示剧本） ---------------- */}
+      <div className="nvs-stage">
+        <div className="nvs-stage-left">
+          {loaded && !book ? (
+<div className="nvs-welcome">
           <div className="nvs-w-hero">
             <div className="nvs-w-orb">📖</div>
             <h2>小说创作空间</h2>
-            <p>从一本小说开始。专注写小说时，它只属于项目库；需要拍成短剧时，一键切换模式，剧本与分镜全站自动接力。</p>
+            <p>纯粹的小说创作空间，右侧常驻「小说医生」。纯小说模式只归档项目库；需要影视化时切换为剧本模式，开放外部引用并一键转换成剧本。</p>
             <div className="nvs-w-actions">
               <button type="button" className="nvs-btn primary lg" onClick={() => setModal('new')}>＋ 新建一本小说</button>
               <button type="button" className="nvs-btn lg" onClick={() => setModal('importNovel')}>📥 导入已有小说（txt / md / docx）</button>
@@ -1082,11 +1073,11 @@ export default function NovelSystem(props) {
           <div className="nvs-w-modes">
             <div className="nvs-w-mcard">
               <div className="nvs-w-mtop">✒️ 纯小说模式 <span>纯粹写作 · 隐私归档</span></div>
-              <p>只想安安静静写小说？选它。AGENT 陪你写大纲、编正文、润色对白，内容只归档进项目库的专属文件夹，按你设定的「每几集一个 MD」自动打包，其他功能看不到也引用不到。</p>
+              <p>只想安安静静写小说？选它。小说医生陪你写大纲、编正文、润色对白，正文只归档进项目库专属库的「小说」文件夹，其他功能看不到也引用不到。</p>
             </div>
             <div className="nvs-w-mcard">
-              <div className="nvs-w-mtop">🎬 短剧模式 <span>小说改编 · 全站联动</span></div>
-              <p>小说准备影视化时切过来。一键把小说改成剧本，也能直接导入或粘贴剧本按集自动对齐；剧本和分镜同步给短剧工作室、导演台直接使用，导出可按集、按卷、按全部。</p>
+              <div className="nvs-w-mtop">🎬 剧本模式 <span>小说改编 · 全站联动</span></div>
+              <p>小说准备影视化时切过来。它只开放本小说的名字与正文供外部引用；在项目库里引用后若还没有剧本，可一键在后台把小说逐集转换成剧本。剧本在项目库「剧本」文件夹查看，小说系统里始终只看小说。</p>
             </div>
           </div>
           {!!books.length && (
@@ -1096,16 +1087,15 @@ export default function NovelSystem(props) {
                 {books.map(b => (
                   <div key={b.id} className="nvs-shelf-card" onClick={() => selectBook(b)}>
                     <div className="nvs-shelf-cover"><span>{(b.title || '书').slice(0, 4)}</span></div>
-                    <b>{b.title}</b><span>{b.mode === 'drama' ? '🎬 短剧模式' : '✒️ 纯小说'} · {b.chapter_count} 集 · {fmtW(b.word_count)}</span>
+                    <b>{b.title}</b><span>{b.mode === 'drama' ? '🎬 剧本模式' : '✒️ 纯小说'} · {b.chapter_count} 集 · {fmtW(b.word_count)}</span>
                   </div>
                 ))}
               </div>
             </div>
           )}
         </div>
-      ) : book ? (
-        <div className="nvs-body">
-          {/* 左栏：目录 */}
+          ) : book ? (
+            <div className="nvs-body">
           {leftOpen && !focusMode && (
             <aside className="nvs-left">
               <div className="nvs-left-head">
@@ -1124,14 +1114,12 @@ export default function NovelSystem(props) {
                         <span>{collapsed ? '▸' : '▾'} {g.title}</span><em>{g.list.length} 集</em>
                       </div>
                       {!collapsed && g.list.map(c => {
-                        const sc = book.scripts_map && book.scripts_map[String(c.num)]
-                        const hasSc = !!(sc && sc.chars > 0)
                         return (
                           <div key={c.id} className={'nvs-ch-row' + (c.id === curCid ? ' active' : '')} onClick={() => switchChapter(c.id)}>
                             <span className={'nvs-ch-dot' + (c.chars > 0 ? ' written' : '')} title={c.chars > 0 ? `已写 ${c.chars} 字` : '尚未写正文'} />
                             <div className="nvs-ch-tx">
                               <div className="nvs-ch-name" title={c.title}><span className="nvs-ch-name-t">{(c.title && /第\s*\d+\s*[集章]/.test(c.title)) ? c.title : `第${c.num}集${c.title ? ' ' + c.title : ''}`}</span></div>
-                              <div className="nvs-ch-sub">{c.chars ? fmtW(c.chars) : '未写'}{book.mode === 'drama' && hasSc && <i className="nvs-sc-badge" title={`已有剧本（${sc.chars} 字）`}>剧本</i>}</div>
+                              <div className="nvs-ch-sub">{c.chars ? fmtW(c.chars) : '未写'}</div>
                             </div>
                             <div className="nvs-ch-ops" onClick={e => e.stopPropagation()}>
                               <button type="button" className="del" title="删除该集" onClick={() => deleteChapter(c)}>×</button>
@@ -1148,131 +1136,85 @@ export default function NovelSystem(props) {
             </aside>
           )}
 
-          {/* 中栏：写作 / 剧本编辑器 */}
-          <section className="nvs-center">
-            {chapter ? (
-              <>
-                <div className="nvs-c-bar">
-                  <div className="nvs-c-tabs">
-                    <button type="button" className={'nvs-c-tab' + (viewTab === 'novel' ? ' active' : '')} onClick={() => setViewTab('novel')}>📖 小说正文</button>
-                    {book.mode === 'drama' && (
-                      <button type="button" className={'nvs-c-tab' + (viewTab === 'script' ? ' active' : '')} onClick={() => { setViewTab('script'); if (!scriptDirty) { get(`/api/novel/books/${book.id}/scripts/${chapter.num}`).then(sr => { setScriptObj(sr.script); setScriptDraft(sr.script?.content || '') }) } }}>🎬 改编剧本{book.scripts_map?.[String(chapter.num)]?.chars ? ' ✓' : ''}</button>
-                    )}
-                  </div>
-                  <div className="nvs-c-bar-r">
-                    <span className={'nvs-save-tag st-' + saveState}>{saveState === 'saving' ? '⏳ 保存中…' : dirty ? '● 有未保存更改' : saveState === 'saved' ? '✓ 已自动保存并同步 MD' : '已同步项目库'}</span>
-                    {viewTab === 'novel' ? (
-                      <>
-                        <button type="button" className="nvs-btn xs" onClick={() => saveChapterNow(false)} title="保存正文并立即同步项目库（Ctrl+S）">保存</button>
-                        <button type="button" className="nvs-btn xs" onClick={async () => { await saveChapterNow(true); await patch('/api/novel/chapters/' + chapter.id, { snapshot: true }); notify('已存一份历史版本快照') }} title="手动保存一份历史快照，方便以后回滚">存快照</button>
-                        <button type="button" className="nvs-btn xs" onClick={() => setModal('versions')}>历史版本</button>
-                      </>
-                    ) : (
-                      <button type="button" className="nvs-btn xs primary" onClick={() => saveScriptNow(false)} disabled={!scriptDraft.trim()}>保存剧本</button>
-                    )}
-                    <button type="button" className={'nvs-btn xs' + (focusMode ? ' primary' : '')} onClick={() => setFocusMode(v => !v)} title="隐藏左右栏，沉浸写作">{focusMode ? '退出专注' : '专注'}</button>
-                  </div>
-                </div>
-
-                {viewTab === 'novel' ? (
+              <section className="nvs-center">
+                {chapter ? (
                   <>
+                    <div className="nvs-c-bar">
+                      <div className="nvs-pure-title">📖 小说正文 <span>第 {chapter.num} 集</span></div>
+                      <div className="nvs-c-bar-r">
+                        <span className={'nvs-save-tag st-' + saveState}>{saveState === 'saving' ? '⏳ 保存中…' : dirty ? '● 有未保存更改' : saveState === 'saved' ? '✓ 已自动保存并同步 MD' : '已同步项目库'}</span>
+                        <button type="button" className="nvs-btn xs" onClick={() => saveChapterNow(false)} title="保存正文并立即同步项目库（Ctrl+S）">保存</button>
+                        <button type="button" className="nvs-btn xs" onClick={async () => { await saveChapterNow(true); await patch('/api/novel/chapters/' + chapter.id, { snapshot: true }); notify('已存一份历史版本快照') }} title="手动保存一份历史快照">存快照</button>
+                        <button type="button" className="nvs-btn xs" onClick={() => setModal('versions')}>历史版本</button>
+                        <button type="button" className={'nvs-btn xs' + (focusMode ? ' primary' : '')} onClick={() => setFocusMode(v => !v)}>{focusMode ? '退出专注' : '专注'}</button>
+                      </div>
+                    </div>
                     <div className="nvs-ed-head">
                       <span className="nvs-ed-ep">第 {chapter.num} 集</span>
                       <input className="nvs-ed-title" value={draftTitle} onChange={e => { setDraftTitle(e.target.value); setDirty(true) }} placeholder="输入这一集的标题…" maxLength={60} />
                       <div className="nvs-ed-stat">{(draftContent || '').length} 字 · <label className="nvs-auto-lb"><input type="checkbox" checked={autoSave} onChange={e => setAutoSave(e.target.checked)} />自动保存</label></div>
                     </div>
-                    <textarea className="nvs-ed-body" value={draftContent} onChange={e => { setDraftContent(e.target.value); setDirty(true) }} onKeyDown={e => { if (e.key === 'Tab') { e.preventDefault(); const el = e.target; const s = el.selectionStart, en = el.selectionEnd; const nv = draftContent.slice(0, s) + '　　' + draftContent.slice(en); setDraftContent(nv); setDirty(true); requestAnimationFrame(() => { el.selectionStart = el.selectionEnd = s + 2 }) } }} placeholder="从这里开始写你的小说正文……&#10;&#10;不会写开头？点右侧「✦ 小说 AGENT」，告诉它你的想法让它帮你起草，生成后一键「存为新一集」或「插入本章末尾」。" />
+                    <textarea className="nvs-ed-body" value={draftContent} onChange={e => { setDraftContent(e.target.value); setDirty(true) }} onKeyDown={e => { if (e.key === 'Tab') { e.preventDefault(); const el = e.target; const s = el.selectionStart, en = el.selectionEnd; const nv = draftContent.slice(0, s) + '　　' + draftContent.slice(en); setDraftContent(nv); setDirty(true); requestAnimationFrame(() => { el.selectionStart = el.selectionEnd = s + 2 }) } }} placeholder="从这里开始写你的小说正文……&#10;&#10;也可以直接在右侧「小说医生」里跟它聊想法、让它续写或对话生成新书。" />
                     <div className="nvs-c-foot">
                       <button type="button" className="nvs-btn xs" disabled={curIdx <= 0} onClick={() => switchChapter(curChs[curIdx - 1].id)}>← 上一集</button>
-                      <span className="nvs-c-foot-mid">自动保存至小说库 · 按每 {book.md_step} 集合并归档到项目库</span>
+                      <span className="nvs-c-foot-mid">自动保存至小说库 · 按每 {book.md_step} 集合并归档到项目库「小说」文件夹</span>
                       <button type="button" className="nvs-btn xs" disabled={curIdx < 0 || curIdx >= curChs.length - 1} onClick={() => switchChapter(curChs[curIdx + 1].id)}>下一集 →</button>
                     </div>
                   </>
                 ) : (
-                  <div className="nvs-script-pane">
-                    {scriptDraft || scriptDirty ? (
-                      <>
-                        <div className="nvs-ed-head"><span className="nvs-ed-ep script">剧本</span><div className="nvs-script-lb">{scriptObj?.title || `第${chapter.num}集 改编剧本`} <span>（对应小说第 {chapter.num} 集{book.mode === 'drama' ? ' · 已同步短剧工作台' : ''}）</span></div></div>
-                        <textarea className="nvs-ed-body script" value={scriptDraft} onChange={e => { setScriptDraft(e.target.value); setScriptDirty(true) }} placeholder="剧本正文…" />
-                        <div className="nvs-c-foot">
-                          <button type="button" className="nvs-btn xs" onClick={genCurrentScript} disabled={generating}>{generating ? '生成中…' : '✨ AI 重新生成本集剧本'}</button>
-                          <span className="nvs-c-foot-mid">{scriptDirty ? '剧本有未保存修改' : '剧本已同步'} · 可点顶部「在短剧工作室打开」做分镜与出片</span>
-                          <button type="button" className="nvs-btn xs" disabled={!scriptDirty} onClick={() => saveScriptNow(false)}>保存修改</button>
-                        </div>
-                      </>
-                    ) : (
-                      <div className="nvs-script-empty">
-                        <div className="nvs-script-eic">🎬</div>
-                        <h3>第 {chapter.num} 集还没有改编剧本</h3>
-                        <p>你可以让 AI 根据本集小说正文自动改写成短剧剧本，也可以直接导入或粘贴已有的剧本，系统会自动对齐到第 {chapter.num} 集。</p>
-                        <div className="nvs-se-btns">
-                          <button type="button" className="nvs-btn primary" disabled={generating} onClick={genCurrentScript}>{generating ? '正在改编…' : '✨ AI 一键生成本集剧本'}</button>
-                          <button type="button" className="nvs-btn" onClick={() => setModal('importScript')}>📄 导入剧本文件</button>
-                          <button type="button" className="nvs-btn" onClick={() => setModal('pasteScript')}>📋 粘贴剧本</button>
-                        </div>
-                        <div className="nvs-se-note">小提示：想先写小说？点上方「📖 小说正文」随时切回小说写作。</div>
-                      </div>
-                    )}
+                  <div className="nvs-script-empty">
+                    <div className="nvs-script-eic">📝</div>
+                    <h3>还没有章节</h3>
+                    <p>新建第一集开始创作，或者直接导入一本完整小说自动分集。</p>
+                    <div className="nvs-se-btns"><button type="button" className="nvs-btn primary" onClick={createNewChapter}>＋ 新建第一集</button><button type="button" className="nvs-btn" onClick={() => setModal('importNovel')}>📥 导入小说</button></div>
                   </div>
                 )}
-              </>
-            ) : (
-              <div className="nvs-script-empty">
-                <div className="nvs-script-eic">📝</div>
-                <h3>还没有章节</h3>
-                <p>新建第一集开始创作，或者直接导入一本完整小说自动分集。</p>
-                <div className="nvs-se-btns"><button type="button" className="nvs-btn primary" onClick={createNewChapter}>＋ 新建第一集</button><button type="button" className="nvs-btn" onClick={() => setModal('importNovel')}>📥 导入小说</button></div>
-              </div>
-            )}
-          </section>
-
-          {/* 右栏：小说 AGENT */}
-          {aiOpen && !focusMode && (
-            <aside className="nvs-ai">
-              <div className="nvs-ai-h">
-                <div className="nvs-ai-avatar">✦</div>
-                <div className="nvs-ai-ht"><b>小说创作 AGENT</b><span title={book.title}>正在协助：《{book.title}》</span></div>
-                <button type="button" className="nvs-icon-btn sm" title="清空当前书的对话记录" onClick={async () => { if (msgs.length && await uiConfirm('清空这本小说的 AGENT 对话记录？（不会影响已写入的小说正文）')) { await del(`/api/novel/books/${book.id}/chat`); setMsgs([]) } }}>↺</button>
-              </div>
-              <div className="nvs-ai-msgs" ref={chatBoxRef}>
-                {!msgs.length && (
-                  <div className="nvs-ai-welcome">
-                    <div className="nvs-ai-wcard">
-                      <b>✒️ 我是你的专属写作搭档</b>
-                      <p>我知道这本书的简介、大纲、人物设定和当前打开的章节内容。你可以让我帮你续写、润色、想剧情反转，写好后点回复下方的按钮就能直接写进章节并自动归档到项目库。</p>
-                    </div>
-                  </div>
-                )}
-                {msgs.map((m, i) => (
-                  <div key={m.id || i} className={'nvs-msg ' + (m.role === 'user' ? 'user' : 'ai')}>
-                    <div className="nvs-msg-b">{m.content || (m._stream ? '…' : '')}</div>
-                    {m.role === 'assistant' && !!m.content && !m._stream && !m.content.startsWith('⚠') && (
-                      <div className="nvs-msg-ops">
-                        <button type="button" disabled={!chapter} onClick={() => applyAiToChapter(m.content, 'append')} title="追加到当前打开章节末尾">插入本章末尾</button>
-                        <button type="button" disabled={!chapter} onClick={() => applyAiToChapter(m.content, 'replace')} title="用这段内容替换当前章正文（自动保留历史版本）">替换本章</button>
-                        <button type="button" onClick={() => applyAiToChapter(m.content, 'new')} title="把这段内容存为当前集之后的新一集并同步项目库">存为新一集</button>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-              <div className="nvs-ai-quick">
-                {quickPrompts.map(([label, p]) => <button key={label} type="button" className="nvs-chip" disabled={sending} onClick={() => sendChat(p)}>{label}</button>)}
-              </div>
-              <div className="nvs-ai-input">
-                <textarea value={chatInput} onChange={e => setChatInput(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat() } }} placeholder="告诉它你想怎么写，例如：帮我写第1集开头，主角雨夜回家发现门开着…" rows="3" />
-                <div className="nvs-ai-in-foot">
-                  <button type="button" className="nvs-ai-set-link" onClick={() => setModal('settings')} title="补充大纲、人物与文风能让 AI 写得更准">📌 补充大纲/人物设定</button>
-                  {sending ? <button type="button" className="nvs-btn sm" onClick={() => chatAbortRef.current?.abort()}>停止</button>
-                    : <button type="button" className={'nvs-send-btn' + (chatInput.trim() ? ' ready' : '')} disabled={!chatInput.trim()} onClick={() => sendChat()}>➤</button>}
-                </div>
-              </div>
-            </aside>
+              </section>
+            </div>
+          ) : (
+            <div className="nvs-welcome"><div className="nvs-mini-note">正在加载小说系统…</div></div>
           )}
         </div>
-      ) : (
-        <div className="nvs-welcome"><div className="nvs-mini-note">正在加载小说系统…</div></div>
-      )}
+
+        {aiOpen && !focusMode && (
+          <NovelDoctorPanel
+            book={book}
+            books={books}
+            chapter={chapter}
+            onOpenBook={(bid) => { const t = books.find(x => x.id === bid); if (t) selectBook(t) }}
+            onRefreshBooks={async () => { await loadBooks() }}
+            onRefreshCurrent={async () => {
+              if (!book) return
+              const d = await loadBookDetail(book.id); setBook(d)
+              if (chapter) {
+                const fresh = (d.chapters || []).find(c => c.id === chapter.id)
+                if (fresh) { setChapter(fresh); setDraftTitle(fresh.title); setDraftContent(fresh.content || ''); setDirty(false) }
+              }
+            }}
+            onWriteToChapter={async (txt, mode) => {
+              if (!book || !chapter) return
+              if (dirty) { const ok = await saveChapterNow(true); if (!ok) return }
+              try {
+                if (mode === 'append') {
+                  const sep = draftContent.trim() ? '\n\n' : ''
+                  const nv = draftContent.trimEnd() + sep + txt.trim()
+                  setDraftContent(nv)
+                  await patch('/api/novel/chapters/' + chapter.id, { title: draftTitle, content: nv, snapshot: true })
+                  setDirty(false); setSaveState('saved')
+                  notify('已把小说医生的建议写入本章末尾并同步项目库')
+                } else {
+                  const r = await post(`/api/novel/books/${book.id}/chapters`, { title: txt.split('\n')[0].slice(0, 30) || `第${chapter.num + 1}集 新章`, content: txt, after_num: chapter.num })
+                  const d = await loadBookDetail(book.id); setBook(d)
+                  const target = (d.chapters || []).find(c => c.id === (r.chapter_id || r.id || (r.chapter && r.chapter.id))) || d.chapters?.find(c => c.num === chapter.num + 1)
+                  if (target) switchChapter(target.id)
+                  await loadBooks()
+                  notify('已存为新的一集并同步项目库')
+                }
+              } catch (e) { uiAlert('写入失败：' + (e.message || e)) }
+            }}
+          />
+        )}
+      </div>
 
       {/* ---------------- 弹窗挂载 ---------------- */}
       {modal === 'new' && <BookFormModal book={null} onClose={() => setModal('')} onSaved={async (b) => { setModal(''); await loadBooks(); await selectBook(b); notify(`小说《${b.title}》已创建，专属项目库已建好`) }} />}
@@ -1288,7 +1230,7 @@ export default function NovelSystem(props) {
       )}
       {modal === 'archive' && book && <ArchiveModal book={book} onClose={() => setModal('')} onSaved={async () => { setModal(''); const d = await loadBookDetail(book.id); setBook(d); await loadBooks(); notify(`项目库已自动适配为 ${d.md_preview.length} 个 MD 文件`) }} />}
       {modal === 'export' && book && <ExportModal book={book} onClose={() => setModal('')} />}
-      {modal === 'delete' && book && <DeleteBookModal book={book} onClose={() => setModal('')} onDone={async () => { setModal(''); setBook(null); setChapter(null); await loadBooks(); notify('已永久删除小说及其全部正文、剧本、素材与项目库文档') }} />}
+      {modal === 'delete' && book && <DeleteBookModal book={book} onClose={() => setModal('')} onDone={async (scope) => { setModal(''); setBook(null); setChapter(null); await loadBooks(); notify(scope === 'single' ? '已单方面删除小说正文，已生成的剧本、分镜与素材已完整保留' : '已整个永久删除小说及其全部剧本、分镜、素材与项目库文档') }} />}
       {modal === 'versions' && chapter && <VersionsModal chapter={chapter} onClose={() => setModal('')} onRestored={(ch) => { setModal(''); setChapter(ch); setDraftTitle(ch.title); setDraftContent(ch.content); setDirty(false); notify('已回滚到所选历史版本，项目库已同步') }} />}
       {modal === 'batchGen' && book && <BatchGenModal book={book} onClose={() => { setModal(''); loadBookDetail(book.id).then(setBook) }} onDone={async (silent) => { const d = await loadBookDetail(book.id); setBook(d); if (chapter) { const sr = await get(`/api/novel/books/${book.id}/scripts/${chapter.num}`); if (!scriptDirty) { setScriptObj(sr.script); setScriptDraft(sr.script?.content || '') } } }} />}
       {modal === 'linkProject' && book && <LinkProjectModal book={book} onClose={() => setModal('')} onDone={async (msg) => { setModal(''); const d = await loadBookDetail(book.id); setBook(d); if (chapter) { const sr = await get(`/api/novel/books/${book.id}/scripts/${chapter.num}`); setScriptObj(sr.script); setScriptDraft(sr.script?.content || ''); setScriptDirty(false) } await loadBooks(); notify(msg) }} />}
