@@ -85,11 +85,13 @@ export default function CanvasEditor(P) {
   const [aiInput, setAiInput] = useState('')
   const [aiBusy, setAiBusy] = useState(false)
   const aiEndRef = useRef(null)
+  const aiTaRef = useRef(null)
   useEffect(() => { if (aiEndRef.current) aiEndRef.current.scrollIntoView({ block: 'end' }) }, [aiMsgs])
   const sendAi = async () => {
     const text = aiInput.trim()
     if (!text || aiBusy) return
     setAiInput('')
+    if (aiTaRef.current) aiTaRef.current.style.height = 'auto'
     setAiBusy(true)
     setAiMsgs(m => [...m, { role: 'user', content: text }, { role: 'assistant', content: '', _stream: true }])
     try {
@@ -1219,20 +1221,78 @@ export default function CanvasEditor(P) {
           return <CanvasGenPanel node={gn} gen={gen} setGen={setGen} nodes={nodes} edges={edges} job={jobOf(gn.id)} onGenerate={generate} onClose={closeGen} onAddRef={() => toolAction('upload')} onCamera={() => setCinemaFor(gn)} onAssets={() => openAssetPick()} pid={pid} pos={{ left: Math.round(px), top: Math.round(py) }}
             onPrompt={(v) => { setNodes(ns => ns.map(x => x.id === gn.id ? { ...x, vprompt: v } : x)) }} />
         })()}
-        <button className={'cxe-ai-btn' + (aiOpen ? ' on' : '')} onClick={() => setAiOpen(v => !v)} title="与 AI 对话">
-          <span className="cxe-ai-ic">✦</span> 与 AI 对话
+        <button className={'cxe-ai-btn' + (aiOpen ? ' on' : '')} onClick={() => setAiOpen(v => !v)} title="打开画布 AI 助手，聊素材、改提示词与创作方向">
+          <span className="cxe-ai-ic"><i>✦</i></span> <span>与 AI 对话</span>
         </button>
         {aiOpen && (
           <div className="cxe-ai-panel" onMouseDown={e => e.stopPropagation()}>
-            <div className="cxe-ai-head"><b>与 AI 对话</b><button onClick={() => setAiOpen(false)} title="关闭">×</button></div>
+            <div className="cxe-ai-head">
+              <div className="cxe-ai-head-l">
+                <div className="cxe-ai-avatar">✦</div>
+                <div className="cxe-ai-head-txt">
+                  <b>与 AI 对话 <em>AI 助手</em></b>
+                  <span><i className="dot" /> 在线 · 陪你聊素材、提示词与创作方向</span>
+                </div>
+              </div>
+              <div className="cxe-ai-head-r">
+                {aiMsgs.length > 0 && <button type="button" className="cxe-ai-clear" onClick={() => setAiMsgs([])} title="清空当前对话记录">清空</button>}
+                <button type="button" className="cxe-ai-x" onClick={() => setAiOpen(false)} title="关闭">×</button>
+              </div>
+            </div>
             <div className="cxe-ai-msgs">
-              {!aiMsgs.length && <div className="cxe-ai-empty">和 AI 聊聊画布里的素材、提示词与创作方向</div>}
-              {aiMsgs.map((m, i) => (<div key={i} className={'cxe-ai-msg ' + m.role}><span className="cxe-ai-role">{m.role === 'user' ? '我' : 'AI'}</span><div className="cxe-ai-tx">{m.content || (m._stream ? '思考中…' : '')}</div></div>))}
+              {!aiMsgs.length && (
+                <div className="cxe-ai-empty">
+                  <div className="cxe-ai-hello">
+                    <div className="cxe-ai-hello-t">✦ 今天想在画布上创作什么？</div>
+                    <p>和 AI 聊聊画布里的素材、提示词与创作方向。可以直接输入问题，或点下面一张灵感卡快速开始：</p>
+                  </div>
+                  <div className="cxe-ai-sec-lbl">灵感技能卡 <small>点击填入输入框，可修改后再发送</small></div>
+                  <div className="cxe-ai-skills">
+                    {[
+                      { ic: '🎬', bg: 'linear-gradient(135deg,#3b82f6,#2563eb)', t: '写画面提示词', d: '雨夜天台对峙的电影级构图与光影', p: '帮我写一段雨夜天台对峙的电影级画面提示词，包含构图、景别、光影、色调与氛围细节' },
+                      { ic: '✨', bg: 'linear-gradient(135deg,#8b5cf6,#6d28d9)', t: '润色提示词', d: '把画面描述打磨得更有质感', p: '请帮我把画布里的画面提示词润色得更精致、有电影质感，给出可直接用于生成的中文版和英文版' },
+                      { ic: '🥋', bg: 'linear-gradient(135deg,#f59e0b,#d97706)', t: '设计动作分镜', d: '拆一场有节奏的动作戏镜头', p: '帮我设计一场雨夜街头动作追逐戏的分镜，拆成 4 个镜头，写清景别、运镜和每个镜头的动作节奏' },
+                      { ic: '💬', bg: 'linear-gradient(135deg,#ec4899,#be185d)', t: '打磨剧情对白', d: '写有人物张力的台词与氛围', p: '帮我打磨一场两人久别重逢的对手戏台词，要求克制有张力，并给一句对应的画面氛围提示词' },
+                    ].map((sk, idx) => (
+                      <button key={idx} type="button" className="cxe-ai-sk" onClick={() => {
+                        setAiInput(sk.p)
+                        if (aiTaRef.current) {
+                          aiTaRef.current.focus()
+                          aiTaRef.current.style.height = 'auto'
+                          aiTaRef.current.style.height = Math.min(200, aiTaRef.current.scrollHeight) + 'px'
+                        }
+                      }} title={'点击填入：' + sk.p}>
+                        <span className="cxe-ai-sk-ic" style={{ background: sk.bg }}>{sk.ic}</span>
+                        <b>{sk.t}</b>
+                        <span className="d">{sk.d}</span>
+                        <i className="go">↗</i>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {aiMsgs.map((m, i) => (
+                <div key={i} className={'cxe-ai-msg ' + m.role}>
+                  {m.role !== 'user' && <div className="cxe-ai-msg-meta"><span className="cxe-ai-mini-av">✦</span><span>画布 AI</span></div>}
+                  <div className="cxe-ai-tx">{m.content || (m._stream ? <span className="cxe-ai-typing"><i /><i /><i /></span> : '')}{m._stream && m.content ? <span className="cxe-ai-cursor">▍</span> : ''}</div>
+                </div>
+              ))}
               <div ref={aiEndRef} />
             </div>
-            <div className="cxe-ai-input">
-              <textarea value={aiInput} onChange={e => setAiInput(e.target.value)} placeholder="输入你想问的，例如：帮我写一段雨夜天台的画面提示词…" onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendAi() } }} />
-              <button disabled={aiBusy || !aiInput.trim()} onClick={sendAi}>{aiBusy ? '…' : '↑'}</button>
+            <div className="cxe-ai-input-wrap">
+              <div className="cxe-ai-input">
+                <textarea ref={aiTaRef} value={aiInput} onChange={e => {
+                  setAiInput(e.target.value)
+                  e.target.style.height = 'auto'
+                  e.target.style.height = Math.min(200, e.target.scrollHeight) + 'px'
+                }} placeholder="输入你想问的，例如：帮我写一段雨夜天台的画面提示词…" onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendAi() } }} />
+                <div className="cxe-ai-input-bar">
+                  <div className="cxe-ai-kbd-hint"><kbd>Enter</kbd> 发送 <span className="sep">·</span> <kbd>Shift+Enter</kbd> 换行</div>
+                  <button type="button" className="cxe-ai-send" disabled={aiBusy || !aiInput.trim()} onClick={sendAi}>
+                    {aiBusy ? <><span className="cxe-ai-spin" />思考中</> : <><span>发送</span><b>↑</b></>}
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         )}
