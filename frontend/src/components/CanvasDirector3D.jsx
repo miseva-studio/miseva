@@ -746,7 +746,7 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
     const charRigs = {}
     const humanRigs = {}
     let raf = 0
-    const drag = { mode: '', lastX: 0, lastY: 0, oid: '', plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit: new THREE.Vector3(), startPos: null, moved: false }
+    const drag = { mode: '', lastX: 0, lastY: 0, downX: 0, downY: 0, oid: '', plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit: new THREE.Vector3(), startPos: null, moved: false, cam: null, box: null, rightW: new THREE.Vector3(1,0,0), fwdW: new THREE.Vector3(0,0,-1), mPerPx: 0.01 }
     const ray = new THREE.Raycaster()
     const ndc = new THREE.Vector2()
 
@@ -919,7 +919,7 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
         let g = oldById[o.id]
         if (g && g.userData.oSig === sig) {
           const k = Number(o.scale) || 1
-          g.position.set(Number(o.pos?.[0]) || 0, Number(o.pos?.[1]) || 0, Number(o.pos?.[2]) || 0)
+          if (!g.userData.dragging) g.position.set(Number(o.pos?.[0]) || 0, Number(o.pos?.[1]) || 0, Number(o.pos?.[2]) || 0)
           g.rotation.y = ((Number(o.rotY) || 0) * Math.PI) / 180
           g.scale.set(k, k, k)
           keepSet.add(g); nextList.push(g)
@@ -1112,23 +1112,72 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
 
     /* ---- 指针交互：选择 / 拖拽移动 / 旋转导演视角 ---- */
     const el = renderer.domElement
-    const getNDC = (ev) => { const r = el.getBoundingClientRect(); ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1) }
+    const _planeHit = new THREE.Vector3()
+    const _upNormal = new THREE.Vector3(0, 1, 0)
+    /* 按当前实际显示的相机与画面矩形计算射线：导演视角全屏、16:9 机位遮幅框、双机位对比分屏都严格对齐屏幕像素 */
+    const getViewRay = (ev, lockedCam, lockedBox) => {
+      const r = el.getBoundingClientRect()
+      const rw = r.width || 1, rh = r.height || 1
+      let cam = orbitCam, box = { left: r.left, top: r.top, width: rw, height: rh }
+      if (lockedCam && lockedBox) {
+        cam = lockedCam; box = lockedBox
+      } else {
+        const W = mount.clientWidth || 800, H = mount.clientHeight || 500
+        if (splitRef.current && modeRef.current !== 'dynamic') {
+          if (ev.clientX - r.left < rw / 2) {
+            cam = orbitCam; box = { left: r.left, top: r.top, width: rw / 2, height: rh }
+          } else {
+            cam = shotCam; box = { left: r.left + rw / 2, top: r.top, width: rw / 2, height: rh }
+          }
+        } else if (modeRef.current !== 'dynamic' && viewRef.current !== 'director') {
+          const fr = computeD3FrameRect(W, H, aspectRef.current)
+          const fbox = { left: r.left + fr.x * (rw / W), top: r.top + fr.y * (rh / H), width: fr.w * (rw / W), height: fr.h * (rh / H) }
+          if (ev.clientX >= fbox.left && ev.clientX <= fbox.left + fbox.width && ev.clientY >= fbox.top && ev.clientY <= fbox.top + fbox.height) {
+            cam = shotCam; box = fbox
+          }
+        }
+      }
+      const nx = ((ev.clientX - box.left) / (box.width || 1)) * 2 - 1
+      const ny = -((ev.clientY - box.top) / (box.height || 1)) * 2 + 1
+      ray.setFromCamera(new THREE.Vector2(nx, ny), cam)
+      return { cam, box }
+    }
     const onDown = (ev) => {
       if (ev.button !== 0) return
-      drag.lastX = ev.clientX; drag.lastY = ev.clientY; drag.moved = false
+      drag.lastX = ev.clientX; drag.lastY = ev.clientY
+      drag.downX = ev.clientX; drag.downY = ev.clientY
+      drag.moved = false; drag.startPos = null
       const editingDirector = modeRef.current !== 'dynamic' && viewRef.current === 'director'
-      getNDC(ev); ray.setFromCamera(ndc, orbitCam)
+      const { cam, box } = getViewRay(ev)
       const hits = ray.intersectObjects(objGroup.children, true)
       if (hits.length) {
-        let og = hits[0].object; while (og && !og.userData.oid) og = og.parent
-        if (og) {
+        let og = hits[0].object; while (og && og.parent !== objGroup) og = og.parent
+        if (og && og.userData && og.userData.oid) {
           const oid = og.userData.oid
           setSel({ kind: 'object', id: oid }); setTab('prop')
-          if (!editingDirector) return
+          // 以点中物体表面的真实交点为锚点：按当前相机像素尺度与水平右/前双轴做纯线性位移映射，零角度放大、任何视角都不跳
+          const p0 = hits[0].point.clone()
           drag.mode = 'move'; drag.oid = oid
-          const hitP = new THREE.Vector3(); ray.ray.intersectPlane(drag.plane, hitP)
-          drag.hit.copy(hitP)
           drag.startPos = [og.position.x, og.position.y, og.position.z]
+          const camDir = cam.getWorldDirection(new THREE.Vector3())
+          const rw = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0); rw.y = 0
+          if (rw.lengthSq() < 1e-6) rw.set(1, 0, 0); rw.normalize()
+          const fw = camDir.clone(); fw.y = 0
+          if (fw.lengthSq() < 1e-6) fw.set(0, 0, -1); fw.normalize()
+          drag.rightW.copy(rw); drag.fwdW.copy(fw)
+          const distP = Math.max(0.5, cam.position.distanceTo(p0))
+          const fovRad = ((cam.fov || 45) * Math.PI) / 180
+          drag.mPerPx = (2 * distP * Math.tan(fovRad / 2)) / Math.max(200, box.height || 600)
+          drag.cam = cam; drag.box = box
+          og.userData.dragging = true
+          // 若时间轴预览正在按关键帧驱动角色位置，开始拖拽即退出预览锁定，保证人物完全听鼠标
+          try {
+            if (tlLiveRef.current && tlLiveRef.current.preview) {
+              tlLiveRef.current.playing = false; tlLiveRef.current.preview = false
+              setPlaying(false)
+            }
+          } catch (e) {}
+          try { el.setPointerCapture && el.setPointerCapture(ev.pointerId) } catch (e) {}
           return
         }
       }
@@ -1142,27 +1191,36 @@ export default function CanvasDirector3D({ node, sources, onPatch, onClose, onOu
         orbit.az -= dx * 0.006
         orbit.el = Math.max(-0.15, Math.min(1.35, orbit.el + dy * 0.005))
       } else if (drag.mode === 'move') {
-        getNDC(ev); ray.setFromCamera(ndc, orbitCam)
-        const hitP = new THREE.Vector3()
-        if (ray.ray.intersectPlane(drag.plane, hitP)) {
-          const og = objGroup.children.find(c => c.userData.oid === drag.oid)
-          if (og) {
-            og.position.x = drag.startPos[0] + (hitP.x - drag.hit.x)
-            og.position.z = Math.max(-40, Math.min(40, drag.startPos[2] + (hitP.z - drag.hit.z)))
+        // 3px 内视为单击选中，位置纹丝不动
+        if (!drag.moved && Math.hypot(ev.clientX - drag.downX, ev.clientY - drag.downY) < 3) return
+        const dxPx = ev.clientX - drag.downX, dyPx = ev.clientY - drag.downY
+        const step = drag.mPerPx
+        const wR = dxPx * step, wF = -dyPx * step
+        const og = objGroup.children.find(c => c.userData.oid === drag.oid)
+        if (og) {
+          const tx = drag.startPos[0] + drag.rightW.x * wR + drag.fwdW.x * wF
+          const tz = Math.max(-40, Math.min(40, drag.startPos[2] + drag.rightW.z * wR + drag.fwdW.z * wF))
+          if (Number.isFinite(tx) && Number.isFinite(tz)) {
+            og.position.x = tx
+            og.position.z = tz
             drag.moved = true
           }
         }
       }
     }
-    const onUp = () => {
-      if (drag.mode === 'move' && drag.moved) {
+    const onUp = (ev) => {
+      if (drag.mode === 'move') {
         const og = objGroup.children.find(c => c.userData.oid === drag.oid)
         if (og) {
-          const nx = +og.position.x.toFixed(2), nz = +og.position.z.toFixed(2)
-          update(s => ({ ...s, objects: (s.objects || []).map(o => o.id === drag.oid ? { ...o, pos: [nx, Number(o.pos?.[1]) || 0, nz] } : o) }))
+          delete og.userData.dragging
+          if (drag.moved) {
+            const nx = +og.position.x.toFixed(2), nz = +og.position.z.toFixed(2)
+            update(s => ({ ...s, objects: (s.objects || []).map(o => o.id === drag.oid ? { ...o, pos: [nx, Number(o.pos?.[1]) || 0, nz] } : o) }))
+          }
         }
       }
-      drag.mode = ''
+      try { if (ev && ev.pointerId != null && el.releasePointerCapture) el.releasePointerCapture(ev.pointerId) } catch (e) {}
+      drag.mode = ''; drag.oid = ''; drag.moved = false
     }
     const onWheel = (ev) => {
       if (modeRef.current === 'dynamic' || viewRef.current !== 'director') return
