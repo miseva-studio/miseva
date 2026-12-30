@@ -493,7 +493,7 @@ body.light .nvs-doctor {
 .nvs-welcome::-webkit-scrollbar { width: 0 !important; height: 0 !important; display: none !important; }
 .nvs-w-hero { margin: 2px auto 18px !important; }
 .nvs-w-hero p { margin: 0 auto 16px !important; }
-.nvs-w-modes { max-width: 920px; margin: 0 auto 16px !important; gap: 14px !important; }
+.nvs-w-modes { max-width: 920px !important; width: 100% !important; margin: 0 auto 16px !important; gap: 14px !important; }
 .nvs-flow-strip { max-width: 920px !important; width: 100% !important; margin: 0 auto !important; gap: 14px !important; }
 .nvs-w-shelf { max-width: 920px !important; width: 100% !important; margin: 18px auto 0 !important; }
 .nvs-sub-t { font-size: 13.5px; color: var(--nv-tx); font-weight: 600; margin: 0 0 10px; display: flex; align-items: center; }
