@@ -90,7 +90,7 @@ export default function UpdateModal({ open, onClose, upd, setUpd, settings }) {
   }, [open])
 
   if (!open) return null
-  const cur = (upd && upd.current) || (settings && settings.app && settings.app.version) || '0.1.0'
+  const cur = (upd && upd.current) || (settings && settings.app && settings.app.version) || '1.0'
   const hasUpd = !!(upd && upd.has_update)
   const hist = (upd && upd.history) || []
   const srcList = (upd && upd.sources) || []

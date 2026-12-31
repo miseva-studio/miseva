@@ -708,7 +708,7 @@ export default function App() {
           <div className="footer-row">
             <div className="sb-left">
             <button className={'sb-ver-btn' + (upd?.has_update ? ' has-upd' : '')} onClick={() => setShowUpdate(true)} title="版本管理 / 检查更新">
-              {(settings?.app?.name || '觅映')} v{settings?.app?.version || '0.1.0'}
+              {(settings?.app?.name || '觅映')} v{settings?.app?.version || '1.0'}
               {upd?.has_update && <span className="tb-upd-badge">有更新</span>}
             </button>
             <span ref={engineRef} className={'engine-chip has-pop' + (hoverCard === 'engine' ? ' open' : '')} role="button" tabIndex={0} aria-expanded={hoverCard === 'engine'} title="点击查看智能调度详情"
