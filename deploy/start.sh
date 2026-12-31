@@ -20,7 +20,11 @@ else
   echo "$(date -Is) 无卡模式（未检测到 GPU）：跳过 comfyui / local-ai，仅启动 aistudio"
 fi
 # 同步补齐公共模型软链接（幂等，确保 ComfyUI 启动前模型就位）
-python3 /opt/aistudio/deploy/link_models.py > /tmp/link_models_boot.log 2>&1 || true
+# 数据盘模型目录初始化与额外模型映射（合规：不使用公共模型库软链接）
+mkdir -p /root/autodl-tmp/models/{checkpoints,diffusion_models,unet,loras,vae,text_encoders,clip,clip_vision,controlnet,upscale_models,embeddings,style_models,model_patches,audio_encoders,vae_approx,ipadapter} 2>/dev/null || true
+if [ ! -f /opt/ComfyUI-0.50.0/extra_model_paths.yaml ] && [ -f /opt/aistudio/deploy/extra_model_paths.yaml ]; then
+  cp /opt/aistudio/deploy/extra_model_paths.yaml /opt/ComfyUI-0.50.0/extra_model_paths.yaml 2>/dev/null || true
+fi
 if ! "$ctl" -c "$cfg" pid >/dev/null 2>&1; then
   echo "$(date -Is) starting supervisor ($cfg)"
 nohup "$sup" -c "$cfg" </dev/null >>logs/start.out 2>&1 9>&- &

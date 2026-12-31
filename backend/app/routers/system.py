@@ -57,7 +57,7 @@ async def _fetch_manifest(url, timeout=12):
 
 
 _UPDATE_TRUSTED_HOSTS = {"github.com", "api.github.com", "raw.githubusercontent.com", "objects.githubusercontent.com"}
-_UPDATE_PUBLIC_DEFAULT = "/.autodl/users/1/1122679"
+_UPDATE_PUBLIC_DEFAULT = ""  # 默认不使用公共个人目录更新源，统一走 GitHub Release 更新清单
 
 # 面板更新多源：按顺序列候选 GitHub 镜像（自动测速选最快）；可用 AISTUDIO_UPDATE_MIRRORS 覆盖（逗号分隔前缀）
 _UPDATE_MIRROR_PREFIXES = [
@@ -169,7 +169,7 @@ def _update_sources(res, latest=""):
 
 
 def _update_public_dir(app_s=None):
-    """AutoDL 公共文件目录（参考实例同路径）：实例内只读挂载；可用 settings app.update_public_dir 或环境变量 AISTUDIO_UPDATE_PUBLIC_DIR 覆盖。"""
+    """可选本地更新包目录：默认关闭（返回空则跳过），可用 settings app.update_public_dir 或环境变量 AISTUDIO_UPDATE_PUBLIC_DIR 指定。"""
     a = app_s if isinstance(app_s, dict) else (db.get_setting("app", {}) or {})
     cand = a.get("update_public_dir") or os.environ.get("AISTUDIO_UPDATE_PUBLIC_DIR") or _UPDATE_PUBLIC_DEFAULT
     return str(cand or "").strip()

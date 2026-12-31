@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """本地 AI 服务（OpenAI 兼容）：写作模型 Qwen3-4B + 识图模型 Qwen3-VL-4B + Qwen4 写作脑（llama.cpp 本机受管）。
-- 权重复用公共模型库 /.autodl-model/data，不额外占用本地硬盘。
+- 本地模型权重默认放在数据盘 /root/autodl-tmp/models/local-ai/ 目录（也可通过环境变量指定），不占用系统盘。
 - 开机不预热，首次使用时按需加载；空闲 10 分钟或 ComfyUI 有任务时自动释放显存。
 """
 import os, sys, json, time, base64, io, threading, gc, argparse, uuid, re, asyncio, subprocess, atexit, sqlite3
@@ -18,8 +18,8 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 import uvicorn
 
-TEXT_PATH = os.environ.get("LOCAL_TEXT_MODEL", "/.autodl-model/data/Qwen/Qwen3-4B")
-VL_PATH = os.environ.get("LOCAL_VL_MODEL", "/.autodl-model/data/Qwen/Qwen3-VL-4B-Instruct")
+TEXT_PATH = os.environ.get("LOCAL_TEXT_MODEL", "/root/autodl-tmp/models/local-ai/Qwen3-4B")
+VL_PATH = os.environ.get("LOCAL_VL_MODEL", "/root/autodl-tmp/models/local-ai/Qwen3-VL-4B-Instruct")
 IDLE_SECONDS = int(os.environ.get("LOCAL_AI_IDLE", "600"))
 TEXT_ID = "qwen3-4b"
 VL_ID = "qwen3-vl-4b"
@@ -28,7 +28,7 @@ COMFY_QUEUE_URL = os.environ.get("COMFY_QUEUE_URL", "http://127.0.0.1:6008/queue
 # ---- Qwen4 写作脑（llama.cpp 本机受管，按需加载；默认 IQ4_XS + 256K 上下文（262144，f16 KV）+ PLE 懒加载）----
 QWEN4_MODEL_ID = "qwen4-local"
 QWEN4_HOME = os.environ.get("QWEN4_HOME", "/opt/aistudio/deploy/qwen4-runtime")
-QWEN4_MODEL_DIR = os.environ.get("QWEN4_MODEL_DIR", "/opt/aistudio/models/qwen4")
+QWEN4_MODEL_DIR = os.environ.get("QWEN4_MODEL_DIR") or ("/root/autodl-tmp/models/qwen4" if os.path.isdir("/root/autodl-tmp/models/qwen4") else "/opt/aistudio/models/qwen4")
 QWEN4_MODEL = os.environ.get("QWEN4_MODEL", os.path.join(QWEN4_MODEL_DIR, "Qwen4-35B-A3B-abliterated-UD-IQ4_XS-00001-of-00002.gguf"))
 QWEN4_PLE = os.environ.get("QWEN4_PLE", os.path.join(QWEN4_MODEL_DIR, "ple-Qwen4-35B-A3B-Q4_0.gguf"))
 QWEN4_MMPROJ = os.environ.get("QWEN4_MMPROJ", os.path.join(QWEN4_MODEL_DIR, "mmproj-BF16.gguf"))
@@ -136,6 +136,8 @@ def _load_text():
             return s["tok"], s["model"]
         s["loading"] = True
         try:
+            if not os.path.isdir(TEXT_PATH):
+                raise RuntimeError("未安装本地文本模型（可将模型权重放入数据盘 /root/autodl-tmp/models/local-ai/Qwen3-4B 目录，或在设置中切换在线 API 模型）")
             from transformers import AutoTokenizer, AutoModelForCausalLM
             tok = AutoTokenizer.from_pretrained(TEXT_PATH, local_files_only=True)
             model = AutoModelForCausalLM.from_pretrained(TEXT_PATH, dtype=torch.bfloat16, use_kernels=False, local_files_only=True)
@@ -157,6 +159,8 @@ def _load_vl():
             return s["proc"], s["model"]
         s["loading"] = True
         try:
+            if not os.path.isdir(VL_PATH):
+                raise RuntimeError("未安装本地识图模型（可将模型权重放入数据盘 /root/autodl-tmp/models/local-ai/Qwen3-VL-4B-Instruct 目录，或在设置中切换在线 API 模型）")
             from transformers import AutoProcessor, AutoModelForImageTextToText
             proc = AutoProcessor.from_pretrained(VL_PATH, local_files_only=True)
             model = AutoModelForImageTextToText.from_pretrained(VL_PATH, dtype=torch.bfloat16, use_kernels=False, local_files_only=True)

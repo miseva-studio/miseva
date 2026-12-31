@@ -1,0 +1,21 @@
+# 觅映 ComfyUI 额外模型路径配置
+# 仅映射用户自己的数据盘目录（不依赖公共模型库，数据盘内容不会打进系统镜像）
+# 将模型放入 /root/autodl-tmp/models/ 对应子目录，ComfyUI 会自动识别
+miseva_data_disk:
+  base_path: /root/autodl-tmp/models
+  checkpoints: checkpoints
+  diffusion_models: diffusion_models
+  unet: unet
+  loras: loras
+  vae: vae
+  text_encoders: text_encoders
+  clip: clip
+  clip_vision: clip_vision
+  controlnet: controlnet
+  upscale_models: upscale_models
+  embeddings: embeddings
+  style_models: style_models
+  model_patches: model_patches
+  audio_encoders: audio_encoders
+  vae_approx: vae_approx
+  ipadapter: ipadapter

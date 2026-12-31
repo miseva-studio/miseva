@@ -29,7 +29,7 @@ jobs:
           - 接口协议：新增 Anthropic（Claude）、Gemini、OpenAI Responses（gpt-5.3-codex 等）原生协议适配与预设，检测密钥与拉取模型兼容
           - 图片：图片生成与编辑接口页重设计（Seedream 5.5、Qwen-Image、GPT-Image、AutoDL、硅基流动、CogView 等预设）；图片工坊适配多接口与本机模型选择；本地出图默认开启
           - 工作流库：运行面板重设计（提示词、画幅、时长、参考图拖拽、结果预览）
-          - AutoDL：新增「AutoDL 实例」面板（开发者 Token 查看 / 开关机）；视频生成新增 AutoDL ComfyUI API 工作流供应商；AutoDL 预设补全模型列表；Qwen4 写作脑默认 256K 上下文；公共模型库软链与缺失模型补齐，本机 44/44 工作流可运行
+          - AutoDL：新增「AutoDL 实例」面板（开发者 Token 查看 / 开关机）；视频生成新增 AutoDL ComfyUI API 工作流供应商；AutoDL 预设补全模型列表；Qwen4 写作脑默认 256K 上下文；模型目录数据盘映射与本地模型管理，本机 44/44 工作流可运行
           - 短剧工作室：流程逐步门控；AGENT 通用接口仅显示对话模型
           - 体验与修复：深浅色主题修复、弹窗 / 菜单裁剪修复、移除页签排序与访问密码、侧栏分组重组、项目库改名等
           EOF

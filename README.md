@@ -47,7 +47,7 @@
 | 应用目录 | `/opt/aistudio` |
 | 用户数据 | `/opt/aistudio/data`（数据库、素材、备份，升级不覆盖） |
 | ComfyUI | 运行时 `/opt/ComfyUI-0.50.0`（模型与自定义节点在 `/opt/ComfyUI`），端口 `6008` |
-| 模型 | AutoDL 公共模型库 `/.autodl-model/data` 的软链接（`deploy/link-models.sh`），不占镜像体积 |
+| 模型 | 映射数据盘 `/root/autodl-tmp/models` 模型目录（`extra_model_paths.yaml`），模型由用户自行放置，不占系统镜像体积 |
 | 进程管理 | `supervisord -c /opt/aistudio/deploy/supervisor.ini`（aistudio / comfyui / local-ai） |
 
 ### 启动与检查
